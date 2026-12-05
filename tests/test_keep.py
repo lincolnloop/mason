@@ -182,6 +182,7 @@ class CliTests(Clean):
         result = self.mason('keep', str(self.run_dir))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('not published', result.stdout)
+        self.assertIn(f"--to 'file:{folder}'", result.stdout)
         self.assertFalse(folder.exists())
         self.leave([manifest(), manifest(key='2026-10')])
         result = self.mason('run-end', str(self.run_dir), '--outcome', 'done', '--publish')

@@ -20,20 +20,39 @@ shows where a result went and which copies are older than the master.
 import json
 import re
 import shutil
+import subprocess
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import discussions, paths, schedules, validate
+from . import assessment, discussions, paths, schedules, targets, validate
+from . import render as markdown
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'previous'
 # Targets: `discussion[:<category>]` (the workflow's `category` setting when none is given),
-# `issue` (in the project, with the `automation` label), and `file:<directory>`.
-TARGETS = ('discussion', 'issue', 'file')
+# `issue` (in the project, with the `automation` label), `file:<directory>` and `pdf:<directory>`
+# (targets.py).
+TARGETS = targets.KINDS
 LABEL = 'automation'
+# Replaced when published again: nobody replies to a file, and an issue's body is replaced.
+REPLACED = ('file', 'pdf', 'issue')
+
+
+def _assessment_changes(
+    previous: dict[str, Any], current: dict[str, Any], run: dict[str, Any]
+) -> str:
+    return markdown.assessment_comment(assessment.changes(previous, current), current, run)
+
+
+# A schema whose result says, when published again, what changed since the copy there: its
+# renderer, from the artifact in the version that copy was made from to the current one.
+CHANGES: dict[str, Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], str]] = {
+    assessment.SCHEMA: _assessment_changes,
+}
 
 Gh = Callable[..., str]
 
@@ -110,7 +129,11 @@ def save(
     if target.exists():
         old = _json(target / META) or {}
         kept = target / PREVIOUS / str(old.get('run', 'unknown'))
-        kept.mkdir(parents=True, exist_ok=True)
+        number = 1
+        while kept.exists():  # the same run saved the key twice: keep both
+            number += 1
+            kept = kept.with_name(f'{str(old.get("run", "unknown"))}-{number}')
+        kept.mkdir(parents=True)
         for item in target.iterdir():
             if item.name not in (PREVIOUS, PUBLISHED):
                 shutil.move(str(item), kept / item.name)
@@ -210,6 +233,66 @@ def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
     return found
 
 
+def version(result: Result, saved_at: str) -> Path | None:
+    """The directory of the result's version saved at `saved_at`: the master, or one kept under
+    `previous/`. None when that version is no longer kept."""
+    if result.meta.get('saved_at') == saved_at:
+        return result.path
+    for meta in sorted((result.path / PREVIOUS).glob(f'*/{META}')):
+        found = _json(meta)
+        if isinstance(found, dict) and found.get('saved_at') == saved_at:
+            return meta.parent
+    return None
+
+
+def _held(folder: Path, schema: str) -> dict[str, Any] | None:
+    for path in sorted(folder.glob('*.json')):
+        if path.name in (META, PUBLISHED, RUN):
+            continue
+        data = _json(path)
+        for artifact in data if isinstance(data, list) else [data]:
+            if isinstance(artifact, dict) and artifact.get('schema') == schema:
+                return artifact
+    return None
+
+
+def changes_since(result: Result, saved_at: str) -> str | None:
+    """What changed between the version saved at `saved_at` and the master, rendered now
+    (docs/workflows.md §13.4): so a copy published later than the result was saved says what
+    changed since *that* copy. None when the result's data has no such renderer, or the version
+    is no longer kept."""
+    old = version(result, saved_at)
+    run_record = _json(result.path / RUN)
+    if old is None or not isinstance(run_record, dict):
+        return None
+    for schema, renderer in CHANGES.items():
+        current, previous = _held(result.path, schema), _held(old, schema)
+        if current is not None and previous is not None:
+            return renderer(previous, current, run_record)
+    return None
+
+
+def due(
+    repo: str,
+    workflow: str,
+    setting: Any,
+    now: datetime,
+    env: Mapping[str, str] | None = None,
+) -> list[tuple[Result, str]]:
+    """The copies a `publish` setting's schedules make due now: for each scheduled target, the
+    result for the period its schedule most recently closed, when that target has no copy of it
+    yet. A period with no result has nothing to publish."""
+    found = []
+    for target, schedule in targets.scheduled(setting):
+        try:
+            result = load(repo, workflow, targets.last_closed(schedule, now), env)
+        except ResultError:
+            continue
+        if not any(copy['target'] == target for copy in result.published):
+            found.append((result, target))
+    return found
+
+
 def _inside(key: str, outer: str) -> bool:
     try:
         period = schedules.from_key(key)
@@ -218,11 +301,17 @@ def _inside(key: str, outer: str) -> bool:
     return key in schedules.within(outer, period.interval)
 
 
-def render(found: Sequence[Result]) -> str:
+def render(
+    found: Sequence[Result], wanted: Mapping[str, Sequence[tuple[str, str]]] | None = None
+) -> str:
+    """Each result and its copies. `wanted` is each workflow's `publish` setting, as (target,
+    when) pairs, so a target with no copy yet is shown with when it will get one."""
     if not found:
         return 'No results saved yet.\n'
     lines = []
     for result in found:
+        made = {copy['target'] for copy in result.published}
+        missing = [(t, at) for t, at in (wanted or {}).get(result.workflow, ()) if t not in made]
         stale = {id(p) for p in result.stale()}
         lines.append(
             f'{result.workflow}/{result.key}  {result.meta["title"]}  '
@@ -231,7 +320,9 @@ def render(found: Sequence[Result]) -> str:
         for copy in result.published:
             note = '  older than the master' if id(copy) in stale else ''
             lines.append(f'  {copy["target"]}: {copy["where"]} ({copy["at"]}){note}')
-        if not result.published:
+        for target, when in missing:
+            lines.append(f'  {target}: not published yet ({when})')
+        if not result.published and not missing:
             lines.append('  not published')
     return '\n'.join(lines) + '\n'
 
@@ -253,11 +344,10 @@ def publish(
         run_record['project'] if isinstance(run_record, dict) and 'project' in run_record
         else result.repo
     )  # fmt: skip
+    if problem := targets.check_target(target):
+        raise ResultError(problem)
     kind, _, argument = target.partition(':')
-    if kind not in TARGETS:
-        raise ResultError(
-            f'{target}: a target is discussion[:<category>], issue or file:<directory>'
-        )
+    before = next((p for p in result.published if p['target'] == target), None)
     body = (result.path / result.meta['body']).read_text(encoding='utf-8')
     if kind == 'discussion':
         category = argument or category
@@ -268,18 +358,22 @@ def publish(
         except discussions.DiscussionError as exc:
             raise ResultError(str(exc)) from exc
     elif kind == 'issue':
-        where = _issue(result, gh, body, remote)
+        where = _issue(result, gh, remote, before)
     else:
-        if not argument:
-            raise ResultError('file: name the directory (file:<directory>)')
         folder = Path(argument).expanduser()
-        folder.mkdir(parents=True, exist_ok=True)
-        copy = folder / f'{result.repo.replace("/", "-")}-{result.workflow}-{result.key}.md'
-        # A file copy is replaced: the master has changed, and nobody replies to a file.
-        copy.write_text(body, encoding='utf-8')
-        where = str(copy)
+        name = f'{result.repo.replace("/", "-")}-{result.workflow}-{result.key}'
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            if kind == 'pdf':
+                where = str(_pdf(result.path / result.meta['body'], folder / f'{name}.pdf'))
+            else:
+                copy = folder / f'{name}.md'
+                copy.write_text(body, encoding='utf-8')
+                where = str(copy)
+        except OSError as exc:
+            raise ResultError(f'{target}: {exc}') from exc
     result.published = [
-        p for p in result.published if not (p['target'] == target and kind in ('file', 'issue'))
+        p for p in result.published if not (p['target'] == target and kind in REPLACED)
     ]
     result.published.append(
         {'target': target, 'where': where, 'at': _now(now), 'version': result.meta['saved_at']}
@@ -288,11 +382,26 @@ def publish(
     return where
 
 
-def _issue(result: Result, gh: Gh, body: str, repo: str) -> str:
-    """Open the result's issue, or, when one is already open under its title and the result was
-    saved with a comment (what changed since the last version), replace its body and add the
-    comment. The issue is found on GitHub, not in this machine's records, so runs on two machines
-    keep one issue."""
+def _pdf(body: Path, out: Path) -> Path:
+    """The body as a PDF, converted with pandoc (`mason doctor` checks for it)."""
+    pandoc = shutil.which('pandoc')
+    if pandoc is None:
+        raise ResultError('pdf: needs pandoc, which is not installed (`mason doctor`)')
+    done = subprocess.run(
+        [pandoc, str(body), '--from', 'gfm', '-o', str(out)],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if done.returncode != 0:
+        raise ResultError(f'pdf: pandoc failed: {done.stderr.strip() or done.returncode}')
+    return out
+
+
+def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> str:
+    """Open the result's issue, or, when one is already open under its title, replace its body
+    and add a comment on what changed: since the version this target's copy was made from, when
+    the result's data says (`changes_since`), else the comment the run saved. A copy already of
+    this version is left as it is. The issue is found on GitHub, not in this machine's records,
+    so runs on two machines keep one issue."""
     title = result.meta['title']
     found = json.loads(
         gh(
@@ -313,6 +422,23 @@ def _issue(result: Result, gh: Gh, body: str, repo: str) -> str:
     )
     existing = next((i for i in found if i.get('title') == title), None)
     folder = result.path
+    current = result.meta['saved_at']
+    if existing is not None and before is not None and before.get('version') == current:
+        return existing['url']  # already this version
+    if existing is not None and before is not None and before.get('version'):
+        if (changed := changes_since(result, before['version'])) is not None:
+            with tempfile.TemporaryDirectory() as tmp:
+                comment = Path(tmp) / 'comment.md'
+                comment.write_text(changed, encoding='utf-8')
+                gh(
+                    'issue',
+                    'edit',
+                    existing['url'],
+                    '--body-file',
+                    str(folder / result.meta['body']),
+                )
+                gh('issue', 'comment', existing['url'], '--body-file', str(comment))
+            return existing['url']
     if existing is None:
         url = gh(
             'issue', 'create', '--repo', repo, '--title', title, '--label', LABEL,

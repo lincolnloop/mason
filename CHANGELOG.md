@@ -23,6 +23,12 @@ its skills from the same tag: each skill states the mason versions it works with
   when unattended, interactively with `--publish` once confirmed. A workflow declares what its
   result holds (`mason-produces`); one that does and ends `done` without a result is refused.
   `mason save-result` stays, for results made outside a run.
+- Each publish target says when it is published: `[<workflow>.publish]` as a table of target
+  = `'on-save'`, `'manual'` (only by `mason publish`) or a schedule (`'monthly day 1'`), which
+  `mason run-due` publishes for the period just ended. A list still means every target on save.
+  `mason results` shows the targets still to come. An issue published again says what changed
+  since the version it was last published from, not since the last run. A `pdf:<directory>`
+  target writes a PDF with pandoc, which `mason doctor --project` checks for.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 

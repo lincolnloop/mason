@@ -1,7 +1,8 @@
 # This workflow's settings, in [dependency-upgrades] of a project's settings file. mason reads
-# this file (lib/artifacts/skills.py): each table is a key, with its type ('str', 'bool', 'int'
-# or 'list' of strings), whether a run needs a value, its default, and the detector that finds it
-# in the repository (lib/artifacts/project.py, DETECTORS).
+# this file (lib/artifacts/skills.py): each table is a key, with its type ('str', 'bool', 'int',
+# 'list' of strings, or 'targets': where a result is published, and when), whether a run needs a
+# value, its default, and the detector that finds it in the repository
+# (lib/artifacts/project.py, DETECTORS).
 
 # One of these must be found or set: there is nothing to upgrade otherwise.
 one_of = ['pip_requirements', 'npm_projects']

@@ -48,6 +48,7 @@ from . import (
     sentry,
     sentry_outcomes,
     skills,
+    targets,
     validate,
     version,
     workspace,
@@ -566,8 +567,8 @@ def main(argv: list[str] | None = None) -> int:
         '--to',
         action='append',
         default=[],
-        help="discussion[:<category>], issue or file:<directory>; repeatable (default: the workflow's "
-        '`publish` setting)',
+        help='discussion[:<category>], issue, file:<directory> or pdf:<directory>; repeatable '
+        "(default: every target in the workflow's `publish` setting)",
     )
 
     cmd = commands.add_parser(
@@ -1344,6 +1345,15 @@ def _doctor(args: argparse.Namespace) -> str:
                 )
             else:
                 checks.append(doctor.Check('sandbox', doctor.OK, f'{box.engine}, {box.image}'))
+        try:
+            settings = [
+                _publish_setting(args.repo, w) for w in project.enabled_workflows(args.repo)
+            ]
+        except project.ConfigError as exc:
+            checks.append(doctor.Check('publish', doctor.FAIL, str(exc)))
+        else:
+            if any(t.startswith('pdf:') for setting in settings for t, _ in setting):
+                checks.append(doctor.check_tool(doctor.PANDOC))
     report = doctor.render(checks)
     if doctor.failed(checks):
         raise Refused(report.rstrip('\n'))
@@ -1675,21 +1685,37 @@ def _publish(args: argparse.Namespace) -> str:
     return '\n'.join(_publish_to(args.repo, result, args.to)) + '\n'
 
 
-def _publish_to(name: str, result: results.Result, targets: Sequence[str] = ()) -> list[str]:
-    """Publish a result to `targets`, or where the project's settings say. Lines saying where
-    each copy went; refused, with those already made, at the first that fails."""
+def _publish_setting(name: str, workflow: str) -> list[tuple[str, str]]:
+    """A workflow's `publish` setting for a project, as (target, when) pairs."""
     try:
-        targets = list(targets) or project.value(name, result.workflow, 'publish') or []
+        value = project.value(name, workflow, 'publish')
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
+    if problems := targets.check(value or []):
+        below, problem = problems[0]
+        raise Refused(f'{paths.settings(name)}: [{workflow}] publish{below}: {problem}')
+    return targets.parse(value)
+
+
+def _publish_to(
+    name: str, result: results.Result, to: Sequence[str] = (), when: str | None = None
+) -> list[str]:
+    """Publish a result to `to`, or where the project's settings say: every target, or with
+    `when`, those published then (`on-save`). Lines saying where each copy went; refused, with
+    those already made, at the first that fails."""
+    setting = _publish_setting(name, result.workflow)
+    chosen = list(to) or [t for t, at in setting if when is None or at == when]
+    try:
         category = project.value(name, result.workflow, 'category')
         remote = project.repo_of(name)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
-    if not targets:
-        return [
-            f'{result.workflow}/{result.key}: kept, not published (its `publish` setting is empty)'
-        ]
+    if not chosen:
+        later = [f'{t} ({at})' for t, at in setting]
+        why = f'published later: {", ".join(later)}' if later else 'its `publish` setting is empty'
+        return [f'{result.workflow}/{result.key}: kept, not published ({why})']
     lines = []
-    for target in targets:
+    for target in chosen:
         try:
             where = results.publish(result, target, collect.gh, category, repo=remote)
             lines.append(f'{target}: {where}')
@@ -1714,11 +1740,16 @@ def _results(args: argparse.Namespace) -> str:
         return results.remove(result)
     try:
         return ''.join(
-            f'{repo}\n' + results.render(results.listing(repo, args.workflow, within=args.within))
+            f'{repo}\n' + _listing(repo, results.listing(repo, args.workflow, within=args.within))
             for repo in repos
         )
     except (results.ResultError, schedules.ScheduleError) as exc:
         raise Refused(str(exc)) from exc
+
+
+def _listing(name: str, found: Sequence[results.Result]) -> str:
+    wanted = {w: _publish_setting(name, w) for w in {r.workflow for r in found}}
+    return results.render(found, wanted)
 
 
 def _results_get(args: argparse.Namespace) -> str:
@@ -1831,12 +1862,15 @@ def _kept(run_dir: Path, name: str, produces: Sequence[str], publish: bool) -> s
         lines.append(f'saved {result.workflow}/{result.key}: {result.path}')
         address = f'{result.workflow}/{result.key}'
         if unattended or publish:
-            lines += _publish_to(name, result)
-        else:
+            lines += _publish_to(name, result, when=targets.ON_SAVE)
+        elif now := targets.on_save(dict(_publish_setting(name, result.workflow))):
+            to = ''.join(f" --to '{target}'" for target in now)
             lines.append(
                 f'not published: once the person confirms, `mason publish {address} '
-                f'--project {name}`'
+                f'--project {name}{to}`'
             )
+        else:
+            lines += _publish_to(name, result, when=targets.ON_SAVE)  # says when it will be
     return '\n'.join(lines) + ('\n' if lines else '')
 
 
@@ -1911,8 +1945,9 @@ def _run_due(args: argparse.Namespace) -> str:
         todo, notes = rundue.plan(_repos(args.repo))
     except (project.ConfigError, ledger.LedgerError, schedules.ScheduleError) as exc:
         raise Refused(str(exc)) from exc
+    names = _repos(args.repo)
     if args.dry_run or not todo:
-        return rundue.describe(todo, notes)
+        return rundue.describe(todo, notes) + _publish_due(names, datetime.now(), args.dry_run)
 
     def start(item: rundue.Planned) -> int:
         return main(
@@ -1921,7 +1956,38 @@ def _run_due(args: argparse.Namespace) -> str:
         )  # fmt: skip
 
     lines = rundue.run_all(todo, start)
-    return '\n'.join([*lines, *(f'not run: {n}' for n in notes)]) + '\n'
+    lines = [*lines, *(f'not run: {n}' for n in notes)]
+    return '\n'.join(lines) + '\n' + _publish_due(names, datetime.now(), False)
+
+
+def _publish_due(names: Sequence[str], now: datetime, dry_run: bool) -> str:
+    """Publish the copies a target's schedule says are due (docs/workflows.md §13.4), after the
+    workflows have run, so a result is published once its period's last run has saved it. A copy
+    that fails is reported, and the rest still go."""
+    lines = []
+    for name in names:
+        try:
+            workflows = project.enabled_workflows(name)
+            due = [
+                (result, target)
+                for workflow in workflows
+                for result, target in results.due(
+                    name, workflow, dict(_publish_setting(name, workflow)), now
+                )
+            ]
+        except (project.ConfigError, results.ResultError, Refused) as exc:
+            lines.append(f'{name}: not published: {exc}')
+            continue
+        for result, target in due:
+            address = f'{name} {result.workflow}/{result.key} to {target}'
+            if dry_run:
+                lines.append(f'would publish {address}')
+                continue
+            try:
+                lines += [f'published {address}: {w}' for w in _publish_to(name, result, [target])]
+            except Refused as exc:
+                lines.append(f'not published {address}: {exc}')
+    return ''.join(f'{line}\n' for line in lines)
 
 
 def _history(args: argparse.Namespace) -> str:

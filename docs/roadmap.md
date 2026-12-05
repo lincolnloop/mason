@@ -172,7 +172,7 @@ developer's terms rather than GitHub's.
 - **The engine saves results** (`workflows.md` §13.2): `mason-produces`, `result/1`, saving in
   `mason run-end` (built).
 - **Publishing on its own timing** (`workflows.md` §13.4, §13.5): per-target timing, "what
-  changed" rendered at publish time, a `pdf:` target.
+  changed" rendered at publish time, a `pdf:` target (built).
 - **Browsing the store** (`workflows.md` §13.6, §13.7): categories, `--missing`, `show`, `diff`,
   `open`.
 - **Assessments started by mason** (`workflows.md` §13.8): the `assessment` workflow and the

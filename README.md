@@ -363,7 +363,14 @@ interactively, once you have confirmed:
 `[dependency-report] publish = ['discussion', 'file:~/Reports/']`, or `issue` (the default for
 the assessment, the retrospectives and Sentry triage). An empty list keeps the result without
 publishing it. A re-run keeps the earlier version beside the new one, and `mason results` marks
-copies made from an older version.
+copies made from an older version. Each target can say when it is published instead:
+
+```toml
+[dependency-assessment.publish]
+issue = 'on-save'                          # when the run saves it
+'discussion:Security' = 'monthly day 1'    # the month just ended, by `mason run-due`
+'pdf:~/Reports/acme' = 'manual'            # only by `mason publish` (needs pandoc)
+```
 
 The store is also how workflows hand results to each other: `mason results get` gives the
 artifacts of one schema from a result (`<workflow>/<key>`), a workflow's latest (`--latest`), or

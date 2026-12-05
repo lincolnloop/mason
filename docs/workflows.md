@@ -735,6 +735,16 @@ mason results get dependency-assessment/2026-11 --schema assessment/1 -o $RUN/as
 
 ### 13.4 Publishing on its own timing
 
+*Built in 0.7 (plan step 13). The setting is a skill setting of type `targets` (`targets.py`).
+`mason run-due` publishes scheduled copies after running the workflows that are due, so the
+period's last run has saved its result; a copy that fails is reported and the rest still go. A
+schedule publishes the result whose key is the period it closed, so its interval should match
+the result's keys. `mason publish` with no `--to` publishes to every target, whatever its timing;
+an interactive run's hint names only the `on-save` ones. A copy already of the master's version
+is left as it is. "What changed" is rendered from the version the target's copy was made from
+when that version is still kept and the result's data has a renderer (`results.CHANGES`: so far
+`assessment/1`); otherwise the comment the run saved is used, as before.*
+
 Each target says when it is published to:
 
 ```toml
@@ -760,6 +770,10 @@ issue = 'on-save'                   # after every run, as now
 - **Publishing never runs an agent.** A target only copies and converts what the store holds.
 
 ### 13.5 A PDF target
+
+*Built in 0.7 (plan step 13): `pdf:<directory>`, converted from GitHub-flavoured Markdown by
+`pandoc`, which needs a PDF engine of its own (a LaTeX install, by default). `mason doctor
+--project` checks for pandoc when one of the project's workflows has a `pdf:` target.*
 
 `pdf:<directory>` writes the result's body as a PDF, for readers who want a document rather than
 a page on GitHub. It converts the Markdown with `pandoc` when installed, which `mason doctor`
@@ -837,7 +851,7 @@ GitHub issues.
 |---|---|---|
 | 11 | `mason results get`; hand-offs and retrospectives read the store (built) | any `publish` target works for the assessment and the retrospectives |
 | 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) (built) | every Sentry fix PR has an issue |
-| 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` | each reader gets the result where and when they need it |
+| 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` (built) | each reader gets the result where and when they need it |
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` | the store can be browsed and checked for gaps |
 | 15 | the `assessment` workflow and the `brief` input | analyses started by mason, attended or not |
 | 16 | the global store setting | the store anywhere |

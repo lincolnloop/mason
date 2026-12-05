@@ -37,7 +37,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import paths, schedules, version
+from . import paths, schedules, targets, version
 
 INPUTS = ('pr',)
 GITHUB = ('alerts', 'discussions')
@@ -49,7 +49,7 @@ class SkillError(Exception):
     pass
 
 
-KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date}
+KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date, 'targets': (list, dict)}
 SETTINGS_FILE = 'settings.toml'
 
 
@@ -57,7 +57,8 @@ SETTINGS_FILE = 'settings.toml'
 class Setting:
     """One key of a workflow's settings, as its skill's `settings.toml` declares it."""
 
-    # 'str', 'bool', 'int' (at least 1) or 'list' of strings.
+    # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets': where a result is
+    # published, and when (`targets.py`).
     kind: str
     # Whether a run needs a value: from the settings file, detection or the default.
     required: bool = False
@@ -120,6 +121,8 @@ def parse_settings(text: str) -> Settings:
 
 
 def _is(kind: str, value: Any) -> bool:
+    if kind == 'targets':
+        return not targets.check(value)
     if kind == 'list':
         return isinstance(value, list) and all(isinstance(v, str) for v in value)
     if kind == 'int':

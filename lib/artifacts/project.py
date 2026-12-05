@@ -28,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, detect, paths, sandbox, schedules, skills
+from . import credentials, detect, paths, sandbox, schedules, skills, targets
 from ._check import REPO_PATTERN, Checker
 
 # Where the file used to be kept: in the project. A `mason.toml` at a project's root is still
@@ -400,6 +400,9 @@ def check(
                     checker.error(where, 'must be a date, e.g. 2026-11-25')
             elif setting.kind == 'int':
                 checker.integer(value, where, minimum=1)
+            elif setting.kind == 'targets':
+                for below, problem in targets.check(value):
+                    checker.error(f'{where}{below}', problem)
             else:
                 checker.string_array(value, where)
         if not complete:
@@ -441,14 +444,18 @@ def to_toml(resolved: Resolved) -> str:
 
 
 def _toml_value(value: Any) -> str:
-    # TOML basic strings accept JSON string escapes, and the values are only str, int, bool
-    # and lists of str.
+    # TOML basic strings accept JSON string escapes, and the values are only str, int, bool,
+    # lists of str and tables of str (`targets`).
     if isinstance(value, bool):
         return 'true' if value else 'false'
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, list):
         return '[' + ', '.join(json.dumps(item) for item in value) + ']'
+    if isinstance(value, dict):  # a `targets` table
+        return (
+            '{ ' + ', '.join(f'{json.dumps(k)} = {json.dumps(v)}' for k, v in value.items()) + ' }'
+        )
     return json.dumps(value)
 
 
