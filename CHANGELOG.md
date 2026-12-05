@@ -38,6 +38,9 @@ its skills from the same tag: each skill states the mason versions it works with
   --brief-file brief.md [--category <label>]`, attended or unattended, on as many projects as
   you like. A workflow takes a brief with `mason-inputs: 'brief'` and `{brief}` in its task. A
   result manifest with `"as": "note"` is kept as a note.
+- The store can be kept anywhere, for every project: `[store] path` in
+  `~/.config/mason/config.toml`, or `MASON_RESULTS_HOME` for one run. `mason doctor` shows where
+  it is.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 

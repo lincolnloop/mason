@@ -21,6 +21,8 @@ for variable, sub in (
     ('XDG_DATA_HOME', 'data'),
 ):
     os.environ[variable] = str(HOME / sub)
+# The store follows XDG_DATA_HOME unless this moves it: never the developer's own.
+os.environ.pop('MASON_RESULTS_HOME', None)
 # Skills installed with --global live under HOME (~/.claude/skills), so HOME is the same directory.
 os.environ['HOME'] = str(HOME)
 # The workflows are whatever workflow skills are installed; in the tests, this checkout's.

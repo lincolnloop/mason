@@ -1337,6 +1337,10 @@ def _doctor(args: argparse.Namespace) -> str:
     except skills.SkillError as exc:
         raise Refused(str(exc)) from exc
     checks += doctor.check_skills(found, version.package_version(), args.workflow)
+    try:
+        checks.append(doctor.Check('store', doctor.OK, str(paths.results_home())))
+    except ValueError as exc:
+        checks.append(doctor.Check('store', doctor.FAIL, str(exc)))
     if args.repo:
         try:
             print(credentials.load(args.repo).describe(), file=sys.stderr)
@@ -1859,7 +1863,7 @@ def _missing(
                 kept = results.listing(name, each)
             except (
                 project.ConfigError, skills.SkillError, schedules.ScheduleError,
-                results.ResultError,
+                results.ResultError, ledger.LedgerError,
             ) as exc:  # fmt: skip
                 raise Refused(str(exc)) from exc
             for slot in slots:
@@ -2130,7 +2134,9 @@ def _history(args: argparse.Namespace) -> str:
         planned, slots, following = ledger.history(
             args.repo, args.workflow, skill.workflow, datetime.now(), args.count
         )
-    except (project.ConfigError, skills.SkillError, schedules.ScheduleError) as exc:
+    except (
+        project.ConfigError, skills.SkillError, schedules.ScheduleError, ledger.LedgerError
+    ) as exc:  # fmt: skip
         raise Refused(str(exc)) from exc
     header = f'{args.repo}: {planned.schedule} ({planned.source})\n'
     return header + ledger.render_history(args.workflow, slots, following)

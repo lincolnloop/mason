@@ -179,7 +179,7 @@ developer's terms rather than GitHub's.
   `brief` input (built).
 - **Groups and projects** (`design.md` §8): a project is `<group>/<name>`, its repository an
   attribute; `--project`; `run/2`; `groups/` replaces `owners/`.
-- **The store's location** (`workflows.md` §13.9): one global setting.
+- **The store's location** (`workflows.md` §13.9): one global setting (built).
 - **Every Sentry fix has an issue** (`workflows.md` §13.11): each run with findings publishes
   its triage as an issue, and a fix PR links back to it.
 - **Schedules in their own file** (`workflows.md` §12): `schedules.toml` per project.

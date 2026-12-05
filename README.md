@@ -346,7 +346,10 @@ monthly to weekly doesn't make earlier weeks overdue.
 A workflow's result (a monthly report, say) is kept by mason before it is published, and that
 copy is the master: what goes to a discussion or a shared folder is a copy of it, and it stays
 when a copy is edited or deleted. Results are kept per project, under
-`~/.local/share/mason/results/<group>/<name>/<workflow>/<key>/`.
+`~/.local/share/mason/results/<group>/<name>/<workflow>/<key>/`, or wherever
+`~/.config/mason/config.toml` moves the store for every project (`[store] path =
+'~/Archive/mason-results'`; `MASON_RESULTS_HOME` overrides it for one run). Moving the store is
+moving the directory.
 
 ```sh
 mason results --project <group>/<name>                                  # each result, and where it went

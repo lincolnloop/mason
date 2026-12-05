@@ -195,7 +195,10 @@ def listing(
     of a month, by the rule in `schedules.within`), for a workflow that consolidates them."""
     if within is not None:
         schedules.from_key(within)
-    root = paths.results(repo, env)
+    try:
+        root = paths.results(repo, env)
+    except ValueError as exc:
+        raise ResultError(str(exc)) from exc
     found = []
     for meta in sorted(root.glob(f'{workflow or "*"}/*/{META}')):
         key = meta.parent.name

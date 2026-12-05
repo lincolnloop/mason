@@ -847,6 +847,10 @@ workflow behind it, with a status saying what became of it. There are two ways t
 
 ### 13.9 Where the store is
 
+*Built in 0.7 (plan step 16), as below. A `~` at the start of the path is the home directory; any
+other relative path is refused. `mason doctor` shows where the store is, and fails on a setting
+it can't read.*
+
 The layout stays `<results>/<group>/<project>/` (`design.md` §8). One global setting moves the
 store for every project:
 
@@ -872,7 +876,7 @@ GitHub issues.
 | 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` (built) | each reader gets the result where and when they need it |
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` (built) | the store can be browsed and checked for gaps |
 | 15 | the `assessment` workflow and the `brief` input (built) | analyses started by mason, attended or not |
-| 16 | the global store setting | the store anywhere |
+| 16 | the global store setting (built) | the store anywhere |
 | 17 | `schedules.toml` per project, written by `mason schedule set` (§12) | schedules reviewed apart from the settings |
 
 ### 13.11 Open questions
