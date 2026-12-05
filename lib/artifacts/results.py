@@ -17,6 +17,7 @@ and a result can be published to several places. Each publish is recorded, so `m
 shows where a result went and which copies are older than the master.
 """
 
+import difflib
 import json
 import re
 import shutil
@@ -245,6 +246,80 @@ def version(result: Result, saved_at: str) -> Path | None:
     return None
 
 
+def versions(result: Result) -> list[tuple[str, Path]]:
+    """Every kept version, as (saved_at, directory), oldest first; the master last."""
+    found = []
+    for meta in (result.path / PREVIOUS).glob(f'*/{META}'):
+        data = _json(meta)
+        if isinstance(data, dict) and isinstance(data.get('saved_at'), str):
+            found.append((data['saved_at'], meta.parent))
+    return [*sorted(found), (result.meta['saved_at'], result.path)]
+
+
+def show(result: Result, category: str | None = None) -> str:
+    """The result's body, under what it is and where it went."""
+    meta = result.meta
+    header = [
+        f'# {meta["title"]}',
+        '',
+        f'{result.workflow}/{result.key} · saved {meta["saved_at"]} · run {meta.get("run", "?")}',
+    ]
+    if category:
+        header.append(f'Category: {category}')
+    if earlier := len(versions(result)) - 1:
+        header.append(f'Earlier versions: {earlier} (`mason results diff`)')
+    for copy in result.published:
+        header.append(f'Published: {copy["target"]}: {copy["where"]} ({copy["at"]})')
+    body = (result.path / meta['body']).read_text(encoding='utf-8')
+    return '\n'.join(header) + '\n\n---\n\n' + body
+
+
+def diff(result: Result, since: str | None = None) -> str:
+    """The body's changes since the version saved at `since`, or since the one before the
+    master. Refused when there is no such version."""
+    kept = versions(result)
+    if since is None:
+        if len(kept) < 2:
+            raise ResultError(f'{result.workflow}/{result.key} has no earlier version')
+        since, old = kept[-2]
+    else:
+        old = version(result, since)
+        if old is None:
+            have = ', '.join(s for s, _ in kept)
+            raise ResultError(f'no version saved at {since}: there are {have}')
+    old_meta = _json(old / META) or {}
+    before = (old / str(old_meta.get('body', result.meta['body']))).read_text(encoding='utf-8')
+    after = (result.path / result.meta['body']).read_text(encoding='utf-8')
+    lines = difflib.unified_diff(
+        before.splitlines(keepends=True), after.splitlines(keepends=True),
+        fromfile=f'{result.workflow}/{result.key} {since}',
+        tofile=f'{result.workflow}/{result.key} {result.meta["saved_at"]}',
+    )  # fmt: skip
+    return ''.join(lines) or 'No change to the body.\n'
+
+
+def covered(found: Sequence[Result], period: str) -> bool:
+    """Whether a result is for `period`: keyed by it, keyed by a period that holds it (a
+    month's assessment, saved by daily runs), or saved by a run started for it."""
+    try:
+        wanted = schedules.from_key(period)
+    except schedules.ScheduleError:
+        return any(r.key == period for r in found)
+    for result in found:
+        if result.key == period:
+            return True
+        try:
+            outer = schedules.from_key(result.key)
+        except schedules.ScheduleError:
+            outer = None
+        if outer is not None and outer.start <= wanted.start < outer.end:
+            return True
+        record = _json(result.path / RUN)
+        if isinstance(record, dict) and record.get('period') == period:
+            return True
+    return False
+
+
 def _held(folder: Path, schema: str) -> dict[str, Any] | None:
     for path in sorted(folder.glob('*.json')):
         if path.name in (META, PUBLISHED, RUN):
@@ -302,12 +377,24 @@ def _inside(key: str, outer: str) -> bool:
 
 
 def render(
-    found: Sequence[Result], wanted: Mapping[str, Sequence[tuple[str, str]]] | None = None
+    found: Sequence[Result],
+    wanted: Mapping[str, Sequence[tuple[str, str]]] | None = None,
+    category: Callable[[Result], str | None] | None = None,
 ) -> str:
     """Each result and its copies. `wanted` is each workflow's `publish` setting, as (target,
-    when) pairs, so a target with no copy yet is shown with when it will get one."""
+    when) pairs, so a target with no copy yet is shown with when it will get one. With
+    `category`, results are grouped under their labels, those with none last."""
     if not found:
         return 'No results saved yet.\n'
+    if category is not None:
+        labels = {id(r): category(r) for r in found}
+        groups = sorted({labels[id(r)] for r in found}, key=lambda c: (c is None, c or ''))
+        if groups != [None]:
+            return ''.join(
+                f'[{group or "no category"}]\n'
+                + render([r for r in found if labels[id(r)] == group], wanted)
+                for group in groups
+            )
     lines = []
     for result in found:
         made = {copy['target'] for copy in result.published}

@@ -782,6 +782,14 @@ after the workflow and key, and a later publish replaces it, as `file:` does.
 
 ### 13.6 Categories, and what is missing
 
+*Built in 0.7 (plan step 14). A project overrides a workflow's category in `[categories]`
+(`<workflow> = '<label>'`), not in the workflow's own section, where `category` already means
+the dependency report's Discussions category. A label is lowercase letters, digits and `-`. A
+period counts as having a result when one is keyed by it, keyed by a period that holds it (a
+month's assessment, saved by its daily runs), or saved by a run started for it. `--missing`
+leaves out a period skipped, not yet run, or whose run ended `nothing_to_do`, and only looks at
+workflows that declare `mason-produces`.*
+
 - **A category is a label, not a directory.** The address stays `<workflow>/<key>` (§13.1), so
   re-categorising a workflow moves nothing. A workflow declares it (`mason-category`), a
   project's settings may override it, and a note takes one with `mason note save --category`.
@@ -794,6 +802,10 @@ after the workflow and key, and a later publish replaces it, as `file:` does.
   this proposal. If it becomes a need, it is a publish target.
 
 ### 13.7 Reviewing the store
+
+*Built in 0.7 (plan step 14). `diff` compares the body with the version before the master, or
+with the one saved at `--since <saved_at>`. `open` prints the directory, and opens it with
+`xdg-open` or `open` when run in a terminal.*
 
 `mason results` lists. Reviewing needs more:
 
@@ -852,7 +864,7 @@ GitHub issues.
 | 11 | `mason results get`; hand-offs and retrospectives read the store (built) | any `publish` target works for the assessment and the retrospectives |
 | 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) (built) | every Sentry fix PR has an issue |
 | 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` (built) | each reader gets the result where and when they need it |
-| 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` | the store can be browsed and checked for gaps |
+| 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` (built) | the store can be browsed and checked for gaps |
 | 15 | the `assessment` workflow and the `brief` input | analyses started by mason, attended or not |
 | 16 | the global store setting | the store anywhere |
 | 17 | `schedules.toml` per project, written by `mason schedule set` (§12) | schedules reviewed apart from the settings |

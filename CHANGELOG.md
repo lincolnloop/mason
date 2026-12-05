@@ -29,6 +29,10 @@ its skills from the same tag: each skill states the mason versions it works with
   `mason results` shows the targets still to come. An issue published again says what changed
   since the version it was last published from, not since the last run. A `pdf:<directory>`
   target writes a PDF with pandoc, which `mason doctor --project` checks for.
+- Results are listed by category, a label a workflow declares (`mason-category`), a project
+  overrides (`[categories]`) and a note takes (`mason note save --category`):
+  `mason results --category <label>`. `mason results --missing` lists the periods a scheduled
+  workflow has no result for. `mason results show|diff|open <workflow>/<key>` review one.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 

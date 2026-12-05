@@ -21,6 +21,7 @@ an unattended run needs (lists are comma-separated, since metadata values are st
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
       mason-produces: 'assessment/1, finding/1'  # what its result holds: the first schema must be
                                               # there (keep.py)
+      mason-category: 'dependencies'          # the label its results are listed under
 
 So the workflows are whatever workflow skills are installed: mason keeps no list of its own.
 `MASON_SKILLS_PATH` adds directories searched after the installed ones, such as a checkout's
@@ -41,6 +42,8 @@ from . import paths, schedules, targets, version
 
 INPUTS = ('pr',)
 GITHUB = ('alerts', 'discussions')
+# A label results are listed under: never part of where they are kept (docs/workflows.md §13.6).
+CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
 SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
 REQUIREMENT = re.compile(r'^(>=|<=|==|>|<)\s*(\d+(?:\.\d+)*)$')
 
@@ -160,6 +163,9 @@ class Workflow:
     consumes: str | None = None
     # The schemas its result holds, the first required (keep.py); empty when it keeps none.
     produces: tuple[str, ...] = ()
+    # The label its results are listed under (`mason results --category`); a project may
+    # override it (`[categories]`).
+    category: str | None = None
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -338,6 +344,9 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
     produces = _list(metadata.get('mason-produces'))
     if bad := [s for s in produces if not SCHEMA_NAME.fullmatch(s)]:
         raise SkillError(f'mason-produces: {", ".join(bad)} is not a schema such as finding/1')
+    category = metadata.get('mason-category') or None
+    if category is not None and not CATEGORY.fullmatch(category):
+        raise SkillError(f'mason-category: lowercase letters, digits and -, got {category!r}')
     return Workflow(
         task=task,
         tools=_list(metadata.get('mason-tools')),
@@ -350,6 +359,7 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         grace=grace,
         consumes=metadata.get('mason-consumes') or None,
         produces=produces,
+        category=category,
     )
 
 

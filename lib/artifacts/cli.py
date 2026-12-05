@@ -573,16 +573,22 @@ def main(argv: list[str] | None = None) -> int:
 
     cmd = commands.add_parser(
         'results',
-        help="a project's results, and where each was published; `get` hands one to a workflow",
+        help="a project's results, and where each was published; `get` hands one to a workflow; "
+        '`show`, `diff` and `open` review one',
     )
     cmd.add_argument(
-        'action', nargs='?', choices=('list', 'get'), default='list', help='default: list'
+        'action',
+        nargs='?',
+        choices=('list', 'get', 'show', 'diff', 'open'),
+        default='list',
+        help='default: list',
     )
     cmd.add_argument(
         'result',
         nargs='?',
         metavar='WORKFLOW[/KEY]',
-        help='get: the result, or the workflow with --latest or --within',
+        help='get: the result, or the workflow with --latest or --within; show, diff, open: the '
+        'result',
     )
     _project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
     cmd.add_argument('--schema', help='get: the artifacts of this schema, e.g. assessment/1')
@@ -592,6 +598,13 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument(
         '--within', metavar='PERIOD', help='only results for periods inside this one, e.g. 2026-11'
     )
+    cmd.add_argument('--category', help='list: only results with this label, grouped by label')
+    cmd.add_argument(
+        '--missing',
+        action='store_true',
+        help='list: the periods a scheduled workflow should have a result for, and has none',
+    )
+    cmd.add_argument('--since', metavar='SAVED_AT', help='diff: against this version')
     cmd.add_argument('--remove', metavar='WORKFLOW/KEY', help='delete this result (asks first)')
     cmd.add_argument('--yes', action='store_true', help='with --remove: ask nothing')
 
@@ -607,6 +620,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_argument('--update', metavar='KEY', help='save a new version of this note')
     sub.add_argument('--status', default='draft', choices=notes.STATUSES)
     sub.add_argument('--tag', action='append', default=[], help='repeatable')
+    sub.add_argument('--category', help='the label it is listed under in `mason results`')
     sub = action.add_parser('list', help="a project's notes (default: every project's)")
     _project_option(sub, repo_help)
     sub.add_argument('--status', choices=notes.STATUSES)
@@ -1727,9 +1741,13 @@ def _publish_to(
 def _results(args: argparse.Namespace) -> str:
     if args.action == 'get':
         return _results_get(args)
+    if args.action in ('show', 'diff', 'open'):
+        return _results_review(args)
     if args.result:
         raise Refused(f'{args.result}: `mason results` lists; `mason results get` takes a result')
     repos = args.repo or projects.added()
+    if args.missing:
+        return _missing(repos, args.workflow, args.category, datetime.now())
     if args.remove:
         if len(repos) != 1:
             raise Refused('--remove: give the project with --project')
@@ -1740,26 +1758,118 @@ def _results(args: argparse.Namespace) -> str:
         return results.remove(result)
     try:
         return ''.join(
-            f'{repo}\n' + _listing(repo, results.listing(repo, args.workflow, within=args.within))
+            f'{repo}\n'
+            + _listing(
+                repo, results.listing(repo, args.workflow, within=args.within), args.category
+            )
             for repo in repos
         )
     except (results.ResultError, schedules.ScheduleError) as exc:
         raise Refused(str(exc)) from exc
 
 
-def _listing(name: str, found: Sequence[results.Result]) -> str:
+def _category(name: str, result: results.Result) -> str | None:
+    """A result's label: its own (a note's), else its workflow's for the project."""
+    return result.meta.get('category') or project.category(name, result.workflow)
+
+
+def _listing(name: str, found: Sequence[results.Result], category: str | None = None) -> str:
+    if category is not None:
+        found = [r for r in found if _category(name, r) == category]
+        if not found:
+            return f'No results in {category}.\n'
     wanted = {w: _publish_setting(name, w) for w in {r.workflow for r in found}}
-    return results.render(found, wanted)
+    return results.render(found, wanted, lambda r: _category(name, r))
+
+
+def _one_project(args: argparse.Namespace) -> str:
+    if len(args.repo) > 1:
+        raise Refused(f'{args.action}: give one project')
+    repo = args.repo[0] if args.repo else _note_repo(None)
+    if repo is None:
+        raise Refused(f'{args.action}: give --project, or run it in a checkout of the project')
+    return repo
+
+
+def _results_review(args: argparse.Namespace) -> str:
+    """One result, to review: its body (`show`), what changed in it (`diff`), or where it is
+    kept (`open`), through the results module only, wherever the store is."""
+    repo = _one_project(args)
+    if not args.result:
+        raise Refused(f'{args.action}: give the result, <workflow>/<key>')
+    result = _result(args.result, repo)
+    try:
+        if args.action == 'show':
+            return results.show(result, _category(repo, result))
+        if args.action == 'diff':
+            return results.diff(result, args.since)
+    except results.ResultError as exc:
+        raise Refused(str(exc)) from exc
+    opener = shutil.which('xdg-open') or shutil.which('open')
+    if opener and sys.stdout.isatty():
+        subprocess.Popen(
+            [opener, str(result.path)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    return f'{result.path}\n'
+
+
+def _missing(
+    repos: Sequence[str], workflow: str | None, category: str | None, now: datetime
+) -> str:
+    """The periods each scheduled workflow that keeps a result has none for: a run that never
+    happened, failed, or ended without saving anything. A period skipped, not yet run, or whose
+    run found nothing to do isn't missing."""
+    lines = []
+    for name in repos:
+        lines.append(name)
+        found_any = False
+        try:
+            enabled = project.enabled_workflows(name)
+        except project.ConfigError as exc:
+            raise Refused(str(exc)) from exc
+        for each in enabled:
+            if workflow and each != workflow:
+                continue
+            try:
+                skill = skills.resolve(each, project.skill_paths(name))
+                if skill is None or skill.workflow is None or not skill.workflow.produces:
+                    continue
+                if category is not None and project.category(name, each) != category:
+                    continue
+                _, slots, _ = ledger.history(name, each, skill.workflow, now)
+                kept = results.listing(name, each)
+            except (
+                project.ConfigError, skills.SkillError, schedules.ScheduleError,
+                results.ResultError,
+            ) as exc:  # fmt: skip
+                raise Refused(str(exc)) from exc
+            for slot in slots:
+                if slot.state in (ledger.SKIPPED, ledger.DUE, ledger.BLOCKED):
+                    continue
+                if results.covered(kept, slot.key) or _found_nothing(name, slot):
+                    continue
+                found_any = True
+                lines.append(f'  {each}/{slot.key}: no result ({slot.state})')
+        if not found_any:
+            lines.append('  nothing missing')
+    return '\n'.join(lines) + '\n'
+
+
+def _found_nothing(name: str, slot: ledger.Slot) -> bool:
+    """Whether the period's run ended `nothing_to_do`: it had no result to keep."""
+    if slot.state != ledger.DONE or not slot.detail:
+        return False
+    try:
+        record = json.loads((paths.runs(name) / slot.detail / 'run.json').read_text('utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(record, dict) and record.get('outcome') == 'nothing_to_do'
 
 
 def _results_get(args: argparse.Namespace) -> str:
     """The artifacts of one schema from a result, or from every result of a workflow within a
     period, as a JSON list: what a workflow reads from another (docs/workflows.md §13.3)."""
-    if len(args.repo) > 1:
-        raise Refused('get: give one project')
-    repo = args.repo[0] if args.repo else _note_repo(None)
-    if repo is None:
-        raise Refused('get: give --project, or run it in a checkout of the project')
+    repo = _one_project(args)
     if not args.result or not args.schema:
         raise Refused(
             'get: give the result (<workflow>/<key>, or <workflow> with --latest or '
@@ -1808,7 +1918,10 @@ def _note(args: argparse.Namespace) -> str:
         if repo is None:
             raise Refused('give --project, or run it in a checkout of the project')
         if args.action == 'save':
-            key = notes.save(repo, args.file, args.title, args.update, args.status, args.tag)
+            key = notes.save(
+                repo, args.file, args.title, args.update, args.status, args.tag,
+                category=args.category,
+            )  # fmt: skip
             return f'Saved note {key} for {repo}\n'
         if args.action == 'show':
             return notes.show(notes.load(repo, args.key))

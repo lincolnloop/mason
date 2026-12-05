@@ -1,7 +1,7 @@
 ---
 name: notes
 description: 'This skill should be used when asked to "save this analysis", "keep this as a note", "save the assessment", "what notes do we have on <topic>", "mark the note adopted" or "drop that proposal" for a project, or before starting a design review, investigation, option paper or assessment that earlier analyses may already cover. It keeps analyses in mason, per project, out of the project''s history, with a status that says what became of each.'
-version: 1.1.0
+version: 1.2.0
 metadata:
   mason-requires: '>=0.7,<0.8'
 ---
@@ -37,12 +37,14 @@ When the person asks to keep an analysis, write it as markdown to a file outside
 (the session's scratch directory, or `/tmp`), then:
 
 ```sh
-mason note save <file.md> --project <group>/<name> --title '<a title naming the subject>' [--tag <tag> ...] [--status proposed]
+mason note save <file.md> --project <group>/<name> --title '<a title naming the subject>' [--tag <tag> ...] [--status proposed] [--category <label>]
 ```
 
 It prints the note's key (`<date>-<slug>`). `draft` is the default status; `proposed` is for an
-analysis that recommends work someone has to decide on. A note is plain text in the developer's
-home directory and may be published: no secrets, and no personal data from production.
+analysis that recommends work someone has to decide on. `--category` is the label `mason results
+--category` lists it under, such as `dependencies`, when the person names one. A note is plain
+text in the developer's home directory and may be published: no secrets, and no personal data
+from production.
 
 To revise a note, save a new version; the earlier one is kept:
 

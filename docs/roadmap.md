@@ -174,7 +174,7 @@ developer's terms rather than GitHub's.
 - **Publishing on its own timing** (`workflows.md` §13.4, §13.5): per-target timing, "what
   changed" rendered at publish time, a `pdf:` target (built).
 - **Browsing the store** (`workflows.md` §13.6, §13.7): categories, `--missing`, `show`, `diff`,
-  `open`.
+  `open` (built).
 - **Assessments started by mason** (`workflows.md` §13.8): the `assessment` workflow and the
   `brief` input.
 - **Groups and projects** (`design.md` §8): a project is `<group>/<name>`, its repository an

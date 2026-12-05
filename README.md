@@ -353,6 +353,9 @@ mason publish dependency-report/2026-10 --project <group>/<name>        # where 
 mason publish dependency-report/2026-10 --project <group>/<name> --to file:~/Reports/
 mason results --project <group>/<name> --remove dependency-report/2026-10
 mason results get dependency-assessment --latest --schema finding/1 --project <group>/<name>
+mason results --category dependencies                                    # grouped, and filtered, by label
+mason results --missing                                                  # scheduled periods with no result
+mason results show dependency-report/2026-10 --project <group>/<name>   # also diff, open
 ```
 
 Saving is mason's, not the skill's: a skill leaves its result in the run directory

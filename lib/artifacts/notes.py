@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import results
+from . import results, skills
 
 WORKFLOW = 'notes'
 BODY = 'note.md'
@@ -51,8 +51,10 @@ def save(
     tags: Sequence[str] = (),
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
+    category: str | None = None,
 ) -> str:
-    """Save a new note, or a new version of `update`. Returns its key."""
+    """Save a new note, or a new version of `update`. Returns its key. `category` is the label
+    it is listed under in `mason results`; a new version keeps the note's unless given."""
     try:
         text = source.read_text(encoding='utf-8')
     except FileNotFoundError as exc:
@@ -61,6 +63,8 @@ def save(
         raise NoteError(f'{source}: is empty')
     if status not in STATUSES:
         raise NoteError(f'status must be one of {", ".join(STATUSES)}, got {status!r}')
+    if category is not None and not skills.CATEGORY.fullmatch(category):
+        raise NoteError(f'--category: lowercase letters, digits and -, got {category!r}')
     if update:
         note = load(repo, update, env)
         meta = dict(note.meta)
@@ -92,6 +96,8 @@ def save(
             'tags': [],
             'links': [],
         }
+    if category is not None:
+        meta['category'] = category
     meta['saved_at'] = _stamp(now)
     meta['tags'] = sorted({*meta.get('tags', []), *(t.strip() for t in tags if t.strip())})
     target.mkdir(parents=True, exist_ok=True)

@@ -297,7 +297,7 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
                 resolved.sources[(section, key)] = 'default'
         if values or section in file_config:
             resolved.config[section] = values
-    known = {'skills', 'grants', 'schedule', 'credentials', 'sandbox'}
+    known = {'skills', 'grants', 'schedule', 'credentials', 'sandbox', 'categories'}
     for section in sorted(set(file_config) - set(sections) - known):
         resolved.notes.append(f'[{section}] is for no installed workflow, so it is not read')
     for path in detect.unsupported_lockfiles(detect.tracked_files(project)):
@@ -375,6 +375,14 @@ def check(
     if 'grants' in config and checker.object(granted, '$.grants', (), tuple(granted or ())):
         for name, value in granted.items():
             checker.string_array(value, f'$.grants.{name}')
+    # workflow name -> the label its results are listed under, over the skill's own.
+    labels = config.get('categories')
+    if 'categories' in config and checker.object(labels, '$.categories', (), tuple(labels or ())):
+        for name, value in labels.items():
+            checker.string(
+                value, f'$.categories.{name}', pattern=skills.CATEGORY,
+                pattern_hint='lowercase letters, digits and -',
+            )  # fmt: skip
     for name, section in config.items():
         settings = sections.get(name)
         if settings is None:
@@ -489,6 +497,19 @@ def skill_paths(repo: str, env: Mapping[str, str] | None = None) -> dict[str, st
 def grants(repo: str, env: Mapping[str, str] | None = None) -> dict[str, list[str]]:
     """workflow -> the tools the developer has granted its mapped skill (`[grants]`)."""
     return {name: list(tools) for name, tools in settings(repo, env).get('grants', {}).items()}
+
+
+def category(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> str | None:
+    """The label a workflow's results are listed under for a project: the project's
+    `[categories]`, else the skill's `mason-category`. Only a label: results never move."""
+    found = settings(repo, env).get('categories', {}).get(workflow)
+    if found:
+        return found
+    try:
+        skill = skills.resolve(workflow, skill_paths(repo, env), env)
+    except skills.SkillError:
+        return None
+    return skill.workflow.category if skill is not None and skill.workflow is not None else None
 
 
 def value(repo: str, section: str, key: str, env: Mapping[str, str] | None = None) -> Any:
