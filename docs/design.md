@@ -1,6 +1,6 @@
 ---
 status: draft
-updated: 2026-11-11
+updated: 2026-12-05
 ---
 
 # Design
@@ -252,3 +252,81 @@ an example project, to copy and edit.
 
 mason is installed per developer, as a uv tool with its skills beside it, and keeps nothing in
 the projects it works on. `docs/packaging.md` describes how, and why.
+
+## 8. Projects, groups and repositories
+
+*Proposal, 2026-12-05.*
+
+mason names a project by its GitHub repository, `<owner>/<repo>`, and that one name does three
+jobs:
+
+| Job | Where | What it should follow |
+|---|---|---|
+| mason's name for the project: the key for its settings, state and results | `paths.py`, `--repo` on every command, `project` in `run/1` | how the developer organises their work |
+| The GitHub repository: where issues, PRs, alerts and discussions go | `[repo] name`, which the skills already use for every `gh` call | where the code is hosted |
+| The code on disk | mason's own clone, or a checkout found by its `origin` remote | where it was cloned |
+
+They differ in practice. A developer groups projects by client, team or purpose, which may not
+be the GitHub owner: a client's repository can live under the developer's own organisation, be
+transferred or renamed, or a client can have repositories in several organisations. Today any of
+those changes the project's name in mason, and leaves its settings, ledger and results behind.
+
+### 8.1 The model
+
+- **A project is `<group>/<name>`,** in the developer's own terms. It is the only key for the
+  project's settings, state and results:
+  ```
+  ~/.config/mason/projects/<group>/<name>.toml      settings
+  ~/.config/mason/groups/<group>.toml               settings for every project in the group
+  ~/.local/state/mason/<group>/<name>/              runs, locks and logs
+  ~/.cache/mason/repos/<group>/<name>/              mason's own clone
+  ~/.local/share/mason/results/<group>/<name>/      results (workflows.md §13)
+  ```
+- **The repository is an attribute of the project,** in its settings:
+  ```toml
+  [repo]
+  name = 'cuker/hypercube'            # the GitHub repository: where issues, PRs and alerts go
+  path = '~/Work/cuker/hypercube'     # optional: the developer's own checkout
+  main_branch = 'main'
+  ```
+  Changing either changes nothing else: settings, ledger and results stay with the project.
+- **Neither decides the other.** The layout of the developer's file system doesn't shape mason's,
+  and mason's names don't need to match GitHub's or the file system's.
+
+### 8.2 Adding a project, and finding one
+
+- `mason project add cuker/hypercube` names the project after the repository, as now.
+  `--as <group>/<name>` names it otherwise. So **every existing project keeps its name, and
+  nothing is migrated**: today's `<owner>/<repo>` directories already are `<group>/<name>`.
+- **Commands take `--project <group>/<name>`.** `--repo` is kept for one release, read as a
+  project name, and says it is deprecated.
+- **Run from a checkout,** a command finds the project whose `[repo] path` is the checkout, or
+  else whose `[repo] name` is its `origin` remote. If two projects match, it refuses and asks for
+  `--project`.
+- `mason project list` shows each project with its group and repository.
+
+### 8.3 What changes
+
+- **`run/2`:** `project` is the project's name, and a new `repo` field is the GitHub
+  repository. Today `project` holds the repository. Per AGENTS.md, the schema's version is
+  bumped, and every skill and renderer that reads it changes in the same release. The skills
+  change little, since they already take the repository from `[repo] name`.
+- **Groups replace owners in settings:** `~/.config/mason/groups/<group>.toml` replaces
+  `owners/<owner>.toml`. Credentials are looked up per project, then per group. `owners/` is read
+  for one release, with a note saying to rename it.
+- `paths.py` takes a project name, checked as `<group>/<name>`, where it took a repository.
+
+### 8.4 Not in this proposal
+
+- **A project with several repositories** (a front end and a back end, infrastructure beside
+  the application, which `sentry-errors`' `related_repos` already points at). The model allows
+  it later, with `[repo]` becoming a list; for now a project has one repository.
+- **Projects not on GitHub.** The repository being an attribute is what a second platform needs,
+  but GitLab is still under the roadmap's Later.
+
+### 8.5 Open question
+
+- **Credentials by GitHub owner.** A token grants access to a GitHub organisation, not to a
+  developer's group. When a group's projects live in several organisations, or one organisation
+  serves several groups, should credentials also be looked up by the repository's owner, after
+  the project and the group?

@@ -1,6 +1,6 @@
 ---
 status: draft
-updated: 2026-11-24
+updated: 2026-12-05
 ---
 
 # Roadmap
@@ -161,6 +161,28 @@ What makes it safe to run more workflows, from more sources, on more projects.
   where `GH_TOKEN` comes from, the commit identity, a GitHub Enterprise host); a project's work
   sees only its own tokens; `mason doctor --repo` shows whose token it is, its scopes and when it
   expires. A bot account is a matter of using its token.
+
+## 0.7: the store and projects (proposed)
+
+The store as the source of truth for everything mason produces, and projects named in the
+developer's terms rather than GitHub's.
+
+- **Hand-offs through the store** (`workflows.md` §13.3): `mason results get`; the upgrades, the
+  report and the retrospectives read the store, not GitHub issues.
+- **The engine saves results** (`workflows.md` §13.2): `mason-produces`, `result/1`, saving in
+  `mason run-end`.
+- **Publishing on its own timing** (`workflows.md` §13.4, §13.5): per-target timing, "what
+  changed" rendered at publish time, a `pdf:` target.
+- **Browsing the store** (`workflows.md` §13.6, §13.7): categories, `--missing`, `show`, `diff`,
+  `open`.
+- **Assessments started by mason** (`workflows.md` §13.8): the `assessment` workflow and the
+  `brief` input.
+- **Groups and projects** (`design.md` §8): a project is `<group>/<name>`, its repository an
+  attribute; `--project`; `run/2`; `groups/` replaces `owners/`.
+- **The store's location** (`workflows.md` §13.9): one global setting.
+- **Every Sentry fix has an issue** (`workflows.md` §13.11): each run with findings publishes
+  its triage as an issue, and a fix PR links back to it.
+- **Schedules in their own file** (`workflows.md` §12): `schedules.toml` per project.
 
 ## Later
 

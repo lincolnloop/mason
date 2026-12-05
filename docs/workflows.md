@@ -1,6 +1,6 @@
 ---
 status: proposal
-updated: 2026-11-23
+updated: 2026-12-05
 ---
 
 # Workflows as installable skills
@@ -598,21 +598,247 @@ Each step can ship by itself. `docs/roadmap.md` places them in releases: steps 1
   add them?
 - **Ordering between workflows.** `dependency-upgrades` reads `dependency-assessment`'s issue.
   Should a skill declare the workflows it depends on, so enabling one without the other is a
-  `mason doctor` error?
+  `mason doctor` error? A hand-off isn't always one result to one workflow: an annual report
+  reads the twelve monthly results of another workflow (§9.6, §13.3). §13.3 proposes reading the
+  store rather than the issue; whether the dependency is declared is still open.
 - **Codex.** Codex doesn't load skills from an added directory, so the per-run skills directory
-  (§4) doesn't scope its sessions. Naming the skill's file in the prompt still works.
+  (§4) doesn't scope its sessions. Naming the skill's file in the prompt still works. *Decided,
+  2026-12-05: the skills stay agent-neutral, and nothing is done to stop Codex working, but
+  supporting it is not pursued until there is a need.*
 - **Notes shared within a team.** A note is one developer's. When several people work on one
   analysis, is publishing it (an issue or discussion) enough, or does the team want a shared
-  store?
+  store? *Decided, 2026-12-05: mason is a developer's tool, not a team's. Notes and results are
+  shared by publishing them.*
 - **Status across machines.** The ledger is local, so `mason status` on a laptop doesn't see a
   server's runs. Sharing results (below) would share the ledger too; until then, should status
   also check GitHub for a period's published output, as `packaging.md` principle 6 does?
+  *Decided, 2026-12-05: not mason's concern. A developer who wants their state on several
+  machines can sync the directories with a tool made for it (Syncthing, for example).*
 - **Where schedules are written.** `mason schedule set` has to write TOML, and the standard
   library only reads it. Keeping comments in the settings file would need a dependency such as
-  `tomlkit`; a separate `schedules.toml` that only mason writes would not.
+  `tomlkit`; a separate `schedules.toml` that only mason writes would not. *Decided, 2026-12-05:
+  a separate `schedules.toml` per project, which is easier to review. Today `schedule set` edits
+  the `[schedule]` line in the settings file (`project.set_schedule`), so this is a change to
+  what 0.4 built.*
 - **Results across machines.** The master copy lives on the machine that ran the workflow, so a
   result saved on a server isn't on the developer's laptop. Should the results directory be a git
   repository per developer, pushed to a private remote, so it has a history, a backup and one
-  master across machines?
+  master across machines? Version control may be useful. But what mason publishes (issues, pull
+  requests, reports) is the main way information is exchanged, and each developer is free to
+  choose their own tools for the rest; sharing results would bring schema versions and
+  incompatibilities between developers' masons with it.
 - **Grant storage.** Are grants best in the project settings file, or in a separate lock file that
   `mason doctor --approve` writes, so a grant is never hand-edited?
+
+## 13. The store as the source of truth
+
+*Proposal, 2026-12-05. Builds on §8, which made the results directory the master copy but left
+saving and publishing to the skills.*
+
+Every report, assessment and analysis mason produces starts life in the store (the results
+directory, §8.1). Publishing it, to an issue, a discussion, a file or a PDF, at the time each
+reader needs it, is mechanical. So is handing it to the next workflow.
+
+Today the skills do both. Each one ends by calling `mason save-result` and `mason publish`, so a
+result is published during its run, to the targets its settings name, and a skill that is
+swapped for another (§4) can forget either. And the hand-offs between workflows read GitHub,
+not the store: `dependency-upgrades` and `dependency-report` read the assessment back from its
+issue, and each retrospective finds the previous period by searching issue titles. That is why
+the assessment's settings say to keep `issue` among its targets: publishing it anywhere else
+breaks the workflow that reads it.
+
+### 13.1 Principles
+
+1. **The skill is the unit of judgement; mason owns anything mechanical.** A skill decides what
+   the result says. Saving it, checking it, publishing it and handing it on are the engine's.
+2. **The store is read; published copies are only written.** A copy is for its readers. No
+   workflow reads one back, so where a result is published never changes what reads it.
+3. **A result is addressed by workflow and key, never by a path or a URL.** So the producing
+   skill, the store's location and the publishing targets can each change alone.
+4. **The store keeps documents, not work.** It is not a task list. Tracking work stays in the
+   tools made for it (GitHub issues, a project board); the store's lists say what was produced,
+   and what should have been.
+
+### 13.2 The engine saves the result
+
+A workflow declares what its result holds, and the category it is filed under (§13.6):
+
+```yaml
+metadata:
+  mason-produces: 'assessment/1, finding/1'
+  mason-category: 'dependencies'
+```
+
+The first schema is the result's data: it must be there, exactly once. The others may appear any
+number of times, including none. This replaces the sketch in §8.3.
+
+- **The skill leaves its result in the run directory,** as files in `$RUN/result/` and a manifest,
+  `$RUN/result/result.json` (a new schema, `result/1`): the key, the title, and which file is the
+  body to publish.
+- **`mason run-end` saves it.** Every workflow skill already calls it on every path out, so this
+  works interactively and unattended alike. With `--outcome done`, it validates the result
+  against `mason-produces` and saves it as `save-result` does now, keeping any earlier version
+  under the same key. A workflow that declares `mason-produces` and ends `done` with no result
+  is refused: it ends `nothing_to_do` or `failed` instead, and the ledger says which.
+- **The skills stop calling `save-result` and `publish`.** Their final steps shrink to writing
+  the result and ending the run. `mason save-result` stays, for results produced outside a run.
+- **A swapped skill can't get this wrong:** whichever skill a project maps to the workflow (§4),
+  the engine saves its result, under the workflow's name, checked against the same contract.
+
+### 13.3 Hand-offs read the store
+
+```sh
+mason results get dependency-assessment --latest --schema assessment/1 -o $RUN/assessment.json
+mason results get dependency-assessment --latest --schema finding/1 -o $RUN/assessed-findings.json
+mason results get dependency-assessment/2026-11 --schema assessment/1 -o $RUN/assessment.json
+```
+
+- It writes the artifacts of one schema from one result: the latest saved, or the one with the
+  given key. It refuses, naming what the store does hold, when there is no such result or the
+  result has no artifact of that schema.
+- **What changes:**
+  - `dependency-upgrades` Step 2 reads the latest assessment here, instead of from the month's
+    issue. `check-assessment` still refuses it when alerts have opened since.
+  - `dependency-report` Step 4 reads the month's assessment by its key.
+  - The three retrospectives' Step 2 reads their own latest result for the previous period's
+    `period.until` and findings, instead of searching issue titles.
+  - The assessment's `publish` setting loses its warning: any target, or none, works.
+- **The dependency could be declared.** A workflow that reads another's result could name it
+  (`mason-consumes`, as consolidation does, §9.6), so `mason doctor` reports enabling it without
+  the workflow it reads. Whether to is §12's open question on ordering between workflows.
+- **One result or many.** A hand-off isn't always one result to the next workflow. An annual
+  report reads the twelve monthly results of another workflow: `mason results get
+  dependency-report --within 2026 --schema dependency-report/1 -o $RUN/months.json` gives every
+  result whose key is inside the period, by the containment rule (§9.2), as `mason results
+  --within` lists them now (§9.6).
+- **The store must be where the run is.** While every run is on one machine it is. A run on a
+  machine whose store lacks the result refuses rather than falling back to GitHub. Keeping the
+  store on several machines is the developer's to arrange, with a file sync tool (§12).
+
+### 13.4 Publishing on its own timing
+
+Each target says when it is published to:
+
+```toml
+# ~/.config/mason/projects/acme/app.toml
+[dependency-assessment.publish]
+issue = 'on-save'                   # after every run, as now
+'discussion:Security' = 'monthly day 1'   # once a month: the previous month's final result
+'pdf:~/Reports/acme' = 'manual'     # only when the developer runs `mason publish`
+```
+
+- **`on-save`** publishes when the run saves the result: unattended, at once; interactive, once
+  the person confirms, as now (`design.md` §6). **A schedule** (§9.1) publishes the result for the
+  period that has just ended, and `mason run-due` does it with the workflows it runs. **`manual`**
+  only records the target, so `mason results` can show it hasn't been published there yet.
+- **A list, as today, still works:** `publish = ['issue']` means every target `on-save`.
+- `mason publish <workflow>/<key> [--to <target>]` publishes by hand at any time, as now.
+- **"What changed" is worked out at publish time.** Today the assessment skill renders the
+  comment on its issue from the previous assessment it read there. When publishing can lag
+  behind saving, the comment has to describe the change since the copy at *that target*, so the
+  publisher renders it: from the version `published.json` records for the target, kept under
+  `previous/`, to this one. A schema that has such a comment names its renderer
+  (`assessment/1`'s is today's `render-assessment-comment`).
+- **Publishing never runs an agent.** A target only copies and converts what the store holds.
+
+### 13.5 A PDF target
+
+`pdf:<directory>` writes the result's body as a PDF, for readers who want a document rather than
+a page on GitHub. It converts the Markdown with `pandoc` when installed, which `mason doctor`
+checks for a project with a `pdf:` target, rather than adding a dependency. The file is named
+after the workflow and key, and a later publish replaces it, as `file:` does.
+
+### 13.6 Categories, and what is missing
+
+- **A category is a label, not a directory.** The address stays `<workflow>/<key>` (§13.1), so
+  re-categorising a workflow moves nothing. A workflow declares it (`mason-category`), a
+  project's settings may override it, and a note takes one with `mason note save --category`.
+- `mason results [--category <c>]` groups a project's results by category, and filters by it.
+- **`mason results --missing`** lists the periods a scheduled workflow should have a result for
+  and doesn't, from its schedule (§9.1) and the keys in the store. A result is counted however
+  its run was started, by `run-due` or by hand, since the key is the period either way. It
+  catches what `mason status` can't: a run that ended without saving anything.
+- **Moving results out** (an export, converting them to reports for another place) isn't part of
+  this proposal. If it becomes a need, it is a publish target.
+
+### 13.7 Reviewing the store
+
+`mason results` lists. Reviewing needs more:
+
+```sh
+mason results show dependency-assessment/2026-12          # the body, with its metadata
+mason results diff dependency-assessment/2026-12          # against the previous version
+mason results open dependency-assessment/2026-12          # the result's directory
+```
+
+They work only through the results module, so they work wherever the store is (§13.9).
+
+### 13.8 Analyses: started by mason, or imported
+
+A one-off analysis, such as the assessment of a refactor, is a note (§8.5): a result with no
+workflow behind it, with a status saying what became of it. There are two ways to make one.
+
+- **Imported** (built): the developer works through it in their own agent session, and the
+  `notes` skill saves it with `mason note save`. This suits an analysis that is a conversation,
+  and works with any agent.
+- **Started by mason:** a generic `assessment` workflow takes a brief and saves a note with
+  status `proposed`:
+
+  ```sh
+  mason run assessment --repo acme/app --brief-file brief.md --category billing
+  ```
+
+  It runs read-only, appears in the ledger, and can be run unattended or across many projects
+  ("assess Django 6 readiness in every project"). It needs one engine change: `mason-inputs`
+  takes `brief` (text, from `--brief` or `--brief-file`) as well as `pr`, and the task names it as
+  `{brief}`. The brief is the developer's own text, not a third party's.
+- **A result with `as: note` in its manifest** is saved as a note by `run-end` (§13.2), with its
+  title, category and tags, so the assessment workflow needs no command of its own.
+
+### 13.9 Where the store is
+
+The layout stays `<results>/<group>/<project>/` (`design.md` §8). One global setting moves the
+store for every project:
+
+```toml
+# ~/.config/mason/config.toml
+[store]
+path = '~/Archive/mason-results'
+```
+
+`MASON_RESULTS_HOME` overrides it, for the tests and a one-off run. The default stays
+`$XDG_DATA_HOME/mason/results`. Moving the store is moving the directory: nothing in it records
+its own location.
+
+### 13.10 Plan
+
+Each step ships by itself, in this order. Step 11 alone removes the hand-offs' dependence on
+GitHub issues.
+
+| Step | Change | Behaviour seen by a developer |
+|---|---|---|
+| 11 | `mason results get`; hand-offs and retrospectives read the store; `mason-consumes` for the dependency | any `publish` target works for the assessment and the retrospectives |
+| 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) | every Sentry fix PR has an issue |
+| 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` | each reader gets the result where and when they need it |
+| 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` | the store can be browsed and checked for gaps |
+| 15 | the `assessment` workflow and the `brief` input | analyses started by mason, attended or not |
+| 16 | the global store setting | the store anywhere |
+| 17 | `schedules.toml` per project, written by `mason schedule set` (§12) | schedules reviewed apart from the settings |
+
+### 13.11 Open questions
+
+- **Results published only sometimes.** `sentry-errors` opens a fix PR or, when there is nothing
+  to fix, a triage issue. Should every run save its findings as a result, the record of what it
+  saw, with the manifest saying not to publish it (`"publish": false`) when the PR carries them?
+  *Decided, 2026-12-05: every pull request has an issue. Each `sentry-errors` run with new
+  findings saves its triage as a result and publishes it as an issue, as it does now when there
+  is nothing to fix. A fix PR then links back to that issue, rather than carrying the other
+  findings in its body. So every run that finds something produces a result, and `"publish":
+  false` isn't needed.*
+- **Contract changes for stored results.** `mason results get` checks a schema version. When
+  `assessment/1` becomes `assessment/2`, does the reader accept both for a while, or does mason
+  migrate the stored results (roadmap, Later: housekeeping)? The leaning: mason never upgrades a
+  stored file silently before using it. A major release of mason may say results saved by the
+  previous one are no longer compatible, as semantic versioning allows, and a separate import or
+  migration tool, distributed with mason but not part of its day-to-day running, brings older
+  results forward where that is possible.
