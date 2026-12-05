@@ -12,10 +12,8 @@ type = 'int'
 required = true
 default = 24
 
-# Where the result is published from mason's copy (`mason publish`): `issue` (in the
-# project, with the `automation` label), `discussion:<category>`, or `file:<directory>`.
-# Empty: kept, not published.
+# Where the report is published (../dependency-upgrades/settings.toml).
 [publish]
-type = 'list'
+type = 'targets'
 required = true
 default = ['issue']

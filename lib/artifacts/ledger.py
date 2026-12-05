@@ -61,7 +61,10 @@ def facts(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> Fac
     failed: dict[str, str] = {}
     failures: dict[str, int] = {}
     saved_by = set()
-    root = paths.results(repo, env) / workflow
+    try:
+        root = paths.results(repo, env) / workflow
+    except ValueError as exc:
+        raise LedgerError(str(exc)) from exc
     for meta in root.glob('*/meta.json') if root.is_dir() else ():
         try:
             saved_by.add(json.loads(meta.read_text(encoding='utf-8')).get('run'))

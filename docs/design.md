@@ -99,14 +99,17 @@ cover.
 | Step | Skill | Reads | Writes | Status |
 |---|---|---|---|---|
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | the month's assessment issue, with `assessment`, `finding`s and `run` embedded | built |
-| Upgrade | `dependency-upgrades` | the assessment issue, the project | a PR with `change`, `finding`s and `run` embedded | built |
+| Upgrade | `dependency-upgrades` | the latest assessment, from mason's store (`workflows.md` §13.3); the project | a PR with `change`, `finding`s and `run` embedded | built |
 | Decide | a merge skill | the PR's embedded `change`, its CI status, the project's merge policy | merged, or a comment saying why not | not built |
-| Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue; a PR to this repo proposing skill changes | built |
+| Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue, with skill changes proposed as findings | built |
 | Report | `dependency-report` | `dependency-report`: one month of the alert history, counted with the same rules as `outcomes` | a post in the project's Discussions, for the people it answers to | built |
 | Review | `code-review` | one PR: its diff annotated with coordinates, the previous review, replies since | `review` and one posted review, a `COMMENT` | built |
-| Fix | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a fix PR for one error group, with `change` and `finding`s embedded; or a triage issue | built |
-| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue; a PR to this repo proposing skill changes; proposed project rules | built |
-| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue; a PR to this repo proposing review-skill changes; proposed project rules | built |
+| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a triage issue of the new findings, each with a verdict (`workflows.md` §14.4) | built |
+| Fix | `sentry-fixes` | the triage findings a person approved, one by one, from mason's store | a fix PR for one finding, with `change` and `finding` embedded, that refers to its triage | built |
+| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue, with skill changes proposed as findings; proposed project rules | built |
+| Assess | `assessment` | the developer's brief; the project, read-only | a note in mason, `proposed` (`workflows.md` §13.8) | built |
+| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue, with review-skill changes proposed as findings; proposed project rules | built |
+| Improve | `skill-changes` | the `skill_change` findings a person approved, one by one, from the retrospectives | a PR to mason's repository making exactly those changes | built |
 
 The PR is the hand-off between steps. Everything the next step needs is in it, in a form a
 script can read:
@@ -136,7 +139,8 @@ wanted:
 `skills/dependency-upgrades/SKILL.md` acts on it:
 
 1. Resolve the project's configuration, check the open-PR limit, and make a worktree.
-2. Read the latest assessment issue, and stop if an alert has opened since it was made.
+2. Read the latest assessment from mason's store, and stop if an alert has opened since it was
+   made.
 3. Apply the easy upgrades, one commit per package, then build and test.
 4. Derive the package and alert tables, write the `change`, and open one PR. Never merge.
 
@@ -149,8 +153,9 @@ monthly), and it learns from outcomes rather than opinions:
 - **Process:** time to fix by severity against the project's targets, and where the time went
   (no run, a PR waiting for review, a package that wasn't easy, or fixed some other way).
 - **The skill:** CI failures, edits before merge, closed PRs and reverts on its PRs. A pattern
-  across PRs becomes a proposed change to the skill, as a PR to this repository that a person
-  merges. That is how the method in `method.md` keeps improving.
+  across PRs becomes a proposed change to the skill, a `skill_change` finding. A person approves
+  each one, and `skill-changes` makes it, as a PR to this repository that a person merges
+  (`workflows.md` §14.6). That is how the method in `method.md` keeps improving.
 - **The project:** stale, deprecated or archived packages, and packages that keep producing
   alerts.
 
@@ -255,7 +260,13 @@ the projects it works on. `docs/packaging.md` describes how, and why.
 
 ## 8. Projects, groups and repositories
 
-*Proposal, 2026-12-05.*
+*Built in 0.7. How it differs from what follows: there is no `run/2`. A run record's `project`
+stays the GitHub repository, as in every other artifact, and the project's name in mason is a
+local field, `mason_project`, set when it differs and left out of what is published like
+`host`: how a developer groups their projects is their own, and a published PR or report is
+about the repository. So `run/1` stays, and no skill had to change for it. Commands that take a
+checkout (`mason config`, `lock`, `run-start`) find its project with `project.named`, and `mason
+config` gives skills the name as `project`.*
 
 mason names a project by its GitHub repository, `<owner>/<repo>`, and that one name does three
 jobs:

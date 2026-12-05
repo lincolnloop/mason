@@ -45,6 +45,8 @@ TOOLS = (
         required=False,
     ),
 )
+# Only for a project that publishes a result as a PDF (`pdf:` targets).
+PANDOC = Tool('pandoc', ('--version',), 'pdf: publish targets')
 MIN_PYTHON = (3, 12)
 # A scheduled run can't use an interactive sign-in, which expires (`claude setup-token`).
 CLAUDE_TOKENS = ('CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY')

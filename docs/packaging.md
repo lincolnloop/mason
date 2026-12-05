@@ -74,7 +74,7 @@ mason skills install example-org/mason@v0.6.0 --global   # or: for every agent s
 
 | Kind | Examples | Calls the engine | Ships |
 |---|---|---|---|
-| Workflow | dependency-upgrades, dependency-report, the retrospectives, sentry-errors | yes: its commands and schemas | with mason, same tag |
+| Workflow | dependency-upgrades, dependency-report, the retrospectives, sentry-errors, sentry-fixes, skill-changes | yes: its commands and schemas | with mason, same tag |
 | Knowledge | a framework's idioms, a project's conventions, a system map | no | from its own repository, installed on its own |
 
 A knowledge skill needs no engine and works in any agent session. A workflow skill does nothing

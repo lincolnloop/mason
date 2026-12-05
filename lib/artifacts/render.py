@@ -5,12 +5,15 @@ here, so they can't disagree with the data. Inputs are assumed valid; the comman
 before it renders.
 """
 
+import re
 from collections import Counter
 from typing import Any, Literal
 
 from . import deps
 from .embed import embed
 from .run import published
+
+ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
 
 GITHUB_BODY_LIMIT = 65_536
 
@@ -168,13 +171,17 @@ def change_body(
     findings: list[dict[str, Any]],
     run: dict[str, Any],
     not_in_this_pr: list[dict[str, Any]] = (),  # type: ignore[assignment]
+    issue: str | None = None,
 ) -> str:
     """The pull request body for a change, with the change, its findings and its run embedded.
 
     `findings` are the ones this change addresses. `not_in_this_pr` are the pass's other
     findings, listed so the PR says what it deliberately leaves out. `run` is the run that
-    opened the PR.
+    opened the PR. `issue` is the run's published result (a triage issue), which the PR refers
+    to without closing: every pull request has an issue.
     """
+    if issue is not None and not ISSUE_URL.fullmatch(issue):
+        raise ValueError(f'{issue!r} is not a GitHub issue URL')
     lines = [change['effect'].strip(), '']
     lines += ['## Findings addressed', '']
     for finding in findings:
@@ -207,6 +214,8 @@ def change_body(
 
     if not_in_this_pr:
         lines += ['', '## Not in this PR', '', *_left_out(not_in_this_pr)]
+    if issue:
+        lines += ['', f'Refs {issue}']
 
     lines += ['', '## Revert', '', change['revert'].strip(), '']
     lines += [f'<sub>Opened by {_run_line(run)}.</sub>', '']
@@ -1036,11 +1045,11 @@ def review_retrospective_body(
 
 
 TRIAGE_GROUPS = (
+    ('code_fix', 'Fixable, once approved'),
+    ('investigate', 'Needs analysis'),
     ('data_fix', 'Data to fix'),
-    ('investigate', 'To investigate'),
     ('archive', 'To archive or resolve in Sentry'),
     ('external', 'Waiting on others'),
-    ('code_fix', 'Code fixes not made in this run'),
 )
 
 
@@ -1049,12 +1058,15 @@ def triage_title(environment: str, run: dict[str, Any]) -> str:
 
 
 def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str, Any]) -> str:
-    """The issue a sentry-errors run opens when it has findings for a person but no fix to make."""
+    """A sentry-errors run's triage: every new finding, by verdict, for a person to decide on.
+    Each is listed with its id, which `mason approve` and `mason dismiss` take."""
     lines = [
         f'**{triage_title(environment, run)}.**',
         '',
-        f'{_count(len(findings), "finding")} that need a person, from the unresolved errors in '
-        f'{environment}. Errors already in an open PR or triage issue are left out.',
+        f'{_count(len(findings), "finding")} from the unresolved errors in {environment}, each '
+        'waiting for a decision. Errors already in an open PR or triage issue are left out. A '
+        'fixable finding is fixed only once approved, one by one; a finding that needs analysis '
+        'is investigated first.',
     ]
     for kind, heading in TRIAGE_GROUPS:
         group = sorted((f for f in findings if f['kind'] == kind), key=lambda f: -_measure(f)[0])
@@ -1069,7 +1081,10 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
                 if impact
                 else finding['severity']
             )
-            lines.append(f'- **{finding["title"]}** ({refs}; {weight}). {finding["claim"].strip()}')
+            lines.append(
+                f'- **{finding["title"]}** ({refs}; {weight}; `{finding["id"]}`). '
+                f'{finding["claim"].strip()}'
+            )
     lines += ['', f'<sub>Opened by {_run_line(run)}.</sub>', '']
     for finding in findings:
         lines += [embed(finding, f'finding {finding["id"]}'), '']
@@ -1114,6 +1129,22 @@ def sentry_retrospective_body(
             )
     else:
         lines.append('No fix PRs in this period.')
+    if outcomes['by_class']:
+        lines += [
+            '',
+            '## By class',
+            '',
+            'Whether fixes of one class of error can be trusted more than one approval at a time '
+            'is decided from these figures, over many periods, never from one.',
+            '',
+            '| Class | Fixes | Merged | Merged unchanged | Working | Not working | Watching |',
+            '|---|---:|---:|---:|---:|---:|---:|',
+        ]
+        for name, c in outcomes['by_class'].items():
+            lines.append(
+                f'| {name} | {c["fixes"]} | {c["merged"]} | {c["merged_unchanged"]} | {c["met"]} '
+                f'| {c["not_met"]} | {c["pending"]} |'
+            )
     lines += ['', '## Unresolved now', '', '| Environment | Unresolved issues |', '|---|---:|']
     lines += [f'| {env} | {count} |' for env, count in outcomes['unresolved_now'].items()]
     if triage:

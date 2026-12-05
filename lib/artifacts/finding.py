@@ -10,7 +10,8 @@ SCHEMA = 'finding/1'
 # dependency: goes into the upgrade PR. code_fix: a code change, which goes into a fix PR.
 # data_fix: bad data to correct, by a person. archive: noise to archive or resolve in Sentry, by
 # a person. investigate: needs a person or its own PR. external: waiting on someone else, such
-# as an upstream fix. skill_change: a change to this repository's skills, from a retrospective.
+# as an upstream fix. skill_change: a change to this repository's skills, from a retrospective,
+# made by skill-changes once a person approves it.
 KINDS = (
     'dependency',
     'code_fix',

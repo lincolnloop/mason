@@ -1,7 +1,17 @@
 # This workflow's settings, in [dependency-upgrades] of a project's settings file. mason reads
-# this file (lib/artifacts/skills.py): each table is a key, with its type ('str', 'bool', 'int'
-# or 'list' of strings), whether a run needs a value, its default, and the detector that finds it
-# in the repository (lib/artifacts/project.py, DETECTORS).
+# this file (lib/artifacts/skills.py): each table is a key, with its type ('str', 'bool', 'int',
+# 'list' of strings, or 'targets': where a result is published, and when), whether a run needs a
+# value, its default, and the detector that finds it in the repository
+# (lib/artifacts/project.py, DETECTORS).
+#
+# Every workflow that keeps a result declares `publish`: where mason publishes it from its copy,
+# and when (docs/workflows.md §13.4, §14). A target is `issue` (in the project, with the
+# `automation` label), `discussion[:<category>]`, `file:<directory>` or `pdf:<directory>` (with
+# pandoc), for any result; `review` (posted on its pull request) for a code review; or
+# `pull-request` (opened from the branch the run pushed) for a change. A list publishes each
+# target when the run saves the result; a table says when, per target: `on-save`, `manual` (only
+# by `mason publish`), or a schedule, which publishes the result for the period just ended, as in
+# [<workflow>.publish] 'discussion:Security' = 'monthly day 1'. Empty: kept, not published.
 
 # One of these must be found or set: there is nothing to upgrade otherwise.
 one_of = ['pip_requirements', 'npm_projects']
@@ -37,3 +47,9 @@ detect = 'npm_build'
 # The project's test command, if not its AGENTS.md's.
 [verify]
 type = 'list'
+
+# Where the change is published: the pull request, opened from the branch this run pushed.
+[publish]
+type = 'targets'
+required = true
+default = ['pull-request']

@@ -1,0 +1,18 @@
+# This workflow's settings, in [sentry-fixes] of a project's settings file (see
+# ../dependency-upgrades/settings.toml for the format).
+
+# The project's test command, if not its AGENTS.md's.
+[verify]
+type = 'list'
+
+# How long after a fix is merged its errors must stay quiet to count as fixed.
+[quiet_after_days]
+type = 'int'
+required = true
+default = 14
+
+# Where the fix is published: the pull request, opened from the branch this run pushed.
+[publish]
+type = 'targets'
+required = true
+default = ['pull-request']

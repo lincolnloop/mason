@@ -1,12 +1,16 @@
 ---
 name: dependency-upgrades
-description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the month''s dependency assessment issue (written by dependency-assessment), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, and opens one pull request whose package and alert tables are derived from the lockfiles. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
-version: 3.2.0
+description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
+version: 3.6.0
 metadata:
-  mason-requires: '>=0.4,<0.7'
+  mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency upgrades for this project'
   mason-schedule: 'daily 07:00'
   mason-kind: 'check'
+  mason-produces: 'change/1, finding/1'
+  mason-category: 'dependencies'
+  mason-acts-on: 'dependency-assessment: dependency'
+  mason-approval: 'none'
   mason-tools: 'Bash(make *), Bash(npm *), Bash(pip-compile *)'
   mason-github: 'alerts'
 ---
@@ -15,7 +19,7 @@ metadata:
 
 Ships the easy fixes from the latest dependency assessment as one pull request. Deciding what is
 easy is `dependency-assessment`'s job (`../dependency-assessment/SKILL.md`): it classifies every
-open alert and writes the month's assessment issue. This skill starts from that issue, checks it
+open alert and keeps the assessment in mason. This skill starts from that assessment, checks it
 still covers every open alert, and applies what it calls `easy`.
 
 The PR is the whole record and the hand-off:
@@ -24,16 +28,26 @@ The PR is the whole record and the hand-off:
 - what it deliberately leaves out, and why;
 - every finding, embedded as data.
 
-This skill does one thing: it opens the PR. Reviewing, merging and reporting are separate steps,
-done by a person or by another agent that reads the PR.
+This skill does one thing: it makes the change. The change is its result, which mason keeps and
+publishes as the PR (`[dependency-upgrades] publish`, `pull-request`), as it publishes every
+workflow's result. Reviewing, merging and reporting are separate steps, done by a person or by
+another agent that reads the PR.
 
-**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and
-`mason schema <name>` prints what each field of a schema means. Other skills named here are
-installed beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working
-directory when launched from the project, or the directory named in the request. `RUN` is the run directory,
-printed in Step 1.3. These are names for paths, not shell variables: write each path out in full in
-commands. Unattended, a command that uses or assigns a shell variable, or redirects output with `>`,
-is refused; every command here that saves a file does it with its own option (`-o`, `--body-file`).
+**Why no approval is needed.** A change workflow acts only on findings a person approved, one
+by one, or that an independent measure says are safe (`docs/workflows.md` §14). This one has
+such a measure: the assessment calls an upgrade `easy` only when a released version fixes it
+without a major bump or a forced range, and the validator holds every finding it acts on to
+that.
+
+**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
+schema <name>` prints what each field of a schema means. Other skills named here are installed
+beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working directory when
+launched from the project, or the directory named in the request. `RUN` is the run directory,
+printed in Step 1.3. `<project>` is the `project` in `mason config`'s output: the project's name in
+mason, which mason's commands take as `--project`. `<repo.name>` is its GitHub repository, for `gh`.
+These are names for paths, not shell variables: write each path out in full in commands. Unattended,
+a command that uses or assigns a shell variable, or redirects output with `>`, is refused; every
+command here that saves a file does it with its own option (`-o`, `--body-file`).
 
 ## Modes
 
@@ -55,9 +69,9 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Read the assessment issue, alerts, manifests and lockfiles; try bumps in the run's worktree | Unattended |
+| Read the assessment, alerts, manifests and lockfiles; try bumps in the run's worktree | Unattended |
 | Write findings and the change to the run directory | Unattended |
-| Commit easy upgrades, push the branch, open the PR | Unattended: the PR is the hand-off |
+| Commit easy upgrades, push the branch, leave the change for mason to keep and publish as the PR | Unattended: the PR is the hand-off |
 | Comment on the open upgrade PR this run stopped for | Unattended: the run's record goes where people look |
 | Close a stale upgrade PR, to open a fresh one | Confirm first; unattended, deferred to the inbox |
 | Force a package past a parent's declared range (npm `overrides`, a pip constraint) | Confirm first |
@@ -165,15 +179,15 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 2: Read the assessment
 
-Find the latest assessment issue, and take the assessment and findings it holds:
+Take the latest assessment, and the findings it holds, from mason's copy of it (the store), not
+from wherever it was published:
 
 ```sh
-gh issue list --repo <repo.name> --label automation --state open --search 'in:title "Dependency assessment:"' --json number,url,title,updatedAt
-gh issue view <N> --repo <repo.name> --json body -q .body | mason extract --schema assessment/1 -o $RUN/assessment.json
-gh issue view <N> --repo <repo.name> --json body -q .body | mason extract --schema finding/1 -o $RUN/assessed-findings.json
+mason results get dependency-assessment --latest --schema assessment/1 --project <project> -o $RUN/assessment.json
+mason results get dependency-assessment --latest --schema finding/1 --project <project> -o $RUN/assessed-findings.json
 ```
 
-If there is no issue, stop: run the dependency assessment first. Then check the assessment still
+If there is none, stop: run the dependency assessment first. Then check the assessment still
 covers every open alert:
 
 ```sh
@@ -185,12 +199,24 @@ If it refuses, alerts have opened since the assessment was made: stop, and say t
 assessment first. Never classify them here: one assessment, in one place, is what people and the
 report read.
 
-Write each finding from `$RUN/assessed-findings.json` to `$RUN/findings/<id>.json`, with a script
-(e.g. `python3 -c` with `json`), not by hand. The `easy` ones (`kind: dependency`) are this run's
-work, in severity order, critical first, so the most urgent are in even if the run has to stop
-early. The rest go in the PR's "not in this PR" section as they are.
+**The work list comes from mason, not from the assessment's findings directly:**
 
-If no finding is `easy`, there is nothing to ship: open no PR, report (Step 7), and end.
+```sh
+mason findings --for dependency-upgrades --project <project> -o $RUN/todo.json
+```
+
+It lists the `dependency` findings of the latest assessment that nobody has dismissed (`mason
+dismiss <ref>` is how a person keeps a package out, for a reason the assessment can't see), most
+severe first. Each entry has the finding (`finding`) and its address (`ref`). Those are this
+run's work, in that order, critical first, so the most urgent are in even if the run has to stop
+early.
+
+Write each finding from `$RUN/assessed-findings.json` to `$RUN/findings/<id>.json`, with a script
+(e.g. `python3 -c` with `json`), not by hand. Those not in `$RUN/todo.json` go in the PR's "not
+in this PR" section as they are: the ones the assessment didn't call `easy`, and any `easy` one
+a person dismissed, which the report names.
+
+If `$RUN/todo.json` is empty, there is nothing to ship: open no PR, report (Step 7), and end.
 
 ## Step 3: Apply the easy upgrades, one commit per package
 
@@ -284,18 +310,38 @@ If an alert you expected to close isn't in `closed`, read its entry in `undecide
 version in `deps.json`, before going on. The tables must match what GitHub will report once the
 PR merges.
 
-## Step 6: Open the pull request
+## Step 6: Keep the change, and open the pull request
 
 ```sh
 mason render-change $RUN/change.json --run $RUN/run.json --findings <dependency findings> \
   --not-in-this-pr <every other finding> -o $RUN/body.md
 git push -u origin HEAD
-gh pr create --repo <repo.name> --base <main_branch> --title '<change.summary>' \
-  --body-file $RUN/body.md --label automation
 ```
 
-Add `--draft` if any check is `skipped`. A draft says it isn't ready to merge, so whoever merges
-leaves it alone.
+Leave the change for mason to keep, as `$RUN/result.json` (`mason schema result`), where the key
+is the run's `id` without its `-dependency-upgrades` suffix:
+
+```json
+{
+  "schema": "result/1",
+  "key": "<the key>",
+  "title": "<change.summary>",
+  "body": "body.md",
+  "files": ["change.json", "findings/*.json", "deps.json", "alerts-closed.json"]
+}
+```
+
+and keep and publish it now: the PR is the hand-off, and needs no confirmation.
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the change and the findings, saves them as mason's copy, and publishes the
+change where the project's settings say (`[dependency-upgrades] publish`, by default
+`pull-request`: mason opens the PR from `change.branch`, with the `automation` label). It prints
+the PR's link. A change with a `skipped` check is opened as a draft, which says it isn't ready
+to merge, so whoever merges leaves it alone.
 
 ## Step 7: Report, release the lock, clean up
 
@@ -304,16 +350,17 @@ Write `$RUN/report.md` and give it as your final answer. It says:
 - the PR link, and how many alerts it closes, by severity; or why there is no PR, and the link
   to the comment if this run stopped for an open PR;
 - the checks left to CI, and whether the PR is a draft;
-- the assessment issue it worked from, and any `easy` finding this run found blocked;
+- the assessment it worked from (its key, from `mason results get`), any `easy` finding this
+  run found blocked, and any a person dismissed;
 - anything left `undecided`;
 - **Needs a person:** every action this run didn't take because it needed confirmation, such as
   the label or a forced range. Interactive: propose each one and do it once confirmed. Untracked
   EOL lines and major bumps are the assessment's to raise, not this run's.
 
 **Record how the run ended**, on every path, before releasing the lock: `mason run-end <RUN>
---outcome done` when it published or changed something, `nothing_to_do` when there was
-nothing to do, or `failed` when it stopped on an error. `mason status` reads it to say what
-was done, what is due and what was missed.
+--outcome done` once the change is kept, `nothing_to_do` when there was nothing easy to ship or
+the run stopped for an open upgrade PR, or `failed` when it stopped on an error. `mason status`
+reads it to say what was done, what is due and what was missed.
 
 Then, on every path, stops included:
 ```sh

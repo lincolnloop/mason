@@ -7,10 +7,10 @@ type = 'str'
 required = true
 default = 'Dependency reports'
 
-# Where the report is published from mason's copy (`mason publish`): `discussion` (in
-# `category`), `discussion:<category>`, or `file:<directory>`. Empty: kept, not published.
+# Where the report is published (../dependency-upgrades/settings.toml): `discussion` is a post in
+# `category`.
 [publish]
-type = 'list'
+type = 'targets'
 required = true
 default = ['discussion']
 

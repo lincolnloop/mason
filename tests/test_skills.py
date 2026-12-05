@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -63,6 +64,17 @@ class FrontmatterTests(unittest.TestCase):
                 self.assertEqual(skill.name, name)
                 self.assertIsNotNone(skill.version)
                 self.assertIsNone(skill.problem(engine))
+
+    def test_gh_takes_the_repository_and_mason_the_project(self) -> None:
+        # A project's name in mason is not its GitHub repository (docs/design.md §8): gh is given
+        # `--repo <repo.name>`, and mason's commands `--project`.
+        for path in sorted((ROOT / 'skills').glob('*/SKILL.md')):
+            for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
+                with self.subTest(skill=path.parent.name, line=number):
+                    if re.search(r'\bgh (issue|pr|api|label|repo)\b', line):
+                        self.assertNotIn('--project', line)
+                    if re.search(r'\bmason (publish|results|note)\b', line):
+                        self.assertNotIn('--repo', line)
 
 
 class DeclarationTests(unittest.TestCase):

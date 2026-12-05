@@ -33,6 +33,7 @@ machine that ran it:
 | `trigger` | `interactive` (a person in a session) or `unattended` (`MASON_UNATTENDED=1`). |
 | `started_by` | `MASON_TRIGGER` if the launcher set it (`mason run --trigger`), otherwise the GitHub login of the person running it. |
 | `host` | Optional, and only in the local record: the machine that ran it. It is left out of what is published, which names the tool (`produced_by`'s versions), not the machine. |
+| `mason_project` | Optional, and only in the local record: the project's name in mason, `<group>/<name>`, when it isn't its repository's (`docs/design.md` §8). `project` is always the GitHub repository. It is left out of what is published, since how a developer groups their projects is their own. |
 | `started_at` | When the run started, in UTC. |
 | `outcome` | Set when the record is published: `pr_opened`, `issue_opened`, `review_posted`, `assessed` or `report_published` (what carries it is the run's), or `stopped_pr_open`. Absent while the run is in progress. |
 | `pr`, `alerts_not_covered` | Only for `stopped_pr_open`: the open PR the run stopped for, and the open alerts that PR doesn't account for (not in its change, and not cited by its findings). |

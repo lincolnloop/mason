@@ -143,6 +143,15 @@ class PayloadTests(unittest.TestCase):
 
 
 class ChangeBodyTests(unittest.TestCase):
+    def test_refers_to_the_runs_issue_without_closing_it(self) -> None:
+        url = 'https://github.com/example/project/issues/12'
+        body = render.change_body(CHANGE, [FINDING], RUN, issue=url)
+        self.assertIn(f'\nRefs {url}\n', body)
+        self.assertNotIn('Refs', render.change_body(CHANGE, [FINDING], RUN))
+        for bad in ('#12', 'https://github.com/example/project/pull/12', 'http://evil/issues/1'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'issue URL'):
+                render.change_body(CHANGE, [FINDING], RUN, issue=bad)
+
     def test_body_sections_and_embedded_artifacts(self) -> None:
         body = render.change_body(CHANGE, [FINDING], RUN)
         self.assertTrue(body.startswith('Closes 1 high alert by upgrading Pillow.'))

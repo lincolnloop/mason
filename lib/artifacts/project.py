@@ -1,8 +1,10 @@
 """A project's configuration: the developer's settings file for it, over detected values and defaults.
 
 The settings belong to the developer, not the project (docs/packaging.md §5): they live at
-`~/.config/mason/projects/<owner>/<repo>.toml` (`paths.settings`), found by the project's GitHub
-repository, and nothing is kept in the project. The file is optional: a skill runs without it.
+`~/.config/mason/projects/<group>/<name>.toml` (`paths.settings`), named in the developer's own
+terms (docs/design.md §8), and nothing is kept in the project. A checkout is matched to its
+project by `[repo] path`, or else by its GitHub repository (`[repo] name`); a repository no
+project names is a project of the same name. The file is optional: a skill runs without it.
 Every value a skill reads comes from, in order:
 
 1. the settings file, if it sets the key (an empty list counts: it turns detection off);
@@ -26,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, detect, paths, sandbox, schedules, skills
+from . import credentials, detect, paths, sandbox, schedules, skills, targets
 from ._check import REPO_PATTERN, Checker
 
 # Where the file used to be kept: in the project. A `mason.toml` at a project's root is still
@@ -49,7 +51,8 @@ SECTIONS: dict[str, dict[str, tuple[str, bool]]] = {
     # Set by `mason project archive`: the date it was archived. An archived project runs nothing.
     # Set by `mason project add`: the date it was added. Its schedules count from then.
     'project': {'archived': ('str', False), 'added': ('date', False)},
-    'repo': {'name': ('str', True), 'main_branch': ('str', True)},
+    # The project's GitHub repository, and the developer's own checkout of it, if any.
+    'repo': {'name': ('str', True), 'main_branch': ('str', True), 'path': ('str', False)},
     'limits': {'open_agent_prs': ('int', True), 'stale_after_days': ('int', True)},
     'verify': {
         'exclusive': ('bool', True),
@@ -76,7 +79,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 HINT = (
     'Values the file leaves out are detected from the repository or defaulted. Set the ones '
-    "that can't be in the settings file, ~/.config/mason/projects/<owner>/<repo>.toml (every key "
+    "that can't be in the settings file, ~/.config/mason/projects/<group>/<name>.toml (every key "
     f'is in {EXAMPLE}). `mason config <project> --toml` prints a starting file.'
 )
 
@@ -100,9 +103,56 @@ class Resolved:
 
 
 def settings_path(project: Path, env: Mapping[str, str] | None = None) -> Path | None:
-    """The developer's settings file for the project, from its GitHub repository."""
-    repo = detect.repo_name(project)
-    return paths.settings(repo, env) if repo else None
+    """The developer's settings file for the project a checkout is of (`named`)."""
+    name = named(project, env)
+    return paths.settings(name, env) if name else None
+
+
+def _settings_files(env: Mapping[str, str] | None) -> list[tuple[str, dict[str, Any]]]:
+    """(project name, its settings) for every project with a settings file. A file that can't be
+    read is left out here: commands on that project report it."""
+    found = []
+    for path in sorted((paths.config_home(env) / 'projects').glob('*/*.toml')):
+        try:
+            found.append((f'{path.parent.name}/{path.stem}', _read(path)))
+        except ConfigError:
+            continue
+    return found
+
+
+def named(directory: Path, env: Mapping[str, str] | None = None) -> str | None:
+    """The project a checkout is of: mason's own clone of it; else the project whose
+    `[repo] path` is the checkout; else the one whose `[repo] name` is its origin remote; else
+    the project named after that remote. None when it has no GitHub remote. Refused when two
+    projects claim it."""
+    try:
+        where = directory.resolve()
+    except OSError:
+        where = directory
+    clones = paths.cache_home(env) / 'repos'
+    if clones.exists() and where.parent.parent == clones.resolve():
+        return f'{where.parent.name}/{where.name}'
+    files = _settings_files(env)
+    for name, config in files:
+        path = config.get('repo', {}).get('path')
+        if isinstance(path, str) and Path(path).expanduser().resolve() == where:
+            return name
+    origin = detect.repo_name(directory)
+    if origin is None:
+        return None
+    claims = [name for name, config in files if config.get('repo', {}).get('name') == origin]
+    if len(claims) > 1:
+        raise ConfigError(
+            f'{origin} is the repository of {" and ".join(claims)}: set `[repo] path` to this '
+            'checkout in the one it belongs to, or name the project with --project'
+        )
+    return claims[0] if claims else origin
+
+
+def repo_of(name: str, env: Mapping[str, str] | None = None) -> str:
+    """A project's GitHub repository: its `[repo] name`, or else the project's own name."""
+    value = settings(name, env).get('repo', {}).get('name')
+    return value if isinstance(value, str) else name
 
 
 def read_file(
@@ -113,7 +163,7 @@ def read_file(
     Returns (contents, the file they came from or None, notes)."""
     personal = settings_path(project, env)
     in_project = project / PROJECT_CONFIG_PATH
-    where = str(personal) if personal else '~/.config/mason/projects/<owner>/<repo>.toml'
+    where = str(personal) if personal else '~/.config/mason/projects/<group>/<name>.toml'
     if personal is not None and personal.exists():
         if in_project.exists():
             raise ConfigError(
@@ -247,7 +297,7 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
                 resolved.sources[(section, key)] = 'default'
         if values or section in file_config:
             resolved.config[section] = values
-    known = {'skills', 'grants', 'schedule', 'credentials', 'sandbox'}
+    known = {'skills', 'grants', 'schedule', 'credentials', 'sandbox', 'categories'}
     for section in sorted(set(file_config) - set(sections) - known):
         resolved.notes.append(f'[{section}] is for no installed workflow, so it is not read')
     for path in detect.unsupported_lockfiles(detect.tracked_files(project)):
@@ -325,6 +375,14 @@ def check(
     if 'grants' in config and checker.object(granted, '$.grants', (), tuple(granted or ())):
         for name, value in granted.items():
             checker.string_array(value, f'$.grants.{name}')
+    # workflow name -> the label its results are listed under, over the skill's own.
+    labels = config.get('categories')
+    if 'categories' in config and checker.object(labels, '$.categories', (), tuple(labels or ())):
+        for name, value in labels.items():
+            checker.string(
+                value, f'$.categories.{name}', pattern=skills.CATEGORY,
+                pattern_hint='lowercase letters, digits and -',
+            )  # fmt: skip
     for name, section in config.items():
         settings = sections.get(name)
         if settings is None:
@@ -350,6 +408,9 @@ def check(
                     checker.error(where, 'must be a date, e.g. 2026-11-25')
             elif setting.kind == 'int':
                 checker.integer(value, where, minimum=1)
+            elif setting.kind == 'targets':
+                for below, problem in targets.check(value):
+                    checker.error(f'{where}{below}', problem)
             else:
                 checker.string_array(value, where)
         if not complete:
@@ -391,14 +452,18 @@ def to_toml(resolved: Resolved) -> str:
 
 
 def _toml_value(value: Any) -> str:
-    # TOML basic strings accept JSON string escapes, and the values are only str, int, bool
-    # and lists of str.
+    # TOML basic strings accept JSON string escapes, and the values are only str, int, bool,
+    # lists of str and tables of str (`targets`).
     if isinstance(value, bool):
         return 'true' if value else 'false'
     if isinstance(value, date):
         return value.isoformat()
     if isinstance(value, list):
         return '[' + ', '.join(json.dumps(item) for item in value) + ']'
+    if isinstance(value, dict):  # a `targets` table
+        return (
+            '{ ' + ', '.join(f'{json.dumps(k)} = {json.dumps(v)}' for k, v in value.items()) + ' }'
+        )
     return json.dumps(value)
 
 
@@ -434,6 +499,19 @@ def grants(repo: str, env: Mapping[str, str] | None = None) -> dict[str, list[st
     return {name: list(tools) for name, tools in settings(repo, env).get('grants', {}).items()}
 
 
+def category(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> str | None:
+    """The label a workflow's results are listed under for a project: the project's
+    `[categories]`, else the skill's `mason-category`. Only a label: results never move."""
+    found = settings(repo, env).get('categories', {}).get(workflow)
+    if found:
+        return found
+    try:
+        skill = skills.resolve(workflow, skill_paths(repo, env), env)
+    except skills.SkillError:
+        return None
+    return skill.workflow.category if skill is not None and skill.workflow is not None else None
+
+
 def value(repo: str, section: str, key: str, env: Mapping[str, str] | None = None) -> Any:
     """One setting from the developer's settings file, or its declared default: for commands
     that work from a project's name rather than its checkout, and need no detected value."""
@@ -464,9 +542,48 @@ class Planned:
     since: date | None = None
 
 
+SCHEDULES_HEADER = (
+    "# A project's schedules, written by `mason schedule set <project> <workflow> '<schedule>'`.\n"
+    '# Each says how often the workflow runs, and since when its periods count. A schedule here\n'
+    "# wins over one in the project's settings file ([schedule]).\n"
+)
+
+
+def schedules_file(repo: str, env: Mapping[str, str] | None = None) -> dict[str, dict[str, Any]]:
+    """workflow -> {every, since}, from the project's schedules file; empty when it has none."""
+    path = paths.schedules(repo, env)
+    if not path.exists():
+        return {}
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f'{path}: is not valid TOML: {exc}') from exc
+    if data.get('version') != CONFIG_VERSION:
+        raise ConfigError(
+            f'{path}: has version {data.get("version")!r}; this mason reads {CONFIG_VERSION}'
+        )
+    checker = Checker()
+    for workflow, value in data.items():
+        if workflow == 'version':
+            continue
+        where = f'$.{workflow}'
+        if checker.object(value, where, ('every',), ('since',)):
+            _check_schedule(checker, value.get('every'), f'{where}.every')
+            if 'since' in value and not isinstance(value['since'], date):
+                checker.error(f'{where}.since', 'must be a date, e.g. 2026-11-25')
+    if checker.errors:
+        raise ConfigError(f'{path}: {checker.errors[0]}')
+    return {k: v for k, v in data.items() if k != 'version'}
+
+
 def planned(
     repo: str, workflow: str, spec: skills.Workflow, env: Mapping[str, str] | None = None
 ) -> Planned:
+    """How often a workflow runs on a project: from its schedules file, else its settings file
+    (`[schedule]`, written by hand), else the skill's own schedule."""
+    written = schedules_file(repo, env).get(workflow)
+    if written is not None:
+        return Planned(schedules.parse(written['every']), 'schedules', written.get('since'))
     value = settings(repo, env).get('schedule', {}).get(workflow)
     if value is None:
         return Planned(schedules.parse(spec.schedule), 'skill')
@@ -515,10 +632,24 @@ def set_line(path: Path, section: str, key: str, value: str | None) -> None:
 def set_schedule(
     repo: str, workflow: str, text: str, today: date, env: Mapping[str, str] | None = None
 ) -> Path:
-    """Write a workflow's schedule into the project's settings, with the date it changed."""
+    """Write a workflow's schedule into the project's schedules file, with the date it changed,
+    and take any line for it out of the settings file, so one place says it. Only mason writes
+    the schedules file: it is rewritten whole."""
     schedule = schedules.parse(text)
-    path = paths.settings(repo, env)
-    set_line(path, 'schedule', workflow, f"{{ every = '{schedule}', since = {today.isoformat()} }}")
+    found = schedules_file(repo, env)
+    found[workflow] = {'every': str(schedule), 'since': today}
+    lines = [SCHEDULES_HEADER + f'version = {CONFIG_VERSION}']
+    for name in sorted(found):
+        entry = found[name]
+        lines += ['', f'[{json.dumps(name)}]', f'every = {json.dumps(entry["every"])}']
+        if isinstance(entry.get('since'), date):
+            lines.append(f'since = {entry["since"].isoformat()}')
+    path = paths.schedules(repo, env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    old = paths.settings(repo, env)
+    if old.exists() and workflow in settings(repo, env).get('schedule', {}):
+        set_line(old, 'schedule', workflow, None)
     return path
 
 

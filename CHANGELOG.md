@@ -3,6 +3,94 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased (0.7)
+
+Upgrading from 0.6:
+
+- Install mason and its skills from the same tag: every skill in this release requires 0.7.
+- Rename `~/.config/mason/owners/<owner>.toml` to `groups/<owner>.toml`, and use `--project` in
+  scripts and schedulers where they pass `--repo`. Both old forms still work for this release,
+  with a warning.
+- Move `verify` and `quiet_after_days` from `[sentry-errors]` to `[sentry-fixes]`, and enable
+  `sentry-fixes` where sentry-errors used to open fix PRs; enable `skill-changes` where a
+  retrospective used to open skill PRs. Neither acts on anything until you approve a finding.
+- A workflow skill of your own that keeps a result (`mason-produces`) must declare a `publish`
+  setting of type `targets` in its `settings.toml`.
+
+- Projects are named `<group>/<name>` in your own terms, and their GitHub repository is a
+  setting (`[repo] name`), as is your own checkout of it (`[repo] path`). `mason project add
+  <owner>/<repo> --as <group>/<name>` names one otherwise; by default a project is still named
+  after its repository, so nothing moves. Commands take `--project <group>/<name>`; `--repo` still
+  works for this release, with a warning. Settings for every project in a group are in
+  `~/.config/mason/groups/<group>.toml`; an `owners/<group>.toml` is still read until renamed.
+  The project's name stays on your machine: what mason publishes names the repository.
+- Workflows hand results to each other through mason's store, not GitHub:
+  `mason results get <workflow> --latest --schema <schema>` (or `<workflow>/<key>`, or
+  `--within <period>`). dependency-upgrades reads the latest assessment, dependency-report the
+  month's, and each retrospective its previous report this way, so a result can be published
+  anywhere, or nowhere, without breaking the workflow that reads it.
+- mason saves a workflow's result, not the skill. A skill leaves `$RUN/result.json` (`mason
+  schema result`) naming its key, title, body and data files, and `mason run-end --outcome done`
+  (or `mason keep <run>`, during the run) validates and saves it, then publishes it: at once
+  when unattended, interactively with `--publish` once confirmed. A workflow declares what its
+  result holds (`mason-produces`); one that does and ends `done` without a result is refused.
+  `mason save-result` stays, for results made outside a run.
+- Each publish target says when it is published: `[<workflow>.publish]` as a table of target
+  = `'on-save'`, `'manual'` (only by `mason publish`) or a schedule (`'monthly day 1'`), which
+  `mason run-due` publishes for the period just ended. A list still means every target on save.
+  `mason results` shows the targets still to come. An issue published again says what changed
+  since the version it was last published from, not since the last run. A `pdf:<directory>`
+  target writes a PDF with pandoc, which `mason doctor --project` checks for.
+- Results are listed by category, a label a workflow declares (`mason-category`), a project
+  overrides (`[categories]`) and a note takes (`mason note save --category`):
+  `mason results --category <label>`. `mason results --missing` lists the periods a scheduled
+  workflow has no result for. `mason results show|diff|open <workflow>/<key>` review one.
+- A new workflow, `assessment`, investigates a project read-only against your brief and keeps
+  what it found as a note, status `proposed`: `mason run assessment --project <group>/<name>
+  --brief-file brief.md [--category <label>]`, attended or unattended, on as many projects as
+  you like. A workflow takes a brief with `mason-inputs: 'brief'` and `{brief}` in its task. A
+  result manifest with `"as": "note"` is kept as a note.
+- The store can be kept anywhere, for every project: `[store] path` in
+  `~/.config/mason/config.toml`, or `MASON_RESULTS_HOME` for one run. `mason doctor` shows where
+  it is.
+- `mason schedule set` writes a project's schedules to their own file,
+  `~/.config/mason/schedules/<group>/<name>.toml`, instead of editing its settings file, and takes
+  the workflow's line out of `[schedule]` there. A hand-written `[schedule]` is still read; the
+  schedules file wins.
+- Every workflow keeps a result, and mason publishes it. code-review keeps its review, and
+  mason posts it on the PR (the `review` target); dependency-upgrades keeps its change, pushes
+  the branch, and mason opens the PR (the `pull-request` target, a draft when a check ran
+  nowhere). So `[<workflow>] publish` configures every workflow: `[dependency-upgrades.publish]
+  pull-request = 'manual'` lets you look at each upgrade before it becomes a PR. A workflow
+  skill that keeps a result must declare a `publish` setting.
+- A change workflow acts on findings from another workflow's results, and declares which
+  (`mason-acts-on: 'sentry-errors: code_fix'`), and whether you approve each one
+  (`mason-approval`, by default `each`). `mason inbox` lists each finding waiting for you;
+  `mason approve <workflow>/<key>#<finding> --project <group>/<name>` approves it, and `mason
+  dismiss … --reason` declines it. An approval counts only while the finding says what it said
+  when you approved it. `mason findings --for <workflow>` lists what a workflow may act on now.
+  `mason run-due` doesn't start one with nothing approved. dependency-upgrades approves none:
+  it takes its work list from `mason findings --for dependency-upgrades`, every `easy` upgrade
+  in the latest assessment, and `mason dismiss dependency-assessment/<key>#<finding> --reason`
+  keeps a package out of it.
+- sentry-errors only triages now: each finding gets a verdict (fixable, needs analysis, or not
+  ours), groups that may share a cause are investigated together, and a fingerprint starts
+  with the class of error (`missing-guard/shop/cancel-unknown-order-500`). A new workflow,
+  sentry-fixes, fixes one finding you approved per run, from the triage mason keeps (with the
+  events it read, so it needs no Sentry token), as a PR that refers to the triage's issue
+  (`mason render-change --issue`): every pull request has an issue.
+  `[sentry-errors] verify` and `quiet_after_days` move to `[sentry-fixes]`. The Sentry
+  retrospective counts fixes by class (`sentry-outcomes/2`). A cause triaged before this
+  release is reported once more, under its new fingerprint.
+- `mason results get <workflow>/<key> --file <name>` gives one of a result's own files.
+- A finding whose cause isn't clear is investigated: `mason run assessment --project
+  <group>/<name> --finding sentry-errors/<key>#<id>` makes the brief from the finding (add your
+  own with `--brief`), and tags the note with its fingerprint, so the next triage reads it.
+- The retrospectives propose skill changes as `skill_change` findings in their report, and no
+  longer open pull requests to mason's repository themselves. A new workflow, skill-changes,
+  makes the ones you approve, one retrospective's at a time, with mason's checks passing, and
+  mason opens the PR in mason's repository.
+
 ## 0.6.0
 
 - Credentials per project or per owner (`[credentials]`): an env file of its tokens, where its

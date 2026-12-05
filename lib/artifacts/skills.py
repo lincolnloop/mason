@@ -15,10 +15,18 @@ an unattended run needs (lists are comma-separated, since metadata values are st
 
     metadata:
       mason-task: 'Run the code review for pull request #{pr} in this project'
-      mason-inputs: 'pr'                      # what `mason run` must be given
+      mason-inputs: 'pr'                      # what `mason run` must be given: pr, brief
       mason-tools: 'Bash(make *), Bash(npm *)'  # beyond the base tools, for unattended runs
       mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
+      mason-produces: 'assessment/1, finding/1'  # what its result holds: the first schema must be
+                                              # there (keep.py); its settings.toml then declares
+                                              # `publish`, where the result goes
+      mason-category: 'dependencies'          # the label its results are listed under
+      mason-acts-on: 'sentry-errors: code_fix'  # a change workflow: the results, and the kinds of
+                                              # finding in them, it acts on (approvals.py)
+      mason-approval: 'each'                  # each finding approved by a person (the default),
+                                              # or 'none': the result's classification decides
 
 So the workflows are whatever workflow skills are installed: mason keeps no list of its own.
 `MASON_SKILLS_PATH` adds directories searched after the installed ones, such as a checkout's
@@ -35,10 +43,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import paths, schedules, version
+from . import finding, paths, schedules, targets, version
 
-INPUTS = ('pr',)
+INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
+# A label results are listed under: never part of where they are kept (docs/workflows.md §13.6).
+CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
+SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
+WORKFLOW_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+APPROVALS = ('each', 'none')
 REQUIREMENT = re.compile(r'^(>=|<=|==|>|<)\s*(\d+(?:\.\d+)*)$')
 
 
@@ -46,7 +59,7 @@ class SkillError(Exception):
     pass
 
 
-KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date}
+KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date, 'targets': (list, dict)}
 SETTINGS_FILE = 'settings.toml'
 
 
@@ -54,7 +67,8 @@ SETTINGS_FILE = 'settings.toml'
 class Setting:
     """One key of a workflow's settings, as its skill's `settings.toml` declares it."""
 
-    # 'str', 'bool', 'int' (at least 1) or 'list' of strings.
+    # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets': where a result is
+    # published, and when (`targets.py`).
     kind: str
     # Whether a run needs a value: from the settings file, detection or the default.
     required: bool = False
@@ -117,6 +131,8 @@ def parse_settings(text: str) -> Settings:
 
 
 def _is(kind: str, value: Any) -> bool:
+    if kind == 'targets':
+        return not targets.check(value)
     if kind == 'list':
         return isinstance(value, list) and all(isinstance(v, str) for v in value)
     if kind == 'int':
@@ -152,6 +168,19 @@ class Workflow:
     # The workflow whose results it consolidates (weekly reports into a monthly one): each of
     # its periods is blocked until that workflow's periods inside it are done or skipped.
     consumes: str | None = None
+    # The schemas its result holds, the first required (keep.py); empty when it keeps none.
+    produces: tuple[str, ...] = ()
+    # The label its results are listed under (`mason results --category`); a project may
+    # override it (`[categories]`).
+    category: str | None = None
+    # Whether it works from the developer's brief, given with --brief or --brief-file.
+    needs_brief: bool = False
+    # A change workflow: the workflows whose results it acts on, the kinds of finding in them,
+    # and whether a person approves each finding ('each') or the result's own classification is
+    # the measure ('none'). See approvals.py.
+    acts_on: tuple[str, ...] = ()
+    acts_on_kinds: tuple[str, ...] = ()
+    approval: str = 'each'
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -288,6 +317,14 @@ def read(path: Path) -> Skill:
             settings = parse_settings(settings_path.read_text(encoding='utf-8'))
         except SkillError as exc:
             raise SkillError(f'{settings_path}: {exc}') from exc
+    if workflow is not None and workflow.produces:
+        publish = settings.keys.get('publish') if settings is not None else None
+        if publish is None or publish.kind != 'targets':
+            raise SkillError(
+                f'{path}: it keeps a result (mason-produces), so its {SETTINGS_FILE} declares where '
+                "the result is published: a `publish` setting of type 'targets' (an empty "
+                'default keeps it unpublished)'
+            )
     return Skill(
         name=str(data.get('name') or path.parent.name),
         path=path,
@@ -312,8 +349,9 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         unknown = [v for v in values if v not in known]
         if unknown:
             raise SkillError(f'{name}: unknown {", ".join(unknown)} (known: {", ".join(known)})')
-    if ('{pr}' in task) != ('pr' in inputs):
-        raise SkillError("mason-task names {pr} exactly when mason-inputs has 'pr'")
+    for name in INPUTS:
+        if ('{' + name + '}' in task) != (name in inputs):
+            raise SkillError(f"mason-task names {{{name}}} exactly when mason-inputs has '{name}'")
     schedule = metadata.get('mason-schedule', 'off')
     kind = metadata.get('mason-kind', 'check')
     catch_up = metadata.get('mason-catch-up', 'all' if kind == 'report' else 'latest')
@@ -327,10 +365,23 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         raise SkillError(f'mason-kind: report or check, got {kind!r}')
     if catch_up not in ('all', 'latest'):
         raise SkillError(f'mason-catch-up: all or latest, got {catch_up!r}')
+    produces = _list(metadata.get('mason-produces'))
+    if bad := [s for s in produces if not SCHEMA_NAME.fullmatch(s)]:
+        raise SkillError(f'mason-produces: {", ".join(bad)} is not a schema such as finding/1')
+    category = metadata.get('mason-category') or None
+    if category is not None and not CATEGORY.fullmatch(category):
+        raise SkillError(f'mason-category: lowercase letters, digits and -, got {category!r}')
+    acts_on, kinds = _acts_on(metadata.get('mason-acts-on', ''))
+    approval = metadata.get('mason-approval', 'each')
+    if approval not in APPROVALS:
+        raise SkillError(f'mason-approval: each or none, got {approval!r}')
+    if 'mason-approval' in metadata and not acts_on:
+        raise SkillError('mason-approval: only for a workflow that declares mason-acts-on')
     return Workflow(
         task=task,
         tools=_list(metadata.get('mason-tools')),
         needs_pr='pr' in inputs,
+        needs_brief='brief' in inputs,
         env=_list(metadata.get('mason-env')),
         github=github,
         schedule=schedule,
@@ -338,7 +389,30 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         catch_up=catch_up,
         grace=grace,
         consumes=metadata.get('mason-consumes') or None,
+        produces=produces,
+        category=category,
+        acts_on=acts_on,
+        acts_on_kinds=kinds,
+        approval=approval,
     )
+
+
+def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """`mason-acts-on: '<workflow>[, ...]: <finding kind>[, ...]'`."""
+    if not text.strip():
+        return (), ()
+    workflows, colon, kinds = text.partition(':')
+    names, wanted = _list(workflows), _list(kinds)
+    hint = "e.g. 'sentry-errors: code_fix'"
+    if not colon or not names or not wanted:
+        raise SkillError(f'mason-acts-on: <workflow>[, ...]: <finding kind>[, ...] ({hint})')
+    if bad := [n for n in names if not WORKFLOW_NAME.fullmatch(n)]:
+        raise SkillError(f'mason-acts-on: {", ".join(bad)} is not a workflow name')
+    if bad := [k for k in wanted if k not in finding.KINDS]:
+        raise SkillError(
+            f'mason-acts-on: {", ".join(bad)} is not a finding kind ({", ".join(finding.KINDS)})'
+        )
+    return names, wanted
 
 
 def installed(env: Mapping[str, str] | None = None) -> list[Skill]:

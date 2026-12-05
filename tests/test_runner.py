@@ -66,10 +66,12 @@ class HeadlessCommandTests(unittest.TestCase):
         added = [command[i + 1] for i, arg in enumerate(command) if arg == '--add-dir']
         self.assertEqual(added, ['/state/o/app', '/data/mason'])
 
-    def test_retrospective_can_run_masons_checks(self) -> None:
-        command = runner.command(Path('/work/app'), STATE, 'dependency-retrospective')
+    def test_only_skill_changes_runs_masons_checks(self) -> None:
+        command = runner.command(Path('/work/app'), STATE, 'skill-changes')
         self.assertIn('Bash(uv run --locked python -m unittest *)', command)
         self.assertNotIn('Bash(npm *)', command)
+        retrospective = runner.command(Path('/work/app'), STATE, 'dependency-retrospective')
+        self.assertNotIn('Bash(uv run --locked python -m unittest *)', retrospective)
 
     def test_only_the_installed_mason_runs_python(self) -> None:
         command = runner.command(Path('/work/app'), STATE, 'dependency-upgrades')
@@ -248,8 +250,10 @@ class RunCommandTests(unittest.TestCase):
             self.assertIn('is not the root of a git repository', result.stderr)
         result = mason('run', 'code-review', '--project', str(self.project), '--dry-run')
         self.assertIn('give --pr', result.stderr)
-        result = mason('run', 'dependency-report', '--repo', 'not-a-repo', '--dry-run')
-        self.assertIn('owner/name', result.stderr)
+        result = mason('run', 'dependency-report', '--project', 'not-a-repo', '--dry-run')
+        self.assertIn('group/name', result.stderr)
+        result = mason('run', 'dependency-report', '--repo', 'o/app', '--dry-run')
+        self.assertIn('--repo is now --project', result.stderr)
         subprocess.run(['git', '-C', str(self.project), 'remote', 'remove', 'origin'], check=True)
         result = mason('run', 'dependency-report', '--project', str(self.project), '--dry-run')
         self.assertIn('no GitHub origin remote', result.stderr)

@@ -1,4 +1,4 @@
-"""mason's own clone of a project: `mason run --repo owner/name` works in it, never in a checkout
+"""mason's own clone of a project: `mason run --project group/name` works in it, never in a checkout
 a developer is using, and needs no checkout at all (docs/packaging.md §6).
 
 The clone is made once with `gh`, so it uses the same login as everything else, and fetched

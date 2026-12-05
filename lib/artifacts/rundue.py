@@ -13,14 +13,16 @@ or failed fewer than `RETRIES` times) are run oldest first, unattended, one at a
 - `catch_up = 'latest'` (checks, where only the current state matters) runs the latest, and
   records the older ones as skipped, superseded by it.
 
-A workflow whose lock is held (a run in progress) is left alone until the next start.
+A workflow whose lock is held (a run in progress) is left alone until the next start. A change
+workflow that acts only on approved findings, with none approved, isn't started: its period is
+recorded as skipped, so no agent runs to find nothing to do.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from . import ledger, lock, paths, project, skills
+from . import approvals, ledger, lock, paths, project, results, skills
 
 RETRIES = 2
 
@@ -38,8 +40,10 @@ def plan(
     repos: Sequence[str] | None = None,
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
+    record: bool = False,
 ) -> tuple[list[Planned], list[str]]:
-    """What to run now, and notes on what is left alone and why."""
+    """What to run now, and notes on what is left alone and why. With `record`, the periods of
+    a change workflow with nothing approved are recorded as skipped."""
     now = now or datetime.now()
     todo, notes = [], []
     for row in ledger.overview(repos, env, now):
@@ -70,6 +74,17 @@ def plan(
             open_slots.append(s)
         if not open_slots:
             continue
+        if spec.acts_on and spec.approval == approvals.EACH:
+            try:
+                approved = approvals.actionable(row.repo, row.workflow, spec, env)
+            except (approvals.ApprovalError, results.ResultError) as exc:
+                notes.append(f'{row.repo} {row.workflow}: {exc}')
+                continue
+            if not approved:
+                for s in open_slots if record else ():
+                    ledger.skip(row.repo, row.workflow, s.key, 'no finding approved to act on', env)
+                notes.append(f'{row.repo} {row.workflow}: no finding approved to act on')
+                continue
         if spec.catch_up == 'latest':
             latest = open_slots[-1]
             todo.append(

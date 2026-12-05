@@ -1,10 +1,13 @@
-"""`sentry-outcomes/1`: whether the fixes `sentry-errors` shipped made their errors stop.
+"""`sentry-outcomes/2`: whether the fixes `sentry-fixes` shipped made their errors stop.
 
 The facts the Sentry retrospective judges, collected by a script:
 
 - each fix PR: merged (and edited first), closed or still open, its CI results, what people said,
+  its **class** of error (the first part of its finding's fingerprint, as the triage writes it),
   and its **signal**: for every Sentry issue the fix was meant to quiet, the issue's last event,
   and whether that came after the fix was merged and deployed;
+- the same, counted by class: the evidence for whether fixes of one class can ever be trusted
+  more than one approval at a time (docs/workflows.md §14.1);
 - each triage issue the workflow opened, and whether it is still open;
 - how many issues are unresolved now, by environment.
 
@@ -22,9 +25,27 @@ from . import embed, outcomes, sentry
 from ._check import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
-SCHEMA = 'sentry-outcomes/1'
+SCHEMA = 'sentry-outcomes/2'
 SIGNALS = ('met', 'not_met', 'pending', 'not_applicable')
-FIELDS = ('run', 'period', 'policy', 'prs', 'triage_issues', 'unresolved_now')
+FIELDS = ('run', 'period', 'policy', 'prs', 'by_class', 'triage_issues', 'unresolved_now')
+# The classes of error the triage names in a finding's fingerprint (`<class>/<area>/<slug>`),
+# so fixes can be counted by class. A fix whose finding names none is `unclassified`.
+CLASSES = (
+    'n-plus-one',
+    'slow-query',
+    'missing-guard',
+    'bad-input',
+    'integration',
+    'concurrency',
+    'configuration',
+    'data',
+    'diagnostics',
+    'other',
+)
+UNCLASSIFIED = 'unclassified'
+COUNTS = ('fixes', 'merged', 'merged_unchanged', 'met', 'not_met', 'pending')
+# The workflows whose pull requests are fixes: sentry-fixes, and sentry-errors before it.
+FIX_WORKFLOWS = ('sentry-fixes', 'sentry-errors')
 
 
 def validate(artifact: Any) -> list[str]:
@@ -44,12 +65,23 @@ def validate(artifact: Any) -> list[str]:
     )
 
     def pr(value: Any, path: str) -> None:
-        if checker.object(value, path, (*outcomes.PR_FIELDS, 'signal')):
+        if checker.object(value, path, (*outcomes.PR_FIELDS, 'class', 'signal')):
+            checker.choice(value.get('class'), f'{path}.class', (*CLASSES, UNCLASSIFIED))
             signal = value.get('signal')
             if checker.object(signal, f'{path}.signal', ('status', 'issues')):
                 checker.choice(signal.get('status'), f'{path}.signal.status', SIGNALS)
 
     checker.array(artifact.get('prs'), '$.prs', pr)
+    by_class = artifact.get('by_class')
+    if not isinstance(by_class, dict):
+        checker.error('$.by_class', 'must be an object of class: counts')
+    else:
+        for name, counts in by_class.items():
+            where = f'$.by_class.{name}'
+            checker.choice(name, where, (*CLASSES, UNCLASSIFIED))
+            if checker.object(counts, where, COUNTS):
+                for key in COUNTS:
+                    checker.integer(counts.get(key), f'{where}.{key}', minimum=0)
     checker.array(
         artifact.get('triage_issues'),
         '$.triage_issues',
@@ -82,7 +114,13 @@ def build(
         record = outcomes.pr_record(raw, until, policy)
         if not outcomes.in_period(record, since):
             continue
-        prs.append({**record, 'signal': signal(record, _refs(raw), last_events, until, policy)})
+        prs.append(
+            {
+                **record,
+                'class': fix_class(raw),
+                'signal': signal(record, _refs(raw), last_events, until, policy),
+            }
+        )
     return {
         'schema': SCHEMA,
         'project': repo,
@@ -94,6 +132,7 @@ def build(
         'period': {'since': _stamp(since), 'until': _stamp(until)},
         'policy': policy,
         'prs': sorted(prs, key=lambda p: p['number']),
+        'by_class': by_class(prs),
         'triage_issues': [_triage(issue) for issue in raw_triage],
         'unresolved_now': unresolved_now,
     }
@@ -128,6 +167,37 @@ def _issue(
         'last_event': last,
         'after_fix': bool(fixed_at and last and _parse(last) > fixed_at),
     }
+
+
+def fix_class(raw: dict[str, Any]) -> str:
+    """The class of error a fix PR is for: the first part of the fingerprint of the finding its
+    change fixes, when that is one the triage names."""
+    try:
+        changes = embed.extract(raw.get('body') or '', 'change/1')
+        found = embed.extract(raw.get('body') or '', 'finding/1')
+    except ValueError:
+        return UNCLASSIFIED
+    fixed = {i for change in changes for i in change.get('findings', [])}
+    for item in found:
+        name = item.get('fingerprint', '').split('/')[0]
+        if item.get('id') in fixed and name in CLASSES:
+            return name
+    return UNCLASSIFIED
+
+
+def by_class(prs: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """How the fixes of each class fared: merged, merged as opened, and their signals."""
+    found: dict[str, dict[str, int]] = {}
+    for pr in prs:
+        counts = found.setdefault(pr['class'], dict.fromkeys(COUNTS, 0))
+        counts['fixes'] += 1
+        if pr['state'] == 'merged':
+            counts['merged'] += 1
+            if not pr['edited']:
+                counts['merged_unchanged'] += 1
+        if (status := pr['signal']['status']) in COUNTS:
+            counts[status] += 1
+    return dict(sorted(found.items()))
 
 
 def _refs(raw: dict[str, Any]) -> list[str]:
@@ -165,7 +235,7 @@ def collect(
     settings: dict[str, Any],
     client: sentry.Client,
 ) -> dict[str, Any]:
-    raw_prs = fetch.upgrade_prs(repo, workflow='sentry-errors')
+    raw_prs = [pr for name in FIX_WORKFLOWS for pr in fetch.upgrade_prs(repo, workflow=name)]
     last_events: dict[str, str | None] = {}
     for raw in raw_prs:
         for short_id in _refs(raw):
