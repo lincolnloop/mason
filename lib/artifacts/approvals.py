@@ -147,10 +147,13 @@ def acted_on(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> 
 def candidates(
     repo: str, name: str, spec: skills.Workflow, env: Mapping[str, str] | None = None
 ) -> list[Candidate]:
-    """Every finding of the kinds a change workflow acts on, from the results it acts on, that
-    it hasn't acted on yet, with the decision that counts for each. With approval `none`, only
-    the latest result of each workflow counts: its classification is the measure."""
-    done = acted_on(repo, name, env)
+    """Every finding of the kinds a change workflow acts on, from the results it acts on, with
+    the decision that counts for each. With approval `each`, a finding it has acted on is left
+    out: the approval was for one change. With approval `none`, only the latest result of each
+    workflow counts, since its classification is the measure, and a finding stays in until that
+    result drops it or a person dismisses it: the workflow's own runs see what is already open,
+    and a change closed to be replaced (a stale upgrade PR) mustn't take its findings with it."""
+    done = acted_on(repo, name, env) if spec.approval == EACH else set()
     found = []
     for workflow in spec.acts_on:
         kept = results.listing(repo, workflow, env)
@@ -261,17 +264,22 @@ def investigation(
 
 
 def deciders(
-    workflow: str, kind: str, enabled: Sequence[str], declared: Mapping[str, skills.Workflow]
+    workflow: str,
+    kind: str,
+    enabled: Sequence[str],
+    declared: Mapping[str, skills.Workflow],
+    approval: str | None = None,
 ) -> list[str]:
-    """The enabled change workflows that act on this kind of finding from this workflow, and
-    need each one approved."""
+    """The enabled change workflows that act on this kind of finding from this workflow; with
+    `approval`, only those whose findings are approved that way. Any of them can be told not
+    to act on one (a dismissal); only those needing approval wait for one."""
     return [
         name
         for name in enabled
         if (spec := declared.get(name)) is not None
         and workflow in spec.acts_on
         and kind in spec.acts_on_kinds
-        and spec.approval == EACH
+        and (approval is None or spec.approval == approval)
     ]
 
 

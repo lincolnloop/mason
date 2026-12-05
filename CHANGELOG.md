@@ -59,7 +59,10 @@ its skills from the same tag: each skill states the mason versions it works with
   `mason approve <workflow>/<key>#<finding> --project <group>/<name>` approves it, and `mason
   dismiss … --reason` declines it. An approval counts only while the finding says what it said
   when you approved it. `mason findings --for <workflow>` lists what a workflow may act on now.
-  `mason run-due` doesn't start one with nothing approved.
+  `mason run-due` doesn't start one with nothing approved. dependency-upgrades approves none:
+  it takes its work list from `mason findings --for dependency-upgrades`, every `easy` upgrade
+  in the latest assessment, and `mason dismiss dependency-assessment/<key>#<finding> --reason`
+  keeps a package out of it.
 - sentry-errors only triages now: each finding gets a verdict (fixable, needs analysis, or not
   ours), groups that may share a cause are investigated together, and a fingerprint starts
   with the class of error (`missing-guard/shop/cancel-unknown-order-500`). A new workflow,

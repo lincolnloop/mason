@@ -318,6 +318,14 @@ mason dismiss sentry-errors/production-2026-12-01#sentry-2026-12-example-3c4 --p
 mason findings --for sentry-fixes --project <group>/<name>     # what it will act on next
 ```
 
+A finding the dependency upgrades act on needs no approval, but you can keep a package out: the
+upgrade leaves it alone until a later assessment changes what it says.
+
+```sh
+mason dismiss dependency-assessment/2026-12#dependabot-2026-12-urllib3 --project <group>/<name> --reason 'pinned for the vendor SDK'
+mason findings --for dependency-upgrades --project <group>/<name>
+```
+
 Nothing in it is kept by hand: each item comes from GitHub (open PRs and issues with the
 `automation` label) and this machine's run records, every time. Merging the PR, answering the
 issue, or a later run of the same workflow clears it.

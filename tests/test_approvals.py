@@ -177,6 +177,19 @@ class DecisionTests(Store):
         approvals.decide(latest, 'triage-3', approvals.DISMISSED, 'not now')
         self.assertEqual(len(approvals.actionable(REPO, 'x', measured)), 1)
 
+    def test_with_no_approval_a_kept_change_does_not_take_its_findings(self) -> None:
+        measured = skills.Workflow(
+            task='X', acts_on=('triage',), acts_on_kinds=('code_fix',), approval='none'
+        )
+        self.save('triage', 'production-2026-12-01', [bug(1)])
+        change = make(
+            CHANGE, findings=['triage-1'], produced_by={'skill': 'x', 'automation_sha': SHA_A}
+        )
+        self.save('x', '20261202-090000', [change], 'change.json')
+        # A stale PR closed to be replaced: the finding is still there to act on.
+        (still,) = approvals.actionable(REPO, 'x', measured)
+        self.assertEqual(still.finding['id'], 'triage-1')
+
     def test_malformed(self) -> None:
         triage = self.save('triage', 'production-2026-12-01', [bug(1)])
         for ref in ('triage#x', 'triage/key', 'triage/key#X Y'):
@@ -268,7 +281,35 @@ class ProjectTests(Store):
         nothing = self.mason(
             'approve', 'triage/production-2026-12-02#triage-2', '--project', REPO, '--yes'
         )
-        self.assertIn('nothing to approve', nothing.stderr)
+        self.assertIn('nothing to decide', nothing.stderr)
+
+    def test_a_measured_workflow_s_finding_is_dismissed_not_approved(self) -> None:
+        skill = self.tmp / 'upgrader' / 'SKILL.md'
+        skill.parent.mkdir()
+        skill.write_text(
+            "---\nname: upgrader\nmetadata:\n  mason-requires: '>=0.7'\n"
+            "  mason-task: 'Upgrade'\n  mason-acts-on: 'triage: dependency'\n"
+            "  mason-approval: 'none'\n---\n"
+        )
+        paths.settings(REPO).write_text(
+            "version = 1\n[workflows]\nenabled = ['fixer', 'upgrader']\n"
+            f"[skills]\nfixer = '{self.tmp / 'fixer'}'\nupgrader = '{skill.parent}'\n",
+            encoding='utf-8',
+        )
+        upgrade = bug(2, kind='dependency', dependency=FINDING['dependency'])
+        latest = self.save('triage', 'production-2026-12-02', [upgrade])
+        ref = 'triage/production-2026-12-02#triage-2'
+        approved = self.mason('approve', ref, '--project', REPO, '--yes')
+        self.assertEqual(approved.returncode, 1, approved.stdout)
+        self.assertIn('nothing to approve', approved.stderr)
+        self.assertIn('mason dismiss', approved.stderr)
+        listed = self.mason('findings', '--for', 'upgrader', '--project', REPO)
+        self.assertEqual([e['ref'] for e in json.loads(listed.stdout)], [ref])
+        dismissed = self.mason('dismiss', ref, '--project', REPO, '--reason', 'pinned upstream')
+        self.assertEqual(dismissed.returncode, 0, dismissed.stderr)
+        self.assertEqual(approvals.current(latest)['triage-2']['decision'], 'dismissed')
+        listed = self.mason('findings', '--for', 'upgrader', '--project', REPO)
+        self.assertEqual(json.loads(listed.stdout), [])
 
     def test_run_due_starts_no_agent_with_nothing_approved(self) -> None:
         now = datetime(2026, 12, 2, 9)

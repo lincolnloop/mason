@@ -978,16 +978,22 @@ latest assessment is its to act on, unless a person dismissed it.
 - **`mason approve <address> --project <p> [--note <why>]`** shows the finding (its claim,
   evidence and impact, and which workflow will act on it) and records the approval.
   **`mason dismiss <address> --project <p> --reason <why>`** declines it. Both refuse a finding
-  no enabled workflow would act on. A run's deferred actions keep their own ids,
-  `<run>#<n>`, so the same two commands decide both.
+  no enabled workflow would act on. A finding a workflow acts on by its own measure can be
+  dismissed, which keeps it out of that workflow's work (a package held back for a reason the
+  assessment can't see), but not approved: there is nothing to approve. A run's deferred
+  actions keep their own ids, `<run>#<n>`, so the same two commands decide both.
 - **A decision is about the finding as it was,** kept in the result's `decisions.json` with a
   digest of the finding. A later version of the result (the same key saved again) keeps the
   decisions, but one counts only while the finding is unchanged, apart from its counts: a
   finding that now claims something else waits again.
 - **`mason findings --for <workflow> --project <p> -o <file>`** is what a change workflow's run
-  reads: the findings it may act on now, approved and not yet acted on (no kept change of the
-  workflow names them), most severe first, each with the result it is in and where that was
-  published. `--waiting` gives those waiting for a decision instead.
+  reads: the findings it may act on now, most severe first, each with the result it is in and
+  where that was published. With approval `each`, those approved and not yet acted on (no kept
+  change of the workflow names them): an approval is for one change. With approval `none`, those
+  in the latest result not dismissed, whether or not a kept change names them: the workflow's
+  own run sees what is already open, and a stale PR closed to be replaced mustn't take its
+  findings with it. `dependency-upgrades` takes its work list from it. `--waiting` gives those
+  waiting for a decision instead.
 - **`mason run-due` starts no agent to find nothing to do:** a change workflow that needs
   approvals, with none approved, has its period recorded as skipped.
 
@@ -1073,6 +1079,7 @@ no measure that says it is safe, so it is approved like any other finding.
 | 20 | `sentry-errors` triages only, with verdicts and classes; `sentry-fixes`; `sentry-outcomes/2` by class; `results get --file` (built) | no Sentry fix without an approval; fixes counted by class |
 | 21 | `mason run <workflow> --finding <address>`: a brief made from a finding (built) | an unclear finding is investigated, and the next triage reads what was found |
 | 22 | the retrospectives propose skill changes as findings; `skill-changes` makes the approved ones (built) | no workflow changes code, a project's or mason's, without an approval or a measure |
+| 23 | `mason dismiss` for a finding a workflow acts on by its own measure; `dependency-upgrades` works from `mason findings` (built) | a person can keep a package out of the upgrades, and every change workflow reads its work the same way |
 
 ### 14.8 What every workflow now looks like
 

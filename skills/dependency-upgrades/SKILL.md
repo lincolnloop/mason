@@ -1,7 +1,7 @@
 ---
 name: dependency-upgrades
 description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
-version: 3.5.0
+version: 3.6.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency upgrades for this project'
@@ -199,12 +199,24 @@ If it refuses, alerts have opened since the assessment was made: stop, and say t
 assessment first. Never classify them here: one assessment, in one place, is what people and the
 report read.
 
-Write each finding from `$RUN/assessed-findings.json` to `$RUN/findings/<id>.json`, with a script
-(e.g. `python3 -c` with `json`), not by hand. The `easy` ones (`kind: dependency`) are this run's
-work, in severity order, critical first, so the most urgent are in even if the run has to stop
-early. The rest go in the PR's "not in this PR" section as they are.
+**The work list comes from mason, not from the assessment's findings directly:**
 
-If no finding is `easy`, there is nothing to ship: open no PR, report (Step 7), and end.
+```sh
+mason findings --for dependency-upgrades --project <project> -o $RUN/todo.json
+```
+
+It lists the `dependency` findings of the latest assessment that nobody has dismissed (`mason
+dismiss <ref>` is how a person keeps a package out, for a reason the assessment can't see), most
+severe first. Each entry has the finding (`finding`) and its address (`ref`). Those are this
+run's work, in that order, critical first, so the most urgent are in even if the run has to stop
+early.
+
+Write each finding from `$RUN/assessed-findings.json` to `$RUN/findings/<id>.json`, with a script
+(e.g. `python3 -c` with `json`), not by hand. Those not in `$RUN/todo.json` go in the PR's "not
+in this PR" section as they are: the ones the assessment didn't call `easy`, and any `easy` one
+a person dismissed, which the report names.
+
+If `$RUN/todo.json` is empty, there is nothing to ship: open no PR, report (Step 7), and end.
 
 ## Step 3: Apply the easy upgrades, one commit per package
 
@@ -338,8 +350,8 @@ Write `$RUN/report.md` and give it as your final answer. It says:
 - the PR link, and how many alerts it closes, by severity; or why there is no PR, and the link
   to the comment if this run stopped for an open PR;
 - the checks left to CI, and whether the PR is a draft;
-- the assessment it worked from (its key, from `mason results get`), and any `easy` finding this
-  run found blocked;
+- the assessment it worked from (its key, from `mason results get`), any `easy` finding this
+  run found blocked, and any a person dismissed;
 - anything left `undecided`;
 - **Needs a person:** every action this run didn't take because it needed confirmation, such as
   the label or a forced range. Interactive: propose each one and do it once confirmed. Untracked

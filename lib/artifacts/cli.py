@@ -1715,7 +1715,7 @@ def _dismiss(args: argparse.Namespace) -> str:
     if not args.reason.strip():
         raise Refused('--reason is empty')
     if '/' in args.id:
-        result, found, _ = _decidable(args.repo, args.id)
+        result, found, _ = _decidable(args.repo, args.id, approving=False)
         try:
             approvals.decide(result, found['id'], approvals.DISMISSED, args.reason.strip())
         except approvals.ApprovalError as exc:
@@ -1746,8 +1746,11 @@ def _change_workflows(name: str) -> dict[str, skills.Workflow]:
     return found
 
 
-def _decidable(name: str, ref: str) -> tuple[results.Result, dict[str, Any], list[str]]:
-    """A finding a person may decide about, and the enabled workflows that would act on it."""
+def _decidable(
+    name: str, ref: str, approving: bool
+) -> tuple[results.Result, dict[str, Any], list[str]]:
+    """A finding a person may decide about, and the enabled workflows that would act on it. Any
+    such finding can be dismissed; only one a workflow waits on approval for can be approved."""
     try:
         workflow, key, finding_id = approvals.parse_ref(ref)
         result = results.load(name, workflow, key)
@@ -1759,13 +1762,19 @@ def _decidable(name: str, ref: str) -> tuple[results.Result, dict[str, Any], lis
     if not acting:
         raise Refused(
             f'{ref}: no workflow enabled for {name} acts on {found["kind"]} findings from '
-            f'{workflow} with your approval, so there is nothing to approve'
+            f'{workflow}, so there is nothing to decide'
         )
-    return result, found, acting
+    waiting = approvals.deciders(workflow, found['kind'], list(changers), changers, approvals.EACH)
+    if approving and not waiting:
+        raise Refused(
+            f'{ref}: {", ".join(acting)} acts on it without your approval, by its own measure, '
+            'so there is nothing to approve; `mason dismiss` tells it not to'
+        )
+    return result, found, waiting if approving else acting
 
 
 def _approve_finding(args: argparse.Namespace) -> str:
-    result, found, acting = _decidable(args.repo, args.id)
+    result, found, acting = _decidable(args.repo, args.id, approving=True)
     impact = found.get('impact')
     seen = (
         f'\n  seen: {impact.get("events", "?")} events, {impact.get("users", "?")} users in '
