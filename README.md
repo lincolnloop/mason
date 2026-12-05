@@ -21,8 +21,8 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | Workflow | Source | Output |
 |---|---|---|
 | `dependency-assessment` | Dependabot alerts, against what the main branch installs | the month's assessment issue: every open alert classified (easy, major, blocked, end-of-life, no fix), with a finding per package. Each run replaces the body and comments on what changed, so it can run as often as wanted |
-| `dependency-upgrades` | the latest assessment, from mason's store | one PR applying the easy findings, one commit per package, with derived package and alert tables. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
-| `code-review` | a pull request | one consolidated review, posted as a comment with its findings embedded; follow-ups report what happened to each earlier finding |
+| `dependency-upgrades` | the latest assessment, from mason's store | one change applying the easy findings, one commit per package, with derived package and alert tables, which mason opens as a PR. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
+| `code-review` | a pull request | one consolidated review, which mason posts as a comment with its findings embedded; follow-ups report what happened to each earlier finding |
 | `code-review-retrospective` | what happened to the review findings over a period | a report issue: which categories people act on; a PR to this repo when the review skill should change; proposed rules for the project |
 | `sentry-errors` | one environment's unresolved Sentry issues | a triage issue of the run's new findings, and one PR per run fixing one error group, with a regression test, that refers to it |
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; a PR to this repo when the skill should change |
@@ -372,7 +372,9 @@ what the workflow declares it produces, so a skill swapped for another still lea
 mason keeps. It then publishes it to its `publish` setting, at once in an unattended run and,
 interactively, once you have confirmed:
 `[dependency-report] publish = ['discussion', 'file:~/Reports/']`, or `issue` (the default for
-the assessment, the retrospectives and Sentry triage). An empty list keeps the result without
+the assessment, the retrospectives and Sentry triage). Every workflow works this way: a code
+review is published to `review` (posted on its PR) and a change to `pull-request` (mason opens
+the PR from the branch the run pushed). An empty list keeps the result without
 publishing it. A re-run keeps the earlier version beside the new one, and `mason results` marks
 copies made from an older version. Each target can say when it is published instead:
 

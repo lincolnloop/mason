@@ -20,7 +20,8 @@ an unattended run needs (lists are comma-separated, since metadata values are st
       mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
       mason-produces: 'assessment/1, finding/1'  # what its result holds: the first schema must be
-                                              # there (keep.py)
+                                              # there (keep.py); its settings.toml then declares
+                                              # `publish`, where the result goes
       mason-category: 'dependencies'          # the label its results are listed under
 
 So the workflows are whatever workflow skills are installed: mason keeps no list of its own.
@@ -304,6 +305,14 @@ def read(path: Path) -> Skill:
             settings = parse_settings(settings_path.read_text(encoding='utf-8'))
         except SkillError as exc:
             raise SkillError(f'{settings_path}: {exc}') from exc
+    if workflow is not None and workflow.produces:
+        publish = settings.keys.get('publish') if settings is not None else None
+        if publish is None or publish.kind != 'targets':
+            raise SkillError(
+                f'{path}: it keeps a result (mason-produces), so its {SETTINGS_FILE} declares where '
+                "the result is published: a `publish` setting of type 'targets' (an empty "
+                'default keeps it unpublished)'
+            )
     return Skill(
         name=str(data.get('name') or path.parent.name),
         path=path,

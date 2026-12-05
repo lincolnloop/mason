@@ -1,14 +1,8 @@
 # This workflow's settings, in [dependency-assessment] of a project's settings file (see
 # ../dependency-upgrades/settings.toml for the format).
 
-# Where the result is published from mason's copy (`mason publish`): `issue` (in the
-# project, with the `automation` label), `discussion:<category>`, or `file:<directory>`.
-# Empty: kept, not published. The workflows that read the assessment read mason's copy, so any
-# target, or none, works for them.
-# `pdf:<directory>` writes a PDF (with pandoc). A list publishes each target when the run saves
-# the result; a table says when, per target: `on-save`, `manual` (only by `mason publish`), or a
-# schedule, which publishes the result for the period just ended, as in
-# [dependency-assessment.publish] 'discussion:Security' = 'monthly day 1'.
+# Where the assessment is published (../dependency-upgrades/settings.toml). The workflows that
+# read it read mason's copy, so any target, or none, works for them.
 [publish]
 type = 'targets'
 required = true

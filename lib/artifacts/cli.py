@@ -573,7 +573,8 @@ def main(argv: list[str] | None = None) -> int:
         '--to',
         action='append',
         default=[],
-        help='discussion[:<category>], issue, file:<directory> or pdf:<directory>; repeatable '
+        help='discussion[:<category>], issue, file:<directory>, pdf:<directory>, review or '
+        'pull-request; repeatable '
         "(default: every target in the workflow's `publish` setting)",
     )
 

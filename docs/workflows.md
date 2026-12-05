@@ -902,3 +902,62 @@ GitHub issues.
   previous one are no longer compatible, as semantic versioning allows, and a separate import or
   migration tool, distributed with mason but not part of its day-to-day running, brings older
   results forward where that is possible.
+
+## 14. One shape for every workflow
+
+*Decided, 2026-12-05. Builds on §13, which made the store the source of truth for reports.*
+
+§13 left four workflows outside it. `code-review` posted its review itself. `dependency-upgrades`
+and `sentry-errors` opened their pull requests themselves, and `sentry-errors` triaged and fixed
+in one run. The retrospectives opened pull requests to mason's repository. So configuring a
+workflow meant knowing which of two shapes it had, and adding one meant choosing.
+
+### 14.1 Principles
+
+1. **Every workflow keeps a result, and mason publishes it:** generate, store, publish. A report,
+   a review and a change differ only in what they hold and where they go (`issue`, `review`,
+   `pull-request`), so one setting, `publish`, configures every workflow, and `mason results`
+   lists everything mason has produced.
+2. **Finding and changing are separate workflows.** A findings workflow (an assessment, a
+   triage, a review, a report, a retrospective) says what it found, and changes nothing. A
+   change workflow acts on findings in another workflow's stored result: it commits on a branch,
+   pushes it, and keeps the change, which is published as a pull request.
+3. **A change workflow acts only on findings that an independent measure says are safe, or
+   that a person approved, one by one.** The dependency upgrades have such a measure: the
+   version numbers tell an easy upgrade from a major one, and the validator holds the assessment
+   to it. Errors have none. The same message can come from different causes, and one cause can
+   show up as errors that look unrelated, far from where it is, so a fix is approved finding by
+   finding, and no class of finding is approved wholesale. If one class earns an exception (an
+   N+1 query fixed with an ORM change alone, say), the retrospective's figures by class are the
+   evidence, and the exception is a deliberate change made later.
+4. **A finding whose cause isn't clear is investigated, not fixed.** An investigation is an
+   assessment (§13.8) with a brief made from the finding, kept as a note; a fix follows from a
+   later triage that the note has made clear.
+
+### 14.2 Every workflow keeps a result
+
+*Built in 0.7 (plan step 18).*
+
+- **Two more targets.** `review` posts a code review on its pull request, from the API payload
+  the run rendered (`payload.json`), once: a later review of the PR is a new result. A review
+  is kept with the diff it was checked against, which `save` needs to validate it.
+  `pull-request` opens the pull request for the branch a change names, in the repository it
+  names, or replaces the body of the one already open from that branch. It never pushes: the run
+  did. A change with a check that ran nowhere is opened as a draft, a rule the skills no longer
+  carry. Only a project's own pull requests get the `automation` label.
+- **`code-review` keeps its review** (`mason-produces: 'review/1'`), keyed `pr-<N>-<head>`, with
+  `publish = ['review']` by default.
+- **`dependency-upgrades` keeps its change** (`mason-produces: 'change/1, finding/1'`), keyed by
+  its run, with `publish = ['pull-request']`. A project that wants to see each upgrade before it
+  becomes a pull request sets `[dependency-upgrades.publish] pull-request = 'manual'`.
+- **A workflow that keeps a result declares `publish`,** of type `targets`, in its
+  `settings.toml`, or its skill is refused; an empty default keeps the result unpublished. The
+  targets are explained once, in `skills/dependency-upgrades/settings.toml`, where the settings
+  format is.
+- Only `assessment` keeps no result of its own: its result is a note.
+
+### 14.3 Plan
+
+| Step | Change | Behaviour seen by a developer |
+|---|---|---|
+| 18 | `review` and `pull-request` targets; code-review and dependency-upgrades keep their results; `publish` required (built) | every review and pull request is in the store, published by one setting |

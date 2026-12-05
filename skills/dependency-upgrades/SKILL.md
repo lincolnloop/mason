@@ -1,12 +1,14 @@
 ---
 name: dependency-upgrades
-description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, and opens one pull request whose package and alert tables are derived from the lockfiles. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
-version: 3.4.0
+description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
+version: 3.5.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency upgrades for this project'
   mason-schedule: 'daily 07:00'
   mason-kind: 'check'
+  mason-produces: 'change/1, finding/1'
+  mason-category: 'dependencies'
   mason-tools: 'Bash(make *), Bash(npm *), Bash(pip-compile *)'
   mason-github: 'alerts'
 ---
@@ -24,8 +26,16 @@ The PR is the whole record and the hand-off:
 - what it deliberately leaves out, and why;
 - every finding, embedded as data.
 
-This skill does one thing: it opens the PR. Reviewing, merging and reporting are separate steps,
-done by a person or by another agent that reads the PR.
+This skill does one thing: it makes the change. The change is its result, which mason keeps and
+publishes as the PR (`[dependency-upgrades] publish`, `pull-request`), as it publishes every
+workflow's result. Reviewing, merging and reporting are separate steps, done by a person or by
+another agent that reads the PR.
+
+**Why no approval is needed.** A change workflow acts only on findings a person approved, one
+by one, or that an independent measure says are safe (`docs/workflows.md` §14). This one has
+such a measure: the assessment calls an upgrade `easy` only when a released version fixes it
+without a major bump or a forced range, and the validator holds every finding it acts on to
+that.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. Other skills named here are installed
@@ -59,7 +69,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 |---|---|
 | Read the assessment, alerts, manifests and lockfiles; try bumps in the run's worktree | Unattended |
 | Write findings and the change to the run directory | Unattended |
-| Commit easy upgrades, push the branch, open the PR | Unattended: the PR is the hand-off |
+| Commit easy upgrades, push the branch, leave the change for mason to keep and publish as the PR | Unattended: the PR is the hand-off |
 | Comment on the open upgrade PR this run stopped for | Unattended: the run's record goes where people look |
 | Close a stale upgrade PR, to open a fresh one | Confirm first; unattended, deferred to the inbox |
 | Force a package past a parent's declared range (npm `overrides`, a pip constraint) | Confirm first |
@@ -286,18 +296,38 @@ If an alert you expected to close isn't in `closed`, read its entry in `undecide
 version in `deps.json`, before going on. The tables must match what GitHub will report once the
 PR merges.
 
-## Step 6: Open the pull request
+## Step 6: Keep the change, and open the pull request
 
 ```sh
 mason render-change $RUN/change.json --run $RUN/run.json --findings <dependency findings> \
   --not-in-this-pr <every other finding> -o $RUN/body.md
 git push -u origin HEAD
-gh pr create --repo <repo.name> --base <main_branch> --title '<change.summary>' \
-  --body-file $RUN/body.md --label automation
 ```
 
-Add `--draft` if any check is `skipped`. A draft says it isn't ready to merge, so whoever merges
-leaves it alone.
+Leave the change for mason to keep, as `$RUN/result.json` (`mason schema result`), where the key
+is the run's `id` without its `-dependency-upgrades` suffix:
+
+```json
+{
+  "schema": "result/1",
+  "key": "<the key>",
+  "title": "<change.summary>",
+  "body": "body.md",
+  "files": ["change.json", "findings/*.json", "deps.json", "alerts-closed.json"]
+}
+```
+
+and keep and publish it now: the PR is the hand-off, and needs no confirmation.
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the change and the findings, saves them as mason's copy, and publishes the
+change where the project's settings say (`[dependency-upgrades] publish`, by default
+`pull-request`: mason opens the PR from `change.branch`, with the `automation` label). It prints
+the PR's link. A change with a `skipped` check is opened as a draft, which says it isn't ready
+to merge, so whoever merges leaves it alone.
 
 ## Step 7: Report, release the lock, clean up
 
@@ -314,9 +344,9 @@ Write `$RUN/report.md` and give it as your final answer. It says:
   EOL lines and major bumps are the assessment's to raise, not this run's.
 
 **Record how the run ended**, on every path, before releasing the lock: `mason run-end <RUN>
---outcome done` when it published or changed something, `nothing_to_do` when there was
-nothing to do, or `failed` when it stopped on an error. `mason status` reads it to say what
-was done, what is due and what was missed.
+--outcome done` once the change is kept, `nothing_to_do` when there was nothing easy to ship or
+the run stopped for an open upgrade PR, or `failed` when it stopped on an error. `mason status`
+reads it to say what was done, what is due and what was missed.
 
 Then, on every path, stops included:
 ```sh

@@ -7,12 +7,8 @@ type = 'str'
 required = true
 default = 'Dependency reports'
 
-# Where the report is published from mason's copy (`mason publish`): `discussion` (in
-# `category`), `discussion:<category>`, or `file:<directory>`. Empty: kept, not published.
-# `pdf:<directory>` writes a PDF (with pandoc). A list publishes each target when the run saves
-# the result; a table says when, per target: `on-save`, `manual` (only by `mason publish`), or a
-# schedule, which publishes the result for the period just ended, as in
-# [dependency-report.publish] 'discussion:Security' = 'monthly day 1'.
+# Where the report is published (../dependency-upgrades/settings.toml): `discussion` is a post in
+# `category`.
 [publish]
 type = 'targets'
 required = true

@@ -20,3 +20,10 @@ type = 'str'
 required = true
 default = 'none'
 choices = ['none', 'suggestions', 'all']
+
+# Where the review is published (../dependency-upgrades/settings.toml): `review` posts it on the
+# pull request, as a comment that neither approves nor blocks.
+[publish]
+type = 'targets'
+required = true
+default = ['review']

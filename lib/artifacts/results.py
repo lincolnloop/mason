@@ -35,12 +35,16 @@ from . import render as markdown
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'previous'
 # Targets: `discussion[:<category>]` (the workflow's `category` setting when none is given),
-# `issue` (in the project, with the `automation` label), `file:<directory>` and `pdf:<directory>`
-# (targets.py).
+# `issue` (in the project, with the `automation` label), `file:<directory>`, `pdf:<directory>`,
+# `review` and `pull-request` (targets.py).
 TARGETS = targets.KINDS
 LABEL = 'automation'
-# Replaced when published again: nobody replies to a file, and an issue's body is replaced.
-REPLACED = ('file', 'pdf', 'issue')
+# Replaced when published again: nobody replies to a file, and an issue's or a pull request's
+# body is replaced.
+REPLACED = ('file', 'pdf', 'issue', 'pull-request')
+REVIEW = targets.NEEDS['review']
+# The review a `review` target posts: the GitHub API payload the run rendered beside review.json.
+PAYLOAD = 'payload.json'
 
 
 def _assessment_changes(
@@ -113,6 +117,9 @@ def save(
         files = [*files, body]
     if comment is not None and comment not in files:
         files = [*files, comment]
+    # A review is checked against the diff it was written for, which the result keeps with it.
+    diffs = [p for p in files if p.suffix == '.diff' and p.is_file()]
+    diff_text = diffs[0].read_text(encoding='utf-8') if diffs else None
     for path in files:
         if not path.is_file():
             raise ResultError(f'{path}: does not exist')
@@ -122,7 +129,13 @@ def save(
             data = _json(path)
             for artifact in data if isinstance(data, list) else [data]:
                 if isinstance(artifact, dict) and 'schema' in artifact:
-                    if errors := validate(artifact):
+                    is_review = artifact.get('schema') == REVIEW
+                    if is_review and diff_text is None:
+                        raise ResultError(
+                            f'{path}: a review is kept with the diff it was checked against: '
+                            'add the PR diff (pr.diff) to the files'
+                        )
+                    if errors := validate(artifact, diff_text if is_review else None):
                         raise ResultError(f'{path}: {len(errors)} error(s): {errors[0]}')
     if len({p.name for p in files}) != len(files):
         raise ResultError('two files have the same name')
@@ -452,6 +465,10 @@ def publish(
             raise ResultError(str(exc)) from exc
     elif kind == 'issue':
         where = _issue(result, gh, remote, before)
+    elif kind == 'review':
+        where = _review(result, gh, remote, before)
+    elif kind == 'pull-request':
+        where = _pull_request(result, gh, remote, before)
     else:
         folder = Path(argument).expanduser()
         name = f'{result.repo.replace("/", "-")}-{result.workflow}-{result.key}'
@@ -548,6 +565,71 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> 
     gh('issue', 'edit', existing['url'], '--body-file', str(folder / result.meta['body']))
     gh('issue', 'comment', existing['url'], '--body-file', str(folder / result.meta['comment']))
     return existing['url']
+
+
+def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> str:
+    """Post the review the result holds on its pull request, once. GitHub refuses a payload
+    bound to a head the pull request has moved on from, so a review of an old head is never
+    posted."""
+    review = artifacts(result, targets.NEEDS['review'])[0]
+    if before is not None:
+        if before.get('version') == result.meta['saved_at']:
+            return before['where']
+        raise ResultError(
+            f'{result.workflow}/{result.key}: its review is already posted ({before["where"]}): a '
+            'later review of the pull request is a new result'
+        )
+    payload = result.path / PAYLOAD
+    if not payload.is_file():
+        raise ResultError(
+            f'{result.workflow}/{result.key}: a review is published from {PAYLOAD} '
+            '(`mason render-review --payload`), and the result has none'
+        )
+    posted = gh(
+        'api', '--method', 'POST', f'repos/{repo}/pulls/{review["pr"]}/reviews',
+        '--input', str(payload),
+    )  # fmt: skip
+    try:
+        return json.loads(posted)['html_url']
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return f'https://github.com/{repo}/pull/{review["pr"]}'
+
+
+def _pull_request(result: Result, gh: Gh, project: str, before: dict[str, Any] | None) -> str:
+    """Open the pull request for the branch the change names, in the repository it names (the
+    project's, or mason's for a skill change), or, when one is already open from that branch,
+    replace its body. The run pushed the branch; this never pushes. A change with a check that
+    ran nowhere is opened as a draft, so whoever merges leaves it alone. Only the project's own
+    pull requests carry the `automation` label, which other repositories may not have."""
+    change = artifacts(result, targets.NEEDS['pull-request'])[0]
+    repo, branch = change['project'], change['branch']
+    body = result.path / result.meta['body']
+    found = json.loads(
+        gh(
+            'pr',
+            'list',
+            '--repo',
+            repo,
+            '--head',
+            branch,
+            '--state',
+            'open',
+            '--json',
+            'number,url',
+        )  # fmt: skip
+        or '[]'
+    )
+    if found:
+        url = found[0]['url']
+        if before is None or before.get('version') != result.meta['saved_at']:
+            gh('pr', 'edit', url, '--body-file', str(body))
+        return url
+    draft = any(check.get('result') == 'skipped' for check in change.get('verified', []))
+    label = ['--label', LABEL] if repo == project else []
+    return gh(
+        'pr', 'create', '--repo', repo, '--head', branch, '--title', result.meta['title'],
+        '--body-file', str(body), *label, *(['--draft'] if draft else []),
+    ).strip()  # fmt: skip
 
 
 def remove(result: Result) -> str:

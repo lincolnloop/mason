@@ -1,0 +1,200 @@
+"""One shape for every workflow: a run keeps a result, and mason publishes it, whether it is a
+report, a review or a change (docs/workflows.md §14)."""
+
+import json
+import shutil
+import tempfile
+import unittest
+from datetime import UTC, datetime
+from pathlib import Path
+
+from artifacts import keep, paths, results, run, skills, targets
+
+from .fixtures import CHANGE, DIFF, REVIEW, SHA_A, make
+
+REPO = 'example/project'
+
+
+class FakeGh:
+    """GitHub, as `gh` answers: `open_prs` are the pull requests open from the branch."""
+
+    def __init__(self, open_prs: list[dict] | None = None) -> None:
+        self.calls: list[tuple[str, ...]] = []
+        self.open_prs = open_prs or []
+
+    def __call__(self, *args: str) -> str:
+        self.calls.append(args)
+        if args[:2] == ('pr', 'list'):
+            return json.dumps(self.open_prs)
+        if args[:2] == ('pr', 'create'):
+            return 'https://github.com/example/project/pull/9\n'
+        if args[0] == 'api':
+            return json.dumps({'html_url': 'https://github.com/example/project/pull/7#review-1'})
+        return ''
+
+    def made(self, *prefix: str) -> list[tuple[str, ...]]:
+        return [c for c in self.calls if c[: len(prefix)] == prefix]
+
+
+class Store(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.minute = 0
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+        for home in (paths.config_home(), paths.state_home()):
+            shutil.rmtree(home, ignore_errors=True)
+        shutil.rmtree(paths.data_home() / 'results', ignore_errors=True)
+
+    def start(self, workflow: str) -> Path:
+        self.minute += 1  # a run's id is its start, to the second
+        directory, _ = run.start(
+            self.tmp / f'runs-{self.minute}', workflow, REPO, SHA_A, env={},
+            now=datetime(2026, 12, 1, 9, self.minute, tzinfo=UTC),
+        )  # fmt: skip
+        return directory
+
+    def write(self, directory: Path, name: str, value: object) -> Path:
+        path = directory / name
+        text = value if isinstance(value, str) else json.dumps(value)
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def review_run(self, diff: bool = True) -> Path:
+        directory = self.start('code-review')
+        self.write(directory, 'review.json', REVIEW)
+        self.write(directory, 'payload.json', {'event': 'COMMENT', 'body': 'Review'})
+        self.write(directory, 'comment.md', '# Review\n')
+        files = ['review.json', 'payload.json']
+        if diff:
+            self.write(directory, 'pr.diff', DIFF)
+            files.append('pr.diff')
+        self.write(directory, keep.MANIFEST, {
+            'schema': 'result/1', 'key': 'pr-7-cccccccccccc', 'title': 'Code review of #7',
+            'body': 'comment.md', 'files': files,
+        })  # fmt: skip
+        return directory
+
+    def change_run(self, **changes: object) -> results.Result:
+        directory = self.start('dependency-upgrades')
+        self.write(directory, 'change.json', make(CHANGE, **changes))
+        self.write(directory, 'body.md', '# Upgrades\n')
+        self.write(directory, keep.MANIFEST, {
+            'schema': 'result/1', 'key': '20261201-090100', 'title': CHANGE['summary'],
+            'body': 'body.md', 'files': ['change.json'],
+        })  # fmt: skip
+        (saved,) = keep.keep(directory, ('change/1', 'finding/1'))
+        return saved
+
+
+class TargetTests(unittest.TestCase):
+    def test_review_and_pull_request(self) -> None:
+        self.assertEqual(targets.check(['review', 'pull-request']), [])
+        self.assertEqual(targets.NEEDS, {'review': 'review/1', 'pull-request': 'change/1'})
+        for bad in ('review:7', 'pull-request:main'):
+            with self.subTest(bad=bad):
+                self.assertIn('takes no argument', targets.check([bad])[0][1])
+
+
+class ReviewTests(Store):
+    def test_kept_with_its_diff(self) -> None:
+        (saved,) = keep.keep(self.review_run(), ('review/1',))
+        self.assertEqual(saved.workflow, 'code-review')
+        self.assertTrue((saved.path / 'pr.diff').is_file())
+        with self.assertRaisesRegex(keep.KeepError, 'add the PR diff'):
+            keep.keep(self.review_run(diff=False), ('review/1',))
+
+    def test_posted_once(self) -> None:
+        (saved,) = keep.keep(self.review_run(), ('review/1',))
+        gh = FakeGh()
+        where = results.publish(saved, 'review', gh, repo=REPO)
+        self.assertEqual(where, 'https://github.com/example/project/pull/7#review-1')
+        (call,) = gh.made('api')
+        self.assertIn('repos/example/project/pulls/7/reviews', call)
+        self.assertEqual(call[call.index('--input') + 1], str(saved.path / 'payload.json'))
+        again = results.load(REPO, 'code-review', saved.key)
+        self.assertEqual(results.publish(again, 'review', gh, repo=REPO), where)
+        self.assertEqual(len(gh.made('api')), 1)  # this version is already posted
+
+    def test_a_new_version_is_not_posted_over_the_old(self) -> None:
+        (saved,) = keep.keep(self.review_run(), ('review/1',))
+        results.publish(saved, 'review', FakeGh(), repo=REPO)
+        keep.keep(self.review_run(), ('review/1',), now=datetime(2026, 12, 2, tzinfo=UTC))
+        later = results.load(REPO, 'code-review', saved.key)
+        with self.assertRaisesRegex(results.ResultError, 'already posted'):
+            results.publish(later, 'review', FakeGh(), repo=REPO)
+
+    def test_refused_for_a_result_with_no_review(self) -> None:
+        result = self.change_run()
+        with self.assertRaisesRegex(results.ResultError, 'has no review/1'):
+            results.publish(result, 'review', FakeGh(), repo=REPO)
+
+
+class PullRequestTests(Store):
+    def test_opened_from_the_branch(self) -> None:
+        gh = FakeGh()
+        where = results.publish(self.change_run(), 'pull-request', gh, repo=REPO)
+        self.assertEqual(where, 'https://github.com/example/project/pull/9')
+        (call,) = gh.made('pr', 'create')
+        self.assertEqual(call[call.index('--head') + 1], CHANGE['branch'])
+        self.assertEqual(call[call.index('--title') + 1], CHANGE['summary'])
+        self.assertIn('automation', call)
+        self.assertNotIn('--draft', call)
+
+    def test_a_draft_when_a_check_ran_nowhere(self) -> None:
+        verified = [{'check': 'make test', 'result': 'skipped', 'note': 'no CI'}]
+        result = self.change_run(verified=verified, not_verified=['make test'])
+        gh = FakeGh()
+        results.publish(result, 'pull-request', gh, repo=REPO)
+        self.assertIn('--draft', gh.made('pr', 'create')[0])
+
+    def test_an_open_pull_request_gets_the_new_body(self) -> None:
+        url = 'https://github.com/example/project/pull/5'
+        gh = FakeGh(open_prs=[{'number': 5, 'url': url}])
+        self.assertEqual(results.publish(self.change_run(), 'pull-request', gh, repo=REPO), url)
+        self.assertEqual(gh.made('pr', 'create'), [])
+        (edit,) = gh.made('pr', 'edit')
+        self.assertEqual(edit[2], url)
+
+    def test_another_repository_gets_no_label(self) -> None:
+        result = self.change_run(project='example/mason')
+        gh = FakeGh()
+        results.publish(result, 'pull-request', gh, repo=REPO)
+        (call,) = gh.made('pr', 'create')
+        self.assertEqual(call[call.index('--repo') + 1], 'example/mason')
+        self.assertNotIn('--label', call)
+
+
+class DeclaredTests(unittest.TestCase):
+    def test_a_workflow_that_keeps_a_result_says_where_it_goes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'x' / 'SKILL.md'
+            path.parent.mkdir()
+            path.write_text(
+                "---\nname: x\nmetadata:\n  mason-task: 'X'\n  mason-produces: 'finding/1'\n---\n"
+            )
+            with self.assertRaisesRegex(skills.SkillError, 'publish'):
+                skills.read(path)
+            (path.parent / 'settings.toml').write_text("[publish]\ntype = 'list'\n")
+            with self.assertRaisesRegex(skills.SkillError, "type 'targets'"):
+                skills.read(path)
+            (path.parent / 'settings.toml').write_text(
+                "[publish]\ntype = 'targets'\ndefault = []\n"
+            )
+            self.assertEqual(skills.read(path).workflow.produces, ('finding/1',))
+
+    def test_every_workflow_but_the_assessment_keeps_a_result(self) -> None:
+        root = Path(__file__).resolve().parent.parent / 'skills'
+        for path in sorted(root.glob('*/SKILL.md')):
+            skill = skills.read(path)
+            if skill.workflow is None or skill.name == 'assessment':  # it keeps a note
+                continue
+            with self.subTest(skill=skill.name):
+                self.assertTrue(skill.workflow.produces)
+                self.assertEqual(skill.settings.keys['publish'].kind, 'targets')
+
+
+if __name__ == '__main__':
+    unittest.main()

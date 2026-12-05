@@ -359,8 +359,8 @@ class CliTests(Clean):
         results.save(run_dir / 'run.json', '2026-10', [], run_dir / 'body.md', 'T')
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True)
-        settings.write_text('version = 1\n[dependency-upgrades]\n')
-        # dependency-upgrades declares no `publish`: nothing is published by default.
+        settings.write_text('version = 1\n[dependency-upgrades]\npublish = []\n')
+        # An empty `publish`: nothing is published.
         result = self.mason('publish', 'dependency-upgrades/2026-10', '--repo', REPO)
         self.assertIn('kept, not published', result.stdout)
 

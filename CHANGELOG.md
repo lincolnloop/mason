@@ -47,6 +47,12 @@ its skills from the same tag: each skill states the mason versions it works with
   schedules file wins.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
+- Every workflow keeps a result, and mason publishes it. code-review keeps its review, and
+  mason posts it on the PR (the `review` target); dependency-upgrades keeps its change, pushes
+  the branch, and mason opens the PR (the `pull-request` target, a draft when a check ran
+  nowhere). So `[<workflow>] publish` configures every workflow: `[dependency-upgrades.publish]
+  pull-request = 'manual'` lets you look at each upgrade before it becomes a PR. A workflow
+  skill that keeps a result must declare a `publish` setting.
 
 ## 0.6.0
 

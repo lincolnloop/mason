@@ -60,7 +60,8 @@ class CategoryTests(Store):
     def test_declared_by_the_skill(self) -> None:
         skill = skills.resolve('dependency-report')
         self.assertEqual(skill.workflow.category, 'dependencies')
-        self.assertIsNone(skills.resolve('code-review').workflow.category)
+        self.assertEqual(skills.resolve('code-review').workflow.category, 'reviews')
+        self.assertIsNone(skills.resolve('assessment').workflow.category)
         self.assertEqual(project.category(REPO, 'sentry-errors'), 'errors')
 
     def test_a_project_overrides_it(self) -> None:
