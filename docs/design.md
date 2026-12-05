@@ -255,7 +255,13 @@ the projects it works on. `docs/packaging.md` describes how, and why.
 
 ## 8. Projects, groups and repositories
 
-*Proposal, 2026-12-05.*
+*Built in 0.7. How it differs from what follows: there is no `run/2`. A run record's `project`
+stays the GitHub repository, as in every other artifact, and the project's name in mason is a
+local field, `mason_project`, set when it differs and left out of what is published like
+`host`: how a developer groups their projects is their own, and a published PR or report is
+about the repository. So `run/1` stays, and no skill had to change for it. Commands that take a
+checkout (`mason config`, `lock`, `run-start`) find its project with `project.named`, and `mason
+config` gives skills the name as `project`.*
 
 mason names a project by its GitHub repository, `<owner>/<repo>`, and that one name does three
 jobs:

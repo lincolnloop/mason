@@ -3,6 +3,16 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased (0.7)
+
+- Projects are named `<group>/<name>` in your own terms, and their GitHub repository is a
+  setting (`[repo] name`), as is your own checkout of it (`[repo] path`). `mason project add
+  <owner>/<repo> --as <group>/<name>` names one otherwise; by default a project is still named
+  after its repository, so nothing moves. Commands take `--project <group>/<name>`; `--repo` still
+  works for this release, with a warning. Settings for every project in a group are in
+  `~/.config/mason/groups/<group>.toml`; an `owners/<group>.toml` is still read until renamed.
+  The project's name stays on your machine: what mason publishes names the repository.
+
 ## 0.6.0
 
 - Credentials per project or per owner (`[credentials]`): an env file of its tokens, where its

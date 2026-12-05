@@ -1,9 +1,9 @@
 ---
 name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as a PR when the evidence warrants it.'
-version: 1.3.1
+version: 1.4.0
 metadata:
-  mason-requires: '>=0.4,<0.7'
+  mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
@@ -25,13 +25,15 @@ The facts come from a script (`mason collect-outcomes`). This skill judges them;
 counts, dates or computes a duration itself. The report is a GitHub issue, so it is read where
 people already are, and its data is embedded so the next retrospective can build on it.
 
-**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and
-`mason schema <name>` prints what each field of a schema means. Other skills named here are
-installed beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working
-directory when launched from the project, or the directory named in the request. `RUN` is the run directory,
-printed in Step 1.3. These are names for paths, not shell variables: write each path out in full in
-commands. Unattended, a command that uses or assigns a shell variable, or redirects output with `>`,
-is refused; every command here that saves a file does it with its own option (`-o`, `--body-file`).
+**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
+schema <name>` prints what each field of a schema means. Other skills named here are installed
+beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working directory when
+launched from the project, or the directory named in the request. `RUN` is the run directory,
+printed in Step 1.3. `<project>` is the `project` in `mason config`'s output: the project's name in
+mason, which mason's commands take as `--project`. `<repo.name>` is its GitHub repository, for `gh`.
+These are names for paths, not shell variables: write each path out in full in commands. Unattended,
+a command that uses or assigns a shell variable, or redirects output with `>`, is refused; every
+command here that saves a file does it with its own option (`-o`, `--body-file`).
 
 **Modes.** As in `dependency-upgrades`: interactive by default; unattended when the request
 says so or `MASON_UNATTENDED=1` is set. Unattended, ask nothing: list what needed a person
@@ -171,7 +173,7 @@ mason render-retrospective $RUN/outcomes.json --run $RUN/run.json \
 mason save-result $RUN/outcomes.json $RUN/findings/*.json --run $RUN/run.json \
   --key <the run's period, or period.until date if it has none> --title 'Dependency retrospective: <period.since date> to <period.until date>' \
   --body $RUN/report.md
-mason publish dependency-retrospective/<that key> --repo <repo.name>
+mason publish dependency-retrospective/<that key> --project <project>
 ```
 
 The report is kept as mason's copy first (`save-result` validates its data), then published

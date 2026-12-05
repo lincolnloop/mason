@@ -1,9 +1,9 @@
 ---
 name: sentry-errors
 description: 'This skill should be used when asked to "fix the Sentry errors", "triage Sentry for production", "run the Sentry pass", "look at the unresolved errors" or "fix the N+1 queries Sentry reports" in a project, interactively or unattended (from a scheduler or another agent). It reads one environment''s unresolved Sentry issues through the API (without personal data), groups them by root cause, checks each group''s releases and history, and records every group as a finding. It fixes the most valuable fixable group as one pull request, with a regression test and a signal the retrospective checks: that the errors stop. Findings that need a person go in the PR, or in a triage issue when there is nothing to fix.'
-version: 1.2.0
+version: 1.3.0
 metadata:
-  mason-requires: '>=0.4,<0.7'
+  mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry errors workflow for this project'
   mason-schedule: 'weekly mon 07:00'
   mason-kind: 'check'
@@ -22,13 +22,15 @@ two bugs, or one symptom of two causes reported as one.
 the same code, so several fix PRs may be open at once, up to `limits.open_agent_prs`. A group
 already in an open PR or triage issue is never reported again.
 
-**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and
-`mason schema <name>` prints what each field of a schema means. Other skills named here are
-installed beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working
-directory when launched from the project, or the directory named in the request. `RUN` is the run directory,
-printed in Step 1.3. These are names for paths, not shell variables: write each path out in full in
-commands. Unattended, a command that uses or assigns a shell variable, or redirects output with `>`,
-is refused; every command here that saves a file does it with its own option.
+**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
+schema <name>` prints what each field of a schema means. Other skills named here are installed
+beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working directory when
+launched from the project, or the directory named in the request. `RUN` is the run directory,
+printed in Step 1.3. `<project>` is the `project` in `mason config`'s output: the project's name in
+mason, which mason's commands take as `--project`. `<repo.name>` is its GitHub repository, for `gh`.
+These are names for paths, not shell variables: write each path out in full in commands. Unattended,
+a command that uses or assigns a shell variable, or redirects output with `>`, is refused; every
+command here that saves a file does it with its own option.
 
 ## Modes, trust and privacy
 
@@ -194,7 +196,7 @@ or a `code_fix` too big for one PR), and none is already open (Step 1.5):
 mason render-triage --environment <environment> --run $RUN/run.json --findings <the findings> -o $RUN/triage.md
 mason save-result <the findings> --run $RUN/run.json --key <environment>-<run date> \
   --title 'Sentry triage (<environment>): <run date>' --body $RUN/triage.md
-mason publish sentry-errors/<environment>-<run date> --repo <repo.name>
+mason publish sentry-errors/<environment>-<run date> --project <project>
 ```
 
 The triage is kept as mason's copy first, then published where the project's settings say

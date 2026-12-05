@@ -22,7 +22,6 @@ from . import (
     collect,
     credentials,
     deps,
-    detect,
     diff,
     discussions,
     doctor,
@@ -54,7 +53,7 @@ from . import (
 )
 
 REPO_NAME = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
-PROJECT_HELP = "the project's root directory, or owner/name for mason's clone of it"
+PROJECT_HELP = "the project's root directory, or group/name for mason's clone of it"
 
 
 def project_dir(value: str) -> Path:
@@ -76,6 +75,26 @@ def project_dir(value: str) -> Path:
 
 class Refused(Exception):
     """An input problem to report on stderr, exit status 1."""
+
+
+class _ProjectName(argparse.Action):
+    """`--project <group>/<name>`; `--repo` is its old name, kept for a release (design.md §8)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]
+        if option_string == '--repo':
+            print('mason: --repo is now --project; --repo goes in a later release', file=sys.stderr)
+        current = getattr(namespace, self.dest, None)
+        if isinstance(current, list):
+            setattr(namespace, self.dest, [*current, values])
+        else:
+            setattr(namespace, self.dest, values)
+
+
+def _project_option(cmd: argparse.ArgumentParser, help_text: str, **kwargs: Any) -> None:
+    """The project a command is for, by name: `--project`, with `--repo` as its old name."""
+    cmd.add_argument(
+        '--project', '--repo', dest='repo', action=_ProjectName, help=help_text, **kwargs
+    )
 
 
 class Answer(Refused):
@@ -378,21 +397,20 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument(
         '--unattended', action='store_true', help='also check for a long-lived Claude token'
     )
-    cmd.add_argument(
-        '--repo', help="owner/name: also check this project's credentials and its GitHub token"
-    )
+    _project_option(cmd, "group/name: also check this project's credentials and GitHub token")
 
     cmd = commands.add_parser(
         'run',
         help='start a workflow in an agent session: interactive, or headless with --unattended',
     )
     cmd.add_argument('workflow', help='an installed workflow (`mason doctor` lists them)')
-    where = cmd.add_mutually_exclusive_group()
-    where.add_argument(
-        '--repo', help="owner/name: run in mason's own clone of it, made or fetched first"
-    )
-    where.add_argument(
-        '--project', type=Path, help='a checkout to run in (default: the current directory)'
+    cmd.add_argument(
+        '--project',
+        '--repo',
+        dest='repo',
+        action=_ProjectName,
+        help="group/name: run in mason's own clone of the project, made or fetched first; or a "
+        'checkout to run in (default: the current directory)',
     )
     cmd.add_argument('--pr', type=int, help='the pull request, for a workflow that acts on one')
     cmd.add_argument('--request', default='', help='added to the request, e.g. "for October 2026"')
@@ -447,6 +465,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_argument('repo', help='owner/name of its GitHub repository')
     sub.add_argument(
+        '--as',
+        dest='name',
+        metavar='GROUP/NAME',
+        help="the project's name in mason (default: the repository's)",
+    )
+    sub.add_argument(
         '--workflow',
         action='append',
         default=[],
@@ -458,18 +482,18 @@ def main(argv: list[str] | None = None) -> int:
     sub = action.add_parser(
         'archive', help='stop its runs, keeping its settings, clone, runs and logs'
     )
-    sub.add_argument('repo', help='owner/name')
+    sub.add_argument('repo', metavar='project', help='group/name')
     sub.add_argument('--undo', action='store_true', help='run it again')
     sub = action.add_parser(
         'remove', help='delete its settings, clone, runs and logs; nothing on GitHub changes'
     )
-    sub.add_argument('repo', help='owner/name')
+    sub.add_argument('repo', metavar='project', help='group/name')
     sub.add_argument('--yes', action='store_true', help='ask nothing')
 
     cmd = commands.add_parser(
         'inbox', help='what needs you, across your projects; exit 1 with --count if anything does'
     )
-    cmd.add_argument('--repo', action='append', default=[], help='only this project; repeatable')
+    _project_option(cmd, 'only this project; repeatable', default=[])
     cmd.add_argument('--json', action='store_true', help='the items as JSON')
     cmd.add_argument('--count', action='store_true', help='print how many; exit 1 if any')
 
@@ -477,11 +501,11 @@ def main(argv: list[str] | None = None) -> int:
         'approve', help="take an action a run left for you, by its inbox id ('<run>#<n>')"
     )
     cmd.add_argument('id')
-    cmd.add_argument('--repo', required=True, help='owner/name')
+    _project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--yes', action='store_true', help='ask nothing')
     cmd = commands.add_parser('dismiss', help='decline an action a run left for you, by its id')
     cmd.add_argument('id')
-    cmd.add_argument('--repo', required=True, help='owner/name')
+    _project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--reason', required=True)
 
     cmd = commands.add_parser(
@@ -513,7 +537,7 @@ def main(argv: list[str] | None = None) -> int:
         'publish', help='copy a result to where the settings say, or to --to; records each copy'
     )
     cmd.add_argument('result', help='<workflow>/<key>, as `mason results` lists them')
-    cmd.add_argument('--repo', required=True, help='owner/name')
+    _project_option(cmd, 'group/name', required=True)
     cmd.add_argument(
         '--to',
         action='append',
@@ -523,9 +547,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     cmd = commands.add_parser('results', help="a project's results, and where each was published")
-    cmd.add_argument(
-        '--repo', action='append', default=[], help='owner/name (default: every project)'
-    )
+    _project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
     cmd.add_argument('--workflow', help='only this workflow')
     cmd.add_argument(
         '--within', metavar='PERIOD', help='only results for periods inside this one, e.g. 2026-11'
@@ -537,25 +559,25 @@ def main(argv: list[str] | None = None) -> int:
         'note', help="keep an analysis or assessment in mason, out of the project's history"
     )
     action = cmd.add_subparsers(dest='action', required=True)
-    repo_help = 'owner/name (default: the checkout in the current directory)'
+    repo_help = 'group/name (default: the project of the checkout in the current directory)'
     sub = action.add_parser('save', help='save a new note, or a new version of one with --update')
     sub.add_argument('file', type=Path, help='the note, as markdown')
-    sub.add_argument('--repo', help=repo_help)
+    _project_option(sub, repo_help)
     sub.add_argument('--title', help='its title (required for a new note)')
     sub.add_argument('--update', metavar='KEY', help='save a new version of this note')
     sub.add_argument('--status', default='draft', choices=notes.STATUSES)
     sub.add_argument('--tag', action='append', default=[], help='repeatable')
     sub = action.add_parser('list', help="a project's notes (default: every project's)")
-    sub.add_argument('--repo', help=repo_help)
+    _project_option(sub, repo_help)
     sub.add_argument('--status', choices=notes.STATUSES)
     sub.add_argument('--tag')
     sub = action.add_parser('show', help='print a note')
     sub.add_argument('key')
-    sub.add_argument('--repo', help=repo_help)
+    _project_option(sub, repo_help)
     sub = action.add_parser('status', help='record what happened to a note')
     sub.add_argument('key')
     sub.add_argument('status', choices=notes.STATUSES)
-    sub.add_argument('--repo', help=repo_help)
+    _project_option(sub, repo_help)
     sub.add_argument('--link', help='where the project now keeps it: a PR, an issue, a page')
     sub.add_argument('--by', dest='superseded_by', metavar='KEY', help='for superseded: the note')
 
@@ -565,14 +587,14 @@ def main(argv: list[str] | None = None) -> int:
         ('overdue', 'periods overdue or failed; exits 1 if there are any'),
     ):
         cmd = commands.add_parser(name, help=help_text)
-        cmd.add_argument('--repo', action='append', default=[], help='owner/name; repeatable')
+        _project_option(cmd, 'group/name; repeatable', default=[])
         if name == 'due':
             cmd.add_argument('--within', help='also list what comes due within this, e.g. 7d')
 
     cmd = commands.add_parser(
         'run-due', help='run every period that is due, unattended: what a scheduler starts'
     )
-    cmd.add_argument('--repo', action='append', default=[], help='owner/name; repeatable')
+    _project_option(cmd, 'group/name; repeatable', default=[])
     cmd.add_argument('--dry-run', action='store_true', help='say what would run; run nothing')
     cmd.add_argument('--trigger', default='mason run-due', help='what started it')
     cmd.add_argument('--claude', default='claude', help='the claude executable')
@@ -580,12 +602,12 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser(
         'history', help="one workflow's periods on a project, and their state"
     )
-    cmd.add_argument('repo', help='owner/name')
+    cmd.add_argument('repo', metavar='project', help='group/name')
     cmd.add_argument('workflow')
     cmd.add_argument('--count', type=int, default=12)
 
     cmd = commands.add_parser('skip', help='record that a period is deliberately not run')
-    cmd.add_argument('repo', help='owner/name')
+    cmd.add_argument('repo', metavar='project', help='group/name')
     cmd.add_argument('workflow')
     cmd.add_argument('period', help='e.g. 2026-10 or 2026-W47')
     cmd.add_argument('--reason', required=True)
@@ -593,7 +615,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser('schedule', help="show the projects' schedules, or set one")
     action = cmd.add_subparsers(dest='action')
     sub = action.add_parser('set', help='set how often a workflow runs on a project')
-    sub.add_argument('repo', help='owner/name')
+    sub.add_argument('repo', metavar='project', help='group/name')
     sub.add_argument('workflow')
     sub.add_argument('schedule', help="e.g. 'weekly mon 07:00', 'monthly day 2', 'off'")
     sub = action.add_parser(
@@ -604,12 +626,12 @@ def main(argv: list[str] | None = None) -> int:
     how.add_argument('--systemd', action='store_true', help='write a user timer and service')
     how.add_argument('--cron', action='store_true', help='print the crontab line to add')
     sub.add_argument('--every', type=int, default=15, help='minutes between starts (default 15)')
-    cmd.add_argument('--repo', action='append', default=[], help='owner/name; repeatable')
+    _project_option(cmd, 'group/name; repeatable', default=[])
 
     cmd = commands.add_parser(
         'sandbox', help="run a project's own code in its container: mason sandbox -- <command>"
     )
-    cmd.add_argument('--repo', help='owner/name (default: the checkout in the current directory)')
+    _project_option(cmd, 'group/name (default: the project of the checkout here)')
     cmd.add_argument('--dry-run', action='store_true', help='print the container command')
     cmd.add_argument('argv', nargs=argparse.REMAINDER, help='-- then the command')
 
@@ -1060,13 +1082,25 @@ def _post_discussion(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
 
 
+def _project_of(directory: Path) -> str:
+    """The project a checkout is of, by name (`project.named`)."""
+    try:
+        name = project.named(directory)
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
+    if name is None:
+        raise Refused(f'{directory} has no GitHub origin remote, so its runs have nowhere to go')
+    return name
+
+
 def _run_start(args: argparse.Namespace) -> str:
     try:
         repo = project.load(args.project)['repo']['name']
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
+    name = _project_of(args.project)
     try:
-        mapping = project.skill_paths(repo)
+        mapping = project.skill_paths(name)
         skill = skills.check_resolved(args.workflow, mapping)
     except (skills.SkillError, project.ConfigError) as exc:
         raise Refused(str(exc)) from exc
@@ -1082,8 +1116,8 @@ def _run_start(args: argparse.Namespace) -> str:
         except schedules.ScheduleError as exc:
             raise Refused(f'--period: {exc}') from exc
     directory, record = run.start(
-        paths.runs(repo), args.workflow, repo, _version(args).strip(), versions=versions,
-        period=period,
+        paths.runs(name), args.workflow, repo, _version(args).strip(), versions=versions,
+        period=period, name=name,
     )  # fmt: skip
     branch = f'{args.workflow}-{record["id"].removesuffix("-" + args.workflow)}'
     return (
@@ -1218,6 +1252,12 @@ def _config(args: argparse.Namespace) -> str:
         if section in output and source != 'file'
     }
     output['notes'] = resolved.notes
+    # The project's name in mason (`<group>/<name>`), which mason's commands take as --project;
+    # `repo.name` is its GitHub repository, for gh.
+    try:
+        output['project'] = project.named(args.project)
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
     # The developer's settings file: where it was read from, or where to create one.
     output['settings'] = {
         'path': str(resolved.file_path) if resolved.file_path else None,
@@ -1279,29 +1319,27 @@ def _version(args: argparse.Namespace) -> str:
 
 
 def _run(args: argparse.Namespace) -> str:
-    if args.repo:
-        repo = args.repo
+    given = args.repo
+    if given and not Path(given).is_dir() and REPO_NAME.fullmatch(given):
+        repo = given
         try:
             directory = paths.clone(repo)
-        except ValueError as exc:
-            raise Refused(f'--repo: {exc}') from exc
+            remote = project.repo_of(repo)
+        except (ValueError, project.ConfigError) as exc:
+            raise Refused(f'--project: {exc}') from exc
         if not args.dry_run:
             try:
-                print(workspace.ensure_clone(repo, directory), file=sys.stderr)
+                print(workspace.ensure_clone(remote, directory), file=sys.stderr)
             except workspace.WorkspaceError as exc:
                 raise Refused(str(exc)) from exc
     else:
-        directory = (args.project or Path.cwd()).resolve()
+        directory = (Path(given) if given else Path.cwd()).resolve()
         if not (directory / '.git').exists():
             raise Refused(
-                f'{directory} is not the root of a git repository: give --project or --repo'
+                f'{directory} is not the root of a git repository: give --project with a '
+                'checkout, or the project as group/name'
             )
-        found = detect.repo_name(directory)
-        if found is None:
-            raise Refused(
-                f'{directory} has no GitHub origin remote, so its runs have nowhere to go'
-            )
-        repo = found
+        repo = _project_of(directory)
     try:
         enabled = project.enabled_workflows(repo)
         archived_on = project.archived(repo)
@@ -1468,8 +1506,8 @@ def _project_add(args: argparse.Namespace) -> str:
         if not workflows and not args.yes:
             print(f'Workflows for {args.repo}:\n{projects.menu()}', file=sys.stderr)
             workflows = projects.choose(_ask('Enable which (numbers or names; Enter for all)? '))
-        _as_project(args.repo)
-        plan = projects.plan(args.repo, workflows or sorted(skills.workflows()))
+        _as_project(args.name or args.repo)
+        plan = projects.plan(args.repo, workflows or sorted(skills.workflows()), name=args.name)
         print(plan.describe(), file=sys.stderr)
         if args.dry_run:
             return 'Dry run: nothing written.\n'
@@ -1494,7 +1532,7 @@ def _inbox(args: argparse.Namespace) -> str:
     added = projects.added()
     for repo in args.repo:
         if repo not in added:
-            raise Refused(f'--repo: {repo} is not added: `mason project add {repo}`')
+            raise Refused(f'--project: {repo} is not added: `mason project add`')
     try:
         items = inbox.collect(args.repo or None)
     except (inbox.InboxError, projects.ProjectError) as exc:
@@ -1598,6 +1636,7 @@ def _publish(args: argparse.Namespace) -> str:
     try:
         targets = args.to or project.value(args.repo, result.workflow, 'publish') or []
         category = project.value(args.repo, result.workflow, 'category')
+        remote = project.repo_of(args.repo)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
     if not targets:
@@ -1605,7 +1644,8 @@ def _publish(args: argparse.Namespace) -> str:
     lines = []
     for target in targets:
         try:
-            lines.append(f'{target}: {results.publish(result, target, collect.gh, category)}')
+            where = results.publish(result, target, collect.gh, category, repo=remote)
+            lines.append(f'{target}: {where}')
         except (results.ResultError, collect.CollectError) as exc:
             raise Refused('\n'.join([*lines, f'{target}: {exc}'])) from exc
     return '\n'.join(lines) + '\n'
@@ -1615,7 +1655,7 @@ def _results(args: argparse.Namespace) -> str:
     repos = args.repo or projects.added()
     if args.remove:
         if len(repos) != 1:
-            raise Refused('--remove: give the project with --repo')
+            raise Refused('--remove: give the project with --project')
         result = _result(args.remove, repos[0])
         print(f"Deleting {result.path}, mason's copy of {args.remove}.", file=sys.stderr)
         if not args.yes and _ask('Delete it? [y/N] ').strip().lower() not in ('y', 'yes'):
@@ -1631,9 +1671,15 @@ def _results(args: argparse.Namespace) -> str:
 
 
 def _note_repo(given: str | None) -> str | None:
+    """The project named, or else the project of the checkout in the current directory."""
     if given:
         return given
-    return detect.repo_name(Path.cwd()) if (Path.cwd() / '.git').exists() else None
+    if not (Path.cwd() / '.git').exists():
+        return None
+    try:
+        return project.named(Path.cwd())
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
 
 
 def _note(args: argparse.Namespace) -> str:
@@ -1644,7 +1690,7 @@ def _note(args: argparse.Namespace) -> str:
             found = [notes.render_list(r, notes.listing(r, args.status, args.tag)) for r in repos]
             return ''.join(found) or 'No projects added yet.\n'
         if repo is None:
-            raise Refused('give --repo, or run it in a checkout of the project')
+            raise Refused('give --project, or run it in a checkout of the project')
         if args.action == 'save':
             key = notes.save(repo, args.file, args.title, args.update, args.status, args.tag)
             return f'Saved note {key} for {repo}\n'
@@ -1679,7 +1725,7 @@ def _repos(given: Sequence[str]) -> list[str]:
     added = projects.added()
     for repo in given:
         if repo not in added:
-            raise Refused(f'--repo: {repo} is not added: `mason project add {repo}`')
+            raise Refused(f'--project: {repo} is not added: `mason project add`')
     return list(given) or added
 
 
@@ -1728,7 +1774,7 @@ def _run_due(args: argparse.Namespace) -> str:
 
     def start(item: rundue.Planned) -> int:
         return main(
-            ['run', item.workflow, '--repo', item.repo, '--unattended', '--period', item.period,
+            ['run', item.workflow, '--project', item.repo, '--unattended', '--period', item.period,
              '--trigger', args.trigger, '--claude', args.claude]
         )  # fmt: skip
 
@@ -1800,9 +1846,9 @@ def _install_heartbeat(args: argparse.Namespace) -> str:
 def _sandbox(args: argparse.Namespace) -> str:
     argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
     workdir = Path.cwd()
-    repo = args.repo or detect.repo_name(workdir)
+    repo = args.repo or _note_repo(None)
     if repo is None:
-        raise Refused('give --repo, or run it in a checkout of the project')
+        raise Refused('give --project, or run it in a checkout of the project')
     try:
         found = project.sandbox_for(repo)
     except (project.ConfigError, ValueError) as exc:
@@ -1828,10 +1874,10 @@ def _sandbox(args: argparse.Namespace) -> str:
 
 def _lock(args: argparse.Namespace) -> str:
     try:
-        repo = project.load(args.project)['repo']['name']
+        project.load(args.project)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
-    where = lock.path(paths.project_state(repo), args.workflow)
+    where = lock.path(paths.project_state(_project_of(args.project)), args.workflow)
     if args.action == 'release':
         lock.release(where)
         return f'released {where}\n'

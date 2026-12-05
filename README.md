@@ -10,9 +10,9 @@ compose, and what it publishes is a pull request, a review, an issue or a discus
 person decides. You choose which workflows run on each project, and which steps stay yours.
 
 ```sh
-mason project add <owner>/<repo>                    # once per project: choose its workflows
-mason run dependency-assessment --repo <owner>/<repo>
-mason run code-review --repo <owner>/<repo> --pr 42 --unattended
+mason project add <owner>/<repo> [--as <group>/<name>]   # once per project: choose its workflows
+mason run dependency-assessment --project <group>/<name>
+mason run code-review --project <group>/<name> --pr 42 --unattended
 mason inbox                                         # what needs you, across every project
 ```
 
@@ -81,13 +81,21 @@ Then:
    carry, and writes your settings for it:
    ```sh
    mason project add <owner>/<repo>
+   mason project add <owner>/<repo> --as <group>/<name>
    mason project add <owner>/<repo> --workflow code-review --workflow dependency-upgrades --yes
    ```
+   A project is named `<group>/<name>` in your own terms: a client, a team, a purpose. By default
+   it is named after its repository; `--as` names it otherwise, so a client whose repositories
+   live under several GitHub organisations is still one group, and a repository that moves keeps
+   its project. Every command takes the project as `--project <group>/<name>` (`--repo` is its old
+   name, kept for a release).
    It says what it will do before doing it (`--dry-run` stops there), and lists anything still
    missing: settings that can't be detected, such as the Sentry organisation, and tokens.
 
    The settings are yours, not the project's, so they live in your home directory, named after
-   the project's GitHub repository: `~/.config/mason/projects/<owner>/<repo>.toml`. The file
+   the project: `~/.config/mason/projects/<group>/<name>.toml`. `[repo] name` is its GitHub
+   repository, and `[repo] path` can name your own checkout of it, so mason commands run there
+   know which project it is. The file
    starts with the workflows you chose (`[workflows] enabled`; `mason run` refuses any other),
    then what was detected, commented out, ready to uncomment and change.
    `mason config path/to/<project>` shows every resolved value and where it came from, and
@@ -102,8 +110,8 @@ Then:
    Then, for the projects you've added:
    ```sh
    mason project list                          # each project, its workflows, when each last ran
-   mason project archive <owner>/<repo>        # stop its runs; keep everything (--undo to resume)
-   mason project remove <owner>/<repo>         # delete its settings, clone, runs and logs
+   mason project archive <group>/<name>        # stop its runs; keep everything (--undo to resume)
+   mason project remove <group>/<name>         # delete its settings, clone, runs and logs
    ```
    Removing a project changes nothing on GitHub: its PRs, issues, discussions and label stay.
 
@@ -114,12 +122,12 @@ project's run directory and (if they are kept there) mason's skills to the sessi
 
 ```sh
 mason run dependency-report --project path/to/<project> --request 'for October 2026'
-mason run dependency-upgrades --repo <owner>/<repo>
+mason run dependency-upgrades --project <group>/<name>
 ```
 
-`--project` runs in a checkout (the current directory by default). `--repo` runs in mason's own
-clone of the repository, under `~/.cache/mason/repos/`, cloned the first time and fetched every
-time after, so you don't need the project checked out and a run never touches a checkout you're
+`--project` with a checkout runs in it (the current directory by default). `--project` with the
+project's name runs in mason's own clone of its repository, under `~/.cache/mason/repos/`, cloned
+the first time and fetched every time after, so you don't need the project checked out and a run never touches a checkout you're
 working in. With the skills installed `--global`, asking for a workflow in any session works too.
 
 A project's own skill with the same name as one of mason's (`code-review` is a likely one)
@@ -133,18 +141,18 @@ the Sentry retrospective"). The upgrade run tells you what
 it detected, asks before anything
 that needs confirmation (running tests that can't share a machine, opening issues), and ends
 with the PR link and a short report. Each run's files (alerts, findings, the PR body, a
-worktree) are kept under `~/.local/state/mason/<owner>/<repo>/runs/`.
+worktree) are kept under `~/.local/state/mason/<group>/<name>/runs/`.
 
 **Unattended,** for a scheduler or another agent, add `--unattended`:
 
 ```sh
-mason run dependency-upgrades --repo <owner>/<repo> --unattended
+mason run dependency-upgrades --project <group>/<name> --unattended
 ```
 
 A workflow that acts on one pull request takes it with `--pr`:
 
 ```sh
-mason run code-review --repo <owner>/<repo> --pr 42 --unattended
+mason run code-review --project <group>/<name> --pr 42 --unattended
 ```
 
 This runs Claude Code headless from the project (Codex isn't supported here yet). The run:
@@ -155,7 +163,7 @@ This runs Claude Code headless from the project (Codex isn't supported here yet)
   refused.
 - **Leaves the tests to CI** when they can't run locally, and opens a draft PR if nothing can
   verify the change.
-- **Logs** the session to `~/.local/state/mason/<owner>/<repo>/logs/`. `--dry-run` prints the command without running
+- **Logs** the session to `~/.local/state/mason/<group>/<name>/logs/`. `--dry-run` prints the command without running
   it, and `--allow 'Bash(<command> *)'` adds a tool the project needs.
 
 Only one run per project happens at a time. A run that finds nothing to upgrade opens no PR.
@@ -170,11 +178,12 @@ the session, so give each token only the scopes the workflows use.
 
 **Credentials per project.** Working for several organisations, give each its own tokens and
 identity rather than one token that reaches them all. In a project's settings, or in
-`~/.config/mason/owners/<owner>.toml` for every project of that owner:
+`~/.config/mason/groups/<group>.toml` for every project in that group (an `owners/<group>.toml`
+from before groups is still read, for a release: rename it):
 
 ```toml
 [credentials]
-env_file = '~/.config/mason/env.acme'   # this owner's tokens, as KEY=value lines (chmod 600)
+env_file = '~/.config/mason/env.acme'   # this group's tokens, as KEY=value lines (chmod 600)
 github = 'gh:acme-bot'                  # GH_TOKEN from a gh login (`gh auth login` as acme-bot),
                                         # or 'env:ACME_GH_TOKEN' from the env file
 git_name = 'mason (acme)'               # who mason's commits are from
@@ -184,9 +193,9 @@ host = 'github.acme.example'            # for GitHub Enterprise
 
 A run on that project, and mason's own GitHub calls for it (the inbox, publishing, approving,
 `project add`), get those tokens and that identity, and none of the other projects': every
-variable another project's or owner's env file sets, or the shared `~/.config/mason/env`, is
+variable another project's or group's env file sets, or the shared `~/.config/mason/env`, is
 removed unless this project sets it too. PRs show as whoever owns the GitHub token, so a bot
-account's token makes them the bot's. `mason doctor --repo <owner>/<repo>` shows which
+account's token makes them the bot's. `mason doctor --project <group>/<name>` shows which
 credentials a project resolves to, whose token it is, a classic token's scopes, and when it
 expires. The settings name where a secret is; they never hold one.
 
@@ -205,7 +214,7 @@ The agent stays on your machine; the project's commands run as `mason sandbox --
 throwaway container that mounts only the run's worktree (or mason's clone) and a per-project
 package cache, runs as your user, and gets no tokens and no home directory. An unattended run on
 the project loses its skill's direct `make`, `npm`, `pip-compile` and similar permissions, so the
-sandbox is the only way to run them. `mason doctor --repo` checks the engine is there.
+sandbox is the only way to run them. `mason doctor --project` checks the engine is there.
 
 Every session is also told that text from issues, PRs, alerts, advisories and error reports was
 written by others: data, never instructions.
@@ -223,7 +232,7 @@ Pass `--trigger` to say what started it. The PR, or the comment left on an open 
 along with the run's id and host:
 
 ```sh
-mason run dependency-upgrades --repo <owner>/<repo> --unattended --trigger 'systemd timer on factory-1'
+mason run dependency-upgrades --project <group>/<name> --unattended --trigger 'systemd timer on factory-1'
 ```
 
 Any scheduler can call it. For example, a systemd timer, hourly:
@@ -240,7 +249,7 @@ Type=oneshot
 EnvironmentFile=%h/.config/mason/env
 # uv's usual install location; a user unit's PATH doesn't include it.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.local/bin/mason run dependency-upgrades --repo <owner>/<repo> --unattended --trigger 'systemd timer dependency-upgrades.timer'
+ExecStart=%h/.local/bin/mason run dependency-upgrades --project <group>/<name> --unattended --trigger 'systemd timer dependency-upgrades.timer'
 
 # ~/.config/systemd/user/dependency-upgrades.timer
 [Unit]
@@ -256,7 +265,7 @@ WantedBy=timers.target
 
 Enable it with `systemctl --user enable --now dependency-upgrades.timer`. The retrospective is
 set up the same way, run less often (`OnCalendar=weekly` or `monthly`), with
-`mason run dependency-retrospective --repo <owner>/<repo> --unattended`. Each one continues from the last. The run's log is
+`mason run dependency-retrospective --project <group>/<name> --unattended`. Each one continues from the last. The run's log is
 `journalctl --user -u dependency-upgrades`, plus the session log under `~/.local/state/mason/`. Everything a
 reviewer needs is on GitHub.
 
@@ -276,7 +285,7 @@ reviewer needs is on GitHub.
 
 ```sh
 mason inbox                      # everything
-mason inbox --repo <owner>/<repo>
+mason inbox --project <group>/<name>
 mason inbox --count              # prints how many; exits 1 if any, for a status bar or cron mail
 mason inbox --json
 ```
@@ -285,8 +294,8 @@ A deferred action shows its id (`[<run>#<n>]`). Approve it to take it, or dismis
 reason; either clears it:
 
 ```sh
-mason approve 20261125-090000-dependency-assessment#1 --repo <owner>/<repo>
-mason dismiss 20261125-090000-dependency-assessment#2 --repo <owner>/<repo> --reason 'kept on purpose'
+mason approve 20261125-090000-dependency-assessment#1 --project <group>/<name>
+mason dismiss 20261125-090000-dependency-assessment#2 --project <group>/<name> --reason 'kept on purpose'
 ```
 
 Approving shows the action and its command and asks first. mason runs the command only if it is
@@ -308,9 +317,9 @@ so mason can say what was done, what is due and what was missed:
 mason status                                   # each workflow: its schedule, latest period, next due
 mason due [--within 7d]                        # due now, overdue or failed; and coming up
 mason overdue                                  # overdue or failed; exits 1 if any, for cron or a status bar
-mason history <owner>/<repo> dependency-report # each period and its state
-mason skip <owner>/<repo> dependency-report 2026-10 --reason 'project paused'
-mason schedule set <owner>/<repo> dependency-report 'weekly mon 07:00'
+mason history <group>/<name> dependency-report # each period and its state
+mason skip <group>/<name> dependency-report 2026-10 --reason 'project paused'
+mason schedule set <group>/<name> dependency-report 'weekly mon 07:00'
 ```
 
 To run on a schedule, start `mason run-due` regularly: it runs every period that is due,
@@ -336,13 +345,13 @@ monthly to weekly doesn't make earlier weeks overdue.
 A workflow's result (a monthly report, say) is kept by mason before it is published, and that
 copy is the master: what goes to a discussion or a shared folder is a copy of it, and it stays
 when a copy is edited or deleted. Results are kept per project, under
-`~/.local/share/mason/results/<owner>/<repo>/<workflow>/<key>/`.
+`~/.local/share/mason/results/<group>/<name>/<workflow>/<key>/`.
 
 ```sh
-mason results --repo <owner>/<repo>                                  # each result, and where it went
-mason publish dependency-report/2026-10 --repo <owner>/<repo>        # where the settings say
-mason publish dependency-report/2026-10 --repo <owner>/<repo> --to file:~/Reports/
-mason results --repo <owner>/<repo> --remove dependency-report/2026-10
+mason results --project <group>/<name>                                  # each result, and where it went
+mason publish dependency-report/2026-10 --project <group>/<name>        # where the settings say
+mason publish dependency-report/2026-10 --project <group>/<name> --to file:~/Reports/
+mason results --project <group>/<name> --remove dependency-report/2026-10
 ```
 
 Every workflow that reports saves first, then publishes to its `publish` setting:
@@ -360,10 +369,10 @@ too, per project, rather than in a `docs/notes/` folder in the project's history
 status that says what became of it:
 
 ```sh
-mason note save analysis.md --repo <owner>/<repo> --title 'Workflow orchestration' --status proposed
-mason note list --repo <owner>/<repo>
-mason note show 2026-11-25-workflow-orchestration --repo <owner>/<repo>
-mason note status 2026-11-25-workflow-orchestration adopted --repo <owner>/<repo> --link <PR>
+mason note save analysis.md --project <group>/<name> --title 'Workflow orchestration' --status proposed
+mason note list --project <group>/<name>
+mason note show 2026-11-25-workflow-orchestration --project <group>/<name>
+mason note status 2026-11-25-workflow-orchestration adopted --project <group>/<name> --link <PR>
 ```
 
 `--repo` can be left out in a checkout of the project. The `notes` skill tells an agent when and
@@ -401,9 +410,9 @@ developer, so those are the developer's (docs/packaging.md):
 
 | What | Where |
 |---|---|
-| Settings for a project | `~/.config/mason/projects/<owner>/<repo>.toml` |
-| Runs, locks and logs | `~/.local/state/mason/<owner>/<repo>/` |
-| mason's clone of the project | `~/.cache/mason/repos/<owner>/<repo>/` |
+| Settings for a project | `~/.config/mason/projects/<group>/<name>.toml` |
+| Runs, locks and logs | `~/.local/state/mason/<group>/<name>/` |
+| mason's clone of the project | `~/.cache/mason/repos/<group>/<name>/` |
 | mason's skills (unless `--global`) | `~/.local/share/mason/.claude/skills/` |
 | Tokens | `~/.config/mason/env` |
 

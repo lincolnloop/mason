@@ -1,5 +1,5 @@
 # A developer's mason settings for one project. Copy this file to
-# ~/.config/mason/projects/<owner>/<repo>.toml, named after the project's GitHub repository, keep
+# ~/.config/mason/projects/<group>/<name>.toml, named for the project in your own terms, keep
 # `version`, and delete every section and key you don't need to change. The settings are yours,
 # not the project's: nothing is added to the project.
 #
@@ -32,8 +32,8 @@ code-review = '~/Work/example-org-skills/code-review'
 code-review = ['Bash(make *)']
 
 [credentials]
-# Who this project's work runs as (or set it for every project of the owner, in
-# ~/.config/mason/owners/<owner>.toml). The settings name where a secret is, never the secret.
+# Who this project's work runs as (or set it for every project in the group, in
+# ~/.config/mason/groups/<group>.toml). The settings name where a secret is, never the secret.
 env_file = '~/.config/mason/env.example-org'
 github = 'gh:example-org-bot'
 git_name = 'mason (example-org)'
@@ -51,8 +51,12 @@ network = true
 archived = '2026-11-25'
 
 [repo]
+# The project's GitHub repository: where its PRs, issues and alerts are. Detected from the
+# origin remote; set it when the project is named otherwise (`mason project add --as`).
 name = 'example-org/example-app'
 main_branch = 'main'
+# Your own checkout of it, if you have one, so mason commands run there know the project.
+path = '~/Work/example-org/example-app'
 
 [limits]
 # Open agent PRs across all workflows. A pass that would go over opens nothing new and says so.

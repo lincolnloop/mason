@@ -1,8 +1,10 @@
 """A project's configuration: the developer's settings file for it, over detected values and defaults.
 
 The settings belong to the developer, not the project (docs/packaging.md §5): they live at
-`~/.config/mason/projects/<owner>/<repo>.toml` (`paths.settings`), found by the project's GitHub
-repository, and nothing is kept in the project. The file is optional: a skill runs without it.
+`~/.config/mason/projects/<group>/<name>.toml` (`paths.settings`), named in the developer's own
+terms (docs/design.md §8), and nothing is kept in the project. A checkout is matched to its
+project by `[repo] path`, or else by its GitHub repository (`[repo] name`); a repository no
+project names is a project of the same name. The file is optional: a skill runs without it.
 Every value a skill reads comes from, in order:
 
 1. the settings file, if it sets the key (an empty list counts: it turns detection off);
@@ -49,7 +51,8 @@ SECTIONS: dict[str, dict[str, tuple[str, bool]]] = {
     # Set by `mason project archive`: the date it was archived. An archived project runs nothing.
     # Set by `mason project add`: the date it was added. Its schedules count from then.
     'project': {'archived': ('str', False), 'added': ('date', False)},
-    'repo': {'name': ('str', True), 'main_branch': ('str', True)},
+    # The project's GitHub repository, and the developer's own checkout of it, if any.
+    'repo': {'name': ('str', True), 'main_branch': ('str', True), 'path': ('str', False)},
     'limits': {'open_agent_prs': ('int', True), 'stale_after_days': ('int', True)},
     'verify': {
         'exclusive': ('bool', True),
@@ -76,7 +79,7 @@ DEFAULTS: dict[str, dict[str, Any]] = {
 
 HINT = (
     'Values the file leaves out are detected from the repository or defaulted. Set the ones '
-    "that can't be in the settings file, ~/.config/mason/projects/<owner>/<repo>.toml (every key "
+    "that can't be in the settings file, ~/.config/mason/projects/<group>/<name>.toml (every key "
     f'is in {EXAMPLE}). `mason config <project> --toml` prints a starting file.'
 )
 
@@ -100,9 +103,56 @@ class Resolved:
 
 
 def settings_path(project: Path, env: Mapping[str, str] | None = None) -> Path | None:
-    """The developer's settings file for the project, from its GitHub repository."""
-    repo = detect.repo_name(project)
-    return paths.settings(repo, env) if repo else None
+    """The developer's settings file for the project a checkout is of (`named`)."""
+    name = named(project, env)
+    return paths.settings(name, env) if name else None
+
+
+def _settings_files(env: Mapping[str, str] | None) -> list[tuple[str, dict[str, Any]]]:
+    """(project name, its settings) for every project with a settings file. A file that can't be
+    read is left out here: commands on that project report it."""
+    found = []
+    for path in sorted((paths.config_home(env) / 'projects').glob('*/*.toml')):
+        try:
+            found.append((f'{path.parent.name}/{path.stem}', _read(path)))
+        except ConfigError:
+            continue
+    return found
+
+
+def named(directory: Path, env: Mapping[str, str] | None = None) -> str | None:
+    """The project a checkout is of: mason's own clone of it; else the project whose
+    `[repo] path` is the checkout; else the one whose `[repo] name` is its origin remote; else
+    the project named after that remote. None when it has no GitHub remote. Refused when two
+    projects claim it."""
+    try:
+        where = directory.resolve()
+    except OSError:
+        where = directory
+    clones = paths.cache_home(env) / 'repos'
+    if clones.exists() and where.parent.parent == clones.resolve():
+        return f'{where.parent.name}/{where.name}'
+    files = _settings_files(env)
+    for name, config in files:
+        path = config.get('repo', {}).get('path')
+        if isinstance(path, str) and Path(path).expanduser().resolve() == where:
+            return name
+    origin = detect.repo_name(directory)
+    if origin is None:
+        return None
+    claims = [name for name, config in files if config.get('repo', {}).get('name') == origin]
+    if len(claims) > 1:
+        raise ConfigError(
+            f'{origin} is the repository of {" and ".join(claims)}: set `[repo] path` to this '
+            'checkout in the one it belongs to, or name the project with --project'
+        )
+    return claims[0] if claims else origin
+
+
+def repo_of(name: str, env: Mapping[str, str] | None = None) -> str:
+    """A project's GitHub repository: its `[repo] name`, or else the project's own name."""
+    value = settings(name, env).get('repo', {}).get('name')
+    return value if isinstance(value, str) else name
 
 
 def read_file(
@@ -113,7 +163,7 @@ def read_file(
     Returns (contents, the file they came from or None, notes)."""
     personal = settings_path(project, env)
     in_project = project / PROJECT_CONFIG_PATH
-    where = str(personal) if personal else '~/.config/mason/projects/<owner>/<repo>.toml'
+    where = str(personal) if personal else '~/.config/mason/projects/<group>/<name>.toml'
     if personal is not None and personal.exists():
         if in_project.exists():
             raise ConfigError(

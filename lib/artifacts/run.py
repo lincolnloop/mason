@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from . import deps, schedules
-from ._check import ENVELOPE_FIELDS, Checker, check_envelope
+from ._check import ENVELOPE_FIELDS, REPO_PATTERN, Checker, check_envelope
 
 SCHEMA = 'run/1'
 
@@ -47,7 +47,10 @@ FIELDS = ('id', 'trigger', 'started_by', 'started_at')
 # Absent while the run is in progress; the renderer that publishes the record sets it.
 # host is kept in the local record only: what is published names the tool, not the machine.
 # period: the period the run was for (schedules.py), when it has a schedule.
-OPTIONAL = ('host', 'outcome', 'pr', 'alerts_not_covered', 'period', 'ended_at')
+# mason_project: the project's name in mason, `<group>/<name>` (docs/design.md §8). Like host, it
+# is the developer's own and stays local: `project` is the GitHub repository, as published.
+OPTIONAL = ('host', 'outcome', 'pr', 'alerts_not_covered', 'period', 'ended_at', 'mason_project')
+LOCAL = ('host', 'mason_project')
 
 
 def validate(artifact: Any) -> list[str]:
@@ -62,6 +65,11 @@ def validate(artifact: Any) -> list[str]:
     checker.string(artifact.get('started_by'), '$.started_by', max_length=200)
     if 'host' in artifact:
         checker.string(artifact['host'], '$.host', max_length=200)
+    if 'mason_project' in artifact:
+        checker.string(
+            artifact['mason_project'], '$.mason_project', pattern=REPO_PATTERN,
+            pattern_hint='group/name',
+        )  # fmt: skip
     if 'period' in artifact and checker.string(artifact['period'], '$.period', max_length=20):
         try:
             schedules.from_key(artifact['period'])
@@ -93,8 +101,9 @@ def validate(artifact: Any) -> list[str]:
 
 
 def published(record: Mapping[str, Any], outcome: str) -> dict[str, Any]:
-    """The record as it is published, with its outcome: without the host, which stays local."""
-    return {**{k: v for k, v in record.items() if k != 'host'}, 'outcome': outcome}
+    """The record as it is published, with its outcome: without the host and the project's
+    name in mason, which stay local."""
+    return {**{k: v for k, v in record.items() if k not in LOCAL}, 'outcome': outcome}
 
 
 def start(
@@ -107,6 +116,7 @@ def start(
     login: str | None = None,
     versions: Mapping[str, str] | None = None,
     period: str | None = None,
+    name: str | None = None,
 ) -> tuple[Path, dict[str, Any]]:
     """Create the run's directory under `runs_dir` (`paths.runs(repo)`, in the developer's state
     directory) and write its record. Returns (directory, record).
@@ -132,6 +142,7 @@ def start(
         'host': socket.gethostname()[:200] or 'unknown',
         'started_at': f'{now:%Y-%m-%dT%H:%M:%SZ}',
         **({'period': period} if period else {}),
+        **({'mason_project': name} if name and name != repo else {}),
     }
     directory = runs_dir / run_id
     (directory / 'findings').mkdir(parents=True)

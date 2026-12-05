@@ -231,7 +231,11 @@ def issue_items(repo: str, issues: Sequence[dict[str, Any]], now: datetime) -> l
     ]
 
 
-def github_items(repo: str, run_gh: projects.Gh, now: datetime) -> list[Item]:
+def github_items(
+    repo: str, run_gh: projects.Gh, now: datetime, remote: str | None = None
+) -> list[Item]:
+    """The project's open agent PRs and issues on GitHub, in its repository (`remote`; by
+    default the project's own name)."""
     found = []
     for kind, fields in (('pr', PR_FIELDS), ('issue', 'number,title,url,comments,createdAt')):
         status, out, err = run_gh(
@@ -239,7 +243,7 @@ def github_items(repo: str, run_gh: projects.Gh, now: datetime) -> list[Item]:
                 kind,
                 'list',
                 '--repo',
-                repo,
+                remote or repo,
                 '--label',
                 projects.LABEL,
                 '--state',
@@ -376,7 +380,7 @@ def schedule_items(repo: str, env: Mapping[str, str]) -> list[Item]:
         for s in row.open:
             if s.state == ledger.OVERDUE:
                 text = f'{row.workflow} {s.key} is overdue (due {s.due:%Y-%m-%d %H:%M})'
-                where = f'mason run {row.workflow} --repo {repo} --period {s.key}, or mason skip'
+                where = f'mason run {row.workflow} --project {repo} --period {s.key}, or mason skip'
                 found.append(Item(repo, BROKEN, text, where))
             elif s.state == ledger.BLOCKED:
                 found.append(
@@ -405,6 +409,7 @@ def collect(
             if project.archived(repo, env):
                 continue
             workflows = project.enabled_workflows(repo, env)
+            remote = project.repo_of(repo, env)
         except project.ConfigError as exc:
             found.append(Item(repo, BROKEN, 'settings file is invalid', str(exc)))
             continue
@@ -420,9 +425,9 @@ def collect(
             def project_gh(args, as_project=as_project):
                 return projects.gh(args, env=as_project)
 
-            found += github_items(repo, project_gh, now)
+            found += github_items(repo, project_gh, now, remote)
         else:
-            found += github_items(repo, run_gh, now)
+            found += github_items(repo, run_gh, now, remote)
     return sorted(found, key=lambda i: (ORDER.index(i.kind), i.project))
 
 

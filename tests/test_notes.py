@@ -135,7 +135,7 @@ class CliTests(Clean):
         meta = json.loads((paths.results(REPO) / 'notes' / key / 'meta.json').read_text())
         self.assertEqual(meta['links'], ['https://x/1'])
         result = self.mason('note', 'show', key, cwd=self.tmp)
-        self.assertIn('give --repo', result.stderr)
+        self.assertIn('give --project', result.stderr)
 
 
 if __name__ == '__main__':

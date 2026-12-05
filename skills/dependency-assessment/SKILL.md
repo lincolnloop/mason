@@ -1,9 +1,9 @@
 ---
 name: dependency-assessment
 description: 'This skill should be used when asked to "run the dependency assessment", "assess the Dependabot alerts", "triage Dependabot alerts", "what is the state of our security alerts" or "update the dependency assessment" in a project, interactively or unattended (from a scheduler or another agent). It pulls every open Dependabot alert, classifies each against what is actually installed on the main branch (separating end-of-life lines, blocked ranges, major bumps and missing fixes from easy upgrades), searches for existing tracked work, writes a finding per package, and publishes the result to the month''s assessment issue: the body is replaced with the latest assessment and a comment says what changed. It changes no code: dependency-upgrades applies the easy findings.'
-version: 1.2.0
+version: 1.3.0
 metadata:
-  mason-requires: '>=0.4,<0.7'
+  mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency assessment for this project'
   mason-schedule: 'daily 06:00'
   mason-kind: 'check'
@@ -26,14 +26,15 @@ the month's history. The first run in a month opens the month's issue and closes
 This skill changes no code. `dependency-upgrades` reads the issue and applies the easy findings;
 `dependency-report` reads it for what is still open and why.
 
-**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and
-`mason schema <name>` prints what each field of a schema means. Other skills named here are
-installed beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working
-directory when launched from the project, or the directory named in the request. `RUN` is the run
-directory, printed in Step 1.4. These are names for paths, not shell variables: write each path out
-in full in commands. Unattended, a command that uses or assigns a shell variable, or redirects
-output with `>`, is refused; every command here that saves a file does it with its own option
-(`-o`, `--body-file`).
+**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
+schema <name>` prints what each field of a schema means. Other skills named here are installed
+beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working directory when
+launched from the project, or the directory named in the request. `RUN` is the run directory,
+printed in Step 1.4. `<project>` is the `project` in `mason config`'s output: the project's name in
+mason, which mason's commands take as `--project`. `<repo.name>` is its GitHub repository, for `gh`.
+These are names for paths, not shell variables: write each path out in full in commands. Unattended,
+a command that uses or assigns a shell variable, or redirects output with `>`, is refused; every
+command here that saves a file does it with its own option (`-o`, `--body-file`).
 
 **Modes.** Interactive by default; unattended when the request says so or `MASON_UNATTENDED=1` is
 set (check with `echo $MASON_UNATTENDED`). Unattended, ask nothing: where this skill says *confirm
@@ -193,7 +194,7 @@ mason render-assessment $RUN/assessment.json --run $RUN/run.json --findings <eve
 mason render-assessment-comment $RUN/assessment.json --run $RUN/run.json --previous $RUN/previous.json -o $RUN/comment.md
 mason save-result $RUN/assessment.json <every finding file> --run $RUN/run.json --key <YYYY-MM> \
   --title '<title>' --body $RUN/body.md --comment $RUN/comment.md
-mason publish dependency-assessment/<YYYY-MM> --repo <repo.name>
+mason publish dependency-assessment/<YYYY-MM> --project <project>
 ```
 
 `publish` sends it where the project's settings say (`[dependency-assessment] publish`, by

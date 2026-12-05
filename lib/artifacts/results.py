@@ -105,7 +105,8 @@ def save(
     if len({p.name for p in files}) != len(files):
         raise ResultError('two files have the same name')
     workflow = record['produced_by']['skill']
-    target = directory(record['project'], workflow, key, env)
+    # The project's name in mason, which the run records when it isn't its repository's.
+    target = directory(record.get('mason_project') or record['project'], workflow, key, env)
     if target.exists():
         old = _json(target / META) or {}
         kept = target / PREVIOUS / str(old.get('run', 'unknown'))
@@ -150,7 +151,9 @@ def load(repo: str, workflow: str, key: str, env: Mapping[str, str] | None = Non
     path = directory(repo, workflow, key, env)
     meta = _json(path / META)
     if not isinstance(meta, dict):
-        raise ResultError(f'no result {workflow}/{key} for {repo} (`mason results --repo {repo}`)')
+        raise ResultError(
+            f'no result {workflow}/{key} for {repo} (`mason results --project {repo}`)'
+        )
     published = _json(path / PUBLISHED) or []
     return Result(repo, workflow, key, path, meta, published)
 
@@ -208,8 +211,16 @@ def publish(
     category: str | None = None,
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
+    repo: str | None = None,
 ) -> str:
-    """Make a copy of the result at `target`, and record it. Returns where it went."""
+    """Make a copy of the result at `target`, and record it. Returns where it went. A GitHub
+    target goes to `repo`, the project's repository (`project.repo_of`): by default the one its
+    run was for, else the project's own name."""
+    run_record = _json(result.path / RUN)
+    remote = repo or (
+        run_record['project'] if isinstance(run_record, dict) and 'project' in run_record
+        else result.repo
+    )  # fmt: skip
     kind, _, argument = target.partition(':')
     if kind not in TARGETS:
         raise ResultError(
@@ -221,11 +232,11 @@ def publish(
         if not category:
             raise ResultError('discussion: name the category (discussion:<category>)')
         try:
-            where = discussions.post(gh, result.repo, category, result.meta['title'], body)
+            where = discussions.post(gh, remote, category, result.meta['title'], body)
         except discussions.DiscussionError as exc:
             raise ResultError(str(exc)) from exc
     elif kind == 'issue':
-        where = _issue(result, gh, body)
+        where = _issue(result, gh, body, remote)
     else:
         if not argument:
             raise ResultError('file: name the directory (file:<directory>)')
@@ -245,7 +256,7 @@ def publish(
     return where
 
 
-def _issue(result: Result, gh: Gh, body: str) -> str:
+def _issue(result: Result, gh: Gh, body: str, repo: str) -> str:
     """Open the result's issue, or, when one is already open under its title and the result was
     saved with a comment (what changed since the last version), replace its body and add the
     comment. The issue is found on GitHub, not in this machine's records, so runs on two machines
@@ -256,7 +267,7 @@ def _issue(result: Result, gh: Gh, body: str) -> str:
             'issue',
             'list',
             '--repo',
-            result.repo,
+            repo,
             '--label',
             LABEL,
             '--state',
@@ -272,7 +283,7 @@ def _issue(result: Result, gh: Gh, body: str) -> str:
     folder = result.path
     if existing is None:
         url = gh(
-            'issue', 'create', '--repo', result.repo, '--title', title, '--label', LABEL,
+            'issue', 'create', '--repo', repo, '--title', title, '--label', LABEL,
             '--body-file', str(folder / result.meta['body']),
         ).strip()  # fmt: skip
         if 'comment' in result.meta:

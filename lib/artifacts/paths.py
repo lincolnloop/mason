@@ -3,15 +3,18 @@ project or in mason's own checkout (docs/packaging.md §5, §6).
 
 The XDG base directories, with their usual defaults:
 
-    $XDG_CONFIG_HOME/mason/projects/<owner>/<repo>.toml   settings for one project
-    $XDG_STATE_HOME/mason/<owner>/<repo>/                 runs, locks and logs for one project
-    $XDG_CACHE_HOME/mason/repos/<owner>/<repo>/           mason's own clone of a project
-    $XDG_DATA_HOME/mason/results/<owner>/<repo>/          what workflows produced: the master copy
+    $XDG_CONFIG_HOME/mason/projects/<group>/<name>.toml   settings for one project
+    $XDG_CONFIG_HOME/mason/groups/<group>.toml            settings for every project in a group
+    $XDG_STATE_HOME/mason/<group>/<name>/                 runs, locks and logs for one project
+    $XDG_CACHE_HOME/mason/repos/<group>/<name>/           mason's own clone of a project
+    $XDG_DATA_HOME/mason/results/<group>/<name>/          what workflows produced: the master copy
     $XDG_DATA_HOME/mason/.claude/skills/                  mason's skills, when they are installed
                                                           for mason's sessions only
 
-A project is named by its GitHub repository, not its path, so the same settings and state apply
-whichever checkout, machine or runner a workflow runs from.
+A project is named `<group>/<name>` in the developer's own terms (docs/design.md §8), not by its
+path or its repository: its GitHub repository is a setting of the project (`[repo] name`), and
+by default the project is named after it. So the same settings and state apply whichever
+checkout, machine or runner a workflow runs from, and survive the repository moving.
 """
 
 import os
@@ -60,36 +63,43 @@ def skills_home(env: Mapping[str, str] | None = None) -> Path | None:
     )
 
 
-def _parts(repo: str) -> tuple[str, str]:
-    if not REPO_PATTERN.fullmatch(repo) or '..' in repo.split('/'):
-        raise ValueError(f'a repository is owner/name, got {repo!r}')
-    owner, name = repo.split('/')
-    return owner, name
+def _parts(project: str) -> tuple[str, str]:
+    if not REPO_PATTERN.fullmatch(project) or '..' in project.split('/'):
+        raise ValueError(f'a project is group/name, got {project!r}')
+    group, name = project.split('/')
+    return group, name
+
+
+def group_settings(group: str, env: Mapping[str, str] | None = None) -> Path:
+    """The developer's settings for every project in a group."""
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', group) or group in ('.', '..'):
+        raise ValueError(f'a group is letters, digits, . _ and -, got {group!r}')
+    return config_home(env) / 'groups' / f'{group}.toml'
 
 
 def settings(repo: str, env: Mapping[str, str] | None = None) -> Path:
     """The developer's settings file for one project."""
-    owner, name = _parts(repo)
-    return config_home(env) / 'projects' / owner / f'{name}.toml'
+    group, name = _parts(repo)
+    return config_home(env) / 'projects' / group / f'{name}.toml'
 
 
 def project_state(repo: str, env: Mapping[str, str] | None = None) -> Path:
     """Runs, locks and logs for one project."""
-    owner, name = _parts(repo)
-    return state_home(env) / owner / name
+    group, name = _parts(repo)
+    return state_home(env) / group / name
 
 
 def clone(repo: str, env: Mapping[str, str] | None = None) -> Path:
-    """mason's own clone of a project, for runs named by repository rather than a checkout."""
-    owner, name = _parts(repo)
-    return cache_home(env) / 'repos' / owner / name
+    """mason's own clone of a project, for runs named by project rather than a checkout."""
+    group, name = _parts(repo)
+    return cache_home(env) / 'repos' / group / name
 
 
 def results(repo: str, env: Mapping[str, str] | None = None) -> Path:
     """What workflows produced for one project, kept as the master copy (results.py). Under the
     data directory, not the state directory: these are kept, not thrown away."""
-    owner, name = _parts(repo)
-    return data_home(env) / 'results' / owner / name
+    group, name = _parts(repo)
+    return data_home(env) / 'results' / group / name
 
 
 def runs(repo: str, env: Mapping[str, str] | None = None) -> Path:

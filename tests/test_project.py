@@ -326,8 +326,10 @@ class ResolveTests(unittest.TestCase):
             'sources',
             'notes',
             'settings',
+            'project',
         }
         self.assertEqual(set(output), expected)
+        self.assertEqual(output['project'], 'owner/repo')
         self.assertEqual(output['sources']['limits.open_agent_prs'], 'default')
         self.assertEqual(
             output['settings'],

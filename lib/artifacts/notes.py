@@ -1,7 +1,7 @@
 """Analyses and assessments a developer keeps, out of the project's history: `mason note`
 (docs/workflows.md §8.5).
 
-A note is a result with no workflow behind it: `results/<owner>/<repo>/notes/<date>-<slug>/`,
+A note is a result with no workflow behind it: `results/<group>/<name>/notes/<date>-<slug>/`,
 holding `note.md` and the same `meta.json` as any result, plus a status, tags and links. So
 `mason publish notes/<key>` and `mason results` work for notes as for anything else, and an
 update keeps the earlier version.
@@ -104,7 +104,7 @@ def load(repo: str, key: str, env: Mapping[str, str] | None = None) -> results.R
     try:
         return results.load(repo, WORKFLOW, key, env)
     except results.ResultError as exc:
-        raise NoteError(f'no note {key} for {repo} (`mason note list --repo {repo}`)') from exc
+        raise NoteError(f'no note {key} for {repo} (`mason note list --project {repo}`)') from exc
 
 
 def set_status(

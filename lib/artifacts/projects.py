@@ -140,10 +140,16 @@ class Plan:
     missing: dict[str, str] = field(default_factory=dict)
     # Tokens the workflows need that the environment doesn't have.
     tokens: list[str] = field(default_factory=list)
+    # The project's name in mason, `<group>/<name>`: the repository's unless `--as` gave one.
+    name: str = ''
+
+    def __post_init__(self) -> None:
+        self.name = self.name or self.repo
 
     def describe(self) -> str:
+        called = self.name if self.name == self.repo else f'{self.name} (repository {self.repo})'
         lines = [
-            f'Project {self.repo}, cloned in {self.clone}',
+            f'Project {called}, cloned in {self.clone}',
             f'Workflows: {", ".join(self.workflows) or "none"}',
             '',
             'Will:',
@@ -172,14 +178,22 @@ def plan(
     env: Mapping[str, str] | None = None,
     clone: Callable[[str, Path], str] = workspace.ensure_clone,
     today: date | None = None,
+    name: str | None = None,
 ) -> Plan:
-    """Clone (or fetch) the repository and work out what adding it means. Writes nothing else."""
+    """Clone (or fetch) the repository and work out what adding it means. Writes nothing else.
+    The project is named after the repository, or `name` (`<group>/<name>`, docs/design.md §8)."""
     env = os.environ if env is None else env
+    project_name = name or repo
     try:
-        settings = paths.settings(repo, env)
-        directory = paths.clone(repo, env)
+        if not paths.REPO_PATTERN.fullmatch(repo):
+            raise ValueError(f'a repository is owner/name, got {repo!r}')
+        settings = paths.settings(project_name, env)
+        directory = paths.clone(project_name, env)
     except ValueError as exc:
         raise ProjectError(str(exc)) from exc
+    claimed = [other for other in added(env) if other != project_name and _repo(other, env) == repo]
+    if claimed:
+        raise ProjectError(f'{repo} is already the repository of {", ".join(claimed)}')
     declared = skills.workflows(env)
     if unknown := [name for name in workflows if name not in declared]:
         raise ProjectError(
@@ -187,7 +201,7 @@ def plan(
         )
     if settings.exists():
         raise ProjectError(
-            f'{repo} is already added: its settings are in {settings}. Edit that file to change '
+            f'{project_name} is already added: its settings are in {settings}. Edit that file to change '
             'its workflows.'
         )
     try:
@@ -208,6 +222,10 @@ def plan(
     }
     resolved.sources[('workflows', 'enabled')] = 'file'
     resolved.sources[('project', 'added')] = 'file'
+    if project_name != repo:
+        # The repository is how a checkout finds this project: written, not left to detection.
+        resolved.config.setdefault('repo', {})['name'] = repo
+        resolved.sources[('repo', 'name')] = 'file'
     resolved.file_path = settings
     missing = {}
     for name in workflows:
@@ -229,6 +247,7 @@ def plan(
         access_problems=access.problems(workflows),
         missing=missing,
         tokens=tokens,
+        name=project_name,
     )
 
 
@@ -245,7 +264,7 @@ def apply(p: Plan, run_gh: Gh = gh) -> str:
     p.settings.parent.mkdir(parents=True, exist_ok=True)
     p.settings.write_text(p.settings_text, encoding='utf-8')
     done.append(f'wrote {p.settings}')
-    return f'Added {p.repo}: {"; ".join(done)}.\n'
+    return f'Added {p.name}: {"; ".join(done)}.\n'
 
 
 # --- Listing, archiving and removing ------------------------------------------------------------
@@ -262,10 +281,20 @@ class Entry:
     # workflow -> when it last ran on this machine, as 'YYYY-MM-DD HH:MM' (UTC).
     last_runs: dict[str, str]
     cloned: bool
+    # Its GitHub repository, when the project is named otherwise.
+    repository: str | None = None
+
+
+def _repo(name: str, env: Mapping[str, str] | None) -> str | None:
+    """A project's repository, or None when its settings can't be read."""
+    try:
+        return project.repo_of(name, env)
+    except project.ConfigError:
+        return None
 
 
 def added(env: Mapping[str, str] | None = None) -> list[str]:
-    """Every project with a settings file, as owner/name."""
+    """Every project with a settings file, as group/name."""
     root = paths.config_home(env) / 'projects'
     return sorted(f'{f.parent.name}/{f.stem}' for f in root.glob('*/*.toml'))
 
@@ -289,6 +318,7 @@ def entries(env: Mapping[str, str] | None = None) -> list[Entry]:
         try:
             workflows = project.enabled_workflows(repo, env)
             archived_on = project.archived(repo, env)
+            repository = project.repo_of(repo, env)
         except project.ConfigError as exc:
             raise ProjectError(str(exc)) from exc
         found.append(
@@ -298,6 +328,7 @@ def entries(env: Mapping[str, str] | None = None) -> list[Entry]:
                 archived=archived_on,
                 last_runs=last_runs(repo, env),
                 cloned=(paths.clone(repo, env) / '.git').exists(),
+                repository=None if repository == repo else repository,
             )
         )
     return found
@@ -305,12 +336,13 @@ def entries(env: Mapping[str, str] | None = None) -> list[Entry]:
 
 def render_list(found: Sequence[Entry]) -> str:
     if not found:
-        return 'No projects added yet: `mason project add <owner>/<repo>`.\n'
+        return 'No projects added yet: `mason project add <owner>/<repo> [--as <group>/<name>]`.\n'
     lines = []
     for entry in found:
         status = f'archived {entry.archived}' if entry.archived else 'active'
         clone = '' if entry.cloned else ', not cloned'
-        lines.append(f'{entry.repo} ({status}{clone})')
+        where = f', repository {entry.repository}' if entry.repository else ''
+        lines.append(f'{entry.repo} ({status}{where}{clone})')
         for name in entry.workflows:
             lines.append(f'  {name:<28} last run {entry.last_runs.get(name, "never")}')
         if not entry.workflows:

@@ -1,8 +1,8 @@
 """Which identity a project's work runs as: its tokens, and who its commits are from.
 
 A developer working for several organisations shouldn't run every project with one token that
-reaches all of them. A project's settings, or the settings for every project of its owner
-(`~/.config/mason/owners/<owner>.toml`), say where its credentials come from:
+reaches all of them. A project's settings, or the settings for every project in its group
+(`~/.config/mason/groups/<group>.toml`, docs/design.md §8), say where its credentials come from:
 
     [credentials]
     env_file = '~/.config/mason/env.acme'   # KEY=value lines: this project's tokens
@@ -13,7 +13,7 @@ reaches all of them. A project's settings, or the settings for every project of 
 
 The settings never hold a secret, only where one is. The environment a project's work runs in
 (a `mason run` session, and mason's own GitHub calls for it) gets that project's tokens, and
-loses every other project's: every variable set in any project's or owner's env file, and in the
+loses every other project's: every variable set in any project's or group's env file, and in the
 shared `~/.config/mason/env`, that this project doesn't set itself.
 """
 
@@ -37,8 +37,12 @@ class CredentialError(Exception):
     pass
 
 
-def owner_settings(owner: str, env: Mapping[str, str] | None = None) -> Path:
-    return paths.config_home(env) / 'owners' / f'{owner}.toml'
+def group_settings(group: str, env: Mapping[str, str] | None = None) -> Path:
+    """The group's settings file: `groups/<group>.toml`, or, until it is renamed, the
+    `owners/<group>.toml` that held them before groups (read for one release)."""
+    path = paths.group_settings(group, env)
+    old = paths.config_home(env) / 'owners' / f'{group}.toml'
+    return old if not path.exists() and old.exists() else path
 
 
 def check(section: object) -> list[str]:
@@ -111,20 +115,24 @@ class Credentials:
 
 
 def load(repo: str, env: Mapping[str, str] | None = None) -> Credentials:
-    """The project's own [credentials], key by key over its owner's."""
-    owner = repo.split('/')[0]
+    """The project's own [credentials], key by key over its group's."""
+    group = repo.split('/')[0]
     found = Credentials(repo)
-    for path in (owner_settings(owner, env), paths.settings(repo, env)):
+    for path in (group_settings(group, env), paths.settings(repo, env)):
         for key, value in _settings_table(path).items():
             found.settings[key] = (value, path)
     return found
 
 
 def every_env_file(env: Mapping[str, str] | None = None) -> list[Path]:
-    """Every env file any project or owner names, and the shared one."""
+    """Every env file any project or group names, and the shared one."""
     files = {paths.config_home(env) / 'env'}
     root = paths.config_home(env)
-    for path in [*root.glob('owners/*.toml'), *root.glob('projects/*/*.toml')]:
+    for path in [
+        *root.glob('groups/*.toml'),
+        *root.glob('owners/*.toml'),
+        *root.glob('projects/*/*.toml'),
+    ]:
         try:
             value = _settings_table(path).get('env_file')
         except CredentialError:

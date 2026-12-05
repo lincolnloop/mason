@@ -57,7 +57,7 @@ class ReadTests(Clean):
 
     def test_the_project_over_its_owner(self) -> None:
         self.write(
-            credentials.owner_settings('acme'),
+            credentials.group_settings('acme'),
             "[credentials]\ngit_name = 'acme bot'\nhost = 'gh.acme.example'\n",
         )
         self.project_settings(REPO, "git_name = 'app bot'\n")
