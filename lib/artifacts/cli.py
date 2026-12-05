@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from . import (
+    approvals,
     assessment,
     collect,
     credentials,
@@ -529,15 +530,29 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('--count', action='store_true', help='print how many; exit 1 if any')
 
     cmd = commands.add_parser(
-        'approve', help="take an action a run left for you, by its inbox id ('<run>#<n>')"
+        'approve',
+        help="by its inbox id: take an action a run left for you ('<run>#<n>'), or let a change "
+        "workflow act on a finding ('<workflow>/<key>#<finding>')",
     )
     cmd.add_argument('id')
     _project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--yes', action='store_true', help='ask nothing')
-    cmd = commands.add_parser('dismiss', help='decline an action a run left for you, by its id')
+    cmd.add_argument('--note', default='', help='a finding: why, for the record')
+    cmd = commands.add_parser(
+        'dismiss', help='decline an action a run left for you, or a finding, by its inbox id'
+    )
     cmd.add_argument('id')
     _project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--reason', required=True)
+
+    cmd = commands.add_parser(
+        'findings',
+        help='what a change workflow may act on now: findings approved, or safe by its measure',
+    )
+    cmd.add_argument('--for', dest='workflow', required=True, help='the change workflow')
+    _project_option(cmd, 'group/name', required=True)
+    cmd.add_argument('--waiting', action='store_true', help='those waiting for your decision')
+    cmd.add_argument('-o', '--output', type=Path, help='write them here, as JSON')
 
     cmd = commands.add_parser(
         'defer', help='record an action an unattended run left for a person, for `mason inbox`'
@@ -1632,6 +1647,8 @@ def _inbox(args: argparse.Namespace) -> str:
 
 
 def _approve(args: argparse.Namespace) -> str:
+    if '/' in args.id:
+        return _approve_finding(args)
     _as_project(args.repo)
     try:
         item = inbox.describe(args.repo, args.id)
@@ -1673,13 +1690,100 @@ def _approve(args: argparse.Namespace) -> str:
 
 
 def _dismiss(args: argparse.Namespace) -> str:
+    if not args.reason.strip():
+        raise Refused('--reason is empty')
+    if '/' in args.id:
+        result, found, _ = _decidable(args.repo, args.id)
+        try:
+            approvals.decide(result, found['id'], approvals.DISMISSED, args.reason.strip())
+        except approvals.ApprovalError as exc:
+            raise Refused(str(exc)) from exc
+        return f'{args.id}: dismissed\n'
     try:
-        if not args.reason.strip():
-            raise inbox.InboxError('--reason is empty')
         inbox.decide(args.repo, args.id, 'dismissed', args.reason.strip())
     except inbox.InboxError as exc:
         raise Refused(str(exc)) from exc
     return f'{args.id}: dismissed\n'
+
+
+def _change_workflows(name: str) -> dict[str, skills.Workflow]:
+    """The project's enabled change workflows: those that act on other workflows' findings."""
+    try:
+        enabled = project.enabled_workflows(name)
+        mapping = project.skill_paths(name)
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
+    found = {}
+    for workflow in enabled:
+        try:
+            skill = skills.resolve(workflow, mapping)
+        except skills.SkillError:
+            continue
+        if skill is not None and skill.workflow is not None and skill.workflow.acts_on:
+            found[workflow] = skill.workflow
+    return found
+
+
+def _decidable(name: str, ref: str) -> tuple[results.Result, dict[str, Any], list[str]]:
+    """A finding a person may decide about, and the enabled workflows that would act on it."""
+    try:
+        workflow, key, finding_id = approvals.parse_ref(ref)
+        result = results.load(name, workflow, key)
+        found = approvals.find(result, finding_id)
+    except (approvals.ApprovalError, results.ResultError) as exc:
+        raise Refused(str(exc)) from exc
+    changers = _change_workflows(name)
+    acting = approvals.deciders(workflow, found['kind'], list(changers), changers)
+    if not acting:
+        raise Refused(
+            f'{ref}: no workflow enabled for {name} acts on {found["kind"]} findings from '
+            f'{workflow} with your approval, so there is nothing to approve'
+        )
+    return result, found, acting
+
+
+def _approve_finding(args: argparse.Namespace) -> str:
+    result, found, acting = _decidable(args.repo, args.id)
+    impact = found.get('impact')
+    seen = (
+        f'\n  seen: {impact.get("events", "?")} events, {impact.get("users", "?")} users in '
+        f'{impact["period_days"]} days'
+        if impact
+        else ''
+    )
+    evidence = ''.join(f'\n  - {e["ref"]}: {e["note"]} ({e["status"]})' for e in found['evidence'])
+    print(
+        f'{found["title"]} ({found["kind"]}, {found["severity"]})\n  {found["claim"]}{seen}'
+        f'\n  evidence:{evidence}\n  acted on by: {", ".join(acting)}',
+        file=sys.stderr,
+    )
+    if not args.yes and _ask('Approve it? [y/N] ').strip().lower() not in ('y', 'yes'):
+        return 'Not approved.\n'
+    try:
+        approvals.decide(result, found['id'], approvals.APPROVED, args.note.strip())
+    except approvals.ApprovalError as exc:
+        raise Refused(str(exc)) from exc
+    runs = ''.join(f'\n  mason run {w} --project {args.repo}' for w in acting)
+    return f'{args.id}: approved. Its next run acts on it, or now:{runs}\n'
+
+
+def _findings(args: argparse.Namespace) -> str:
+    spec = _change_workflows(args.repo).get(args.workflow)
+    if spec is None:
+        raise Refused(
+            f'{args.workflow} is not a change workflow enabled for {args.repo} '
+            '(one that declares mason-acts-on)'
+        )
+    try:
+        if args.waiting:
+            found = approvals.waiting(args.repo, args.workflow, spec)
+        else:
+            found = approvals.actionable(args.repo, args.workflow, spec)
+    except (approvals.ApprovalError, results.ResultError) as exc:
+        raise Refused(str(exc)) from exc
+    if args.output is not None:
+        print(f'{len(found)} finding(s) saved to {args.output}', file=sys.stderr)
+    return approvals.to_json(found)
 
 
 def _defer(args: argparse.Namespace) -> str:
@@ -2079,7 +2183,7 @@ def _overdue(args: argparse.Namespace) -> str:
 
 def _run_due(args: argparse.Namespace) -> str:
     try:
-        todo, notes = rundue.plan(_repos(args.repo))
+        todo, notes = rundue.plan(_repos(args.repo), record=not args.dry_run)
     except (project.ConfigError, ledger.LedgerError, schedules.ScheduleError) as exc:
         raise Refused(str(exc)) from exc
     names = _repos(args.repo)
@@ -2244,6 +2348,7 @@ COMMANDS = {
     'defer': _defer,
     'approve': _approve,
     'dismiss': _dismiss,
+    'findings': _findings,
     'save-result': _save_result,
     'publish': _publish,
     'results': _results,

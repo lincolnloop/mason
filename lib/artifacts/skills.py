@@ -23,6 +23,10 @@ an unattended run needs (lists are comma-separated, since metadata values are st
                                               # there (keep.py); its settings.toml then declares
                                               # `publish`, where the result goes
       mason-category: 'dependencies'          # the label its results are listed under
+      mason-acts-on: 'sentry-errors: code_fix'  # a change workflow: the results, and the kinds of
+                                              # finding in them, it acts on (approvals.py)
+      mason-approval: 'each'                  # each finding approved by a person (the default),
+                                              # or 'none': the result's classification decides
 
 So the workflows are whatever workflow skills are installed: mason keeps no list of its own.
 `MASON_SKILLS_PATH` adds directories searched after the installed ones, such as a checkout's
@@ -39,13 +43,15 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import paths, schedules, targets, version
+from . import finding, paths, schedules, targets, version
 
 INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
 # A label results are listed under: never part of where they are kept (docs/workflows.md §13.6).
 CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
 SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
+WORKFLOW_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')
+APPROVALS = ('each', 'none')
 REQUIREMENT = re.compile(r'^(>=|<=|==|>|<)\s*(\d+(?:\.\d+)*)$')
 
 
@@ -169,6 +175,12 @@ class Workflow:
     category: str | None = None
     # Whether it works from the developer's brief, given with --brief or --brief-file.
     needs_brief: bool = False
+    # A change workflow: the workflows whose results it acts on, the kinds of finding in them,
+    # and whether a person approves each finding ('each') or the result's own classification is
+    # the measure ('none'). See approvals.py.
+    acts_on: tuple[str, ...] = ()
+    acts_on_kinds: tuple[str, ...] = ()
+    approval: str = 'each'
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -359,6 +371,12 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
     category = metadata.get('mason-category') or None
     if category is not None and not CATEGORY.fullmatch(category):
         raise SkillError(f'mason-category: lowercase letters, digits and -, got {category!r}')
+    acts_on, kinds = _acts_on(metadata.get('mason-acts-on', ''))
+    approval = metadata.get('mason-approval', 'each')
+    if approval not in APPROVALS:
+        raise SkillError(f'mason-approval: each or none, got {approval!r}')
+    if 'mason-approval' in metadata and not acts_on:
+        raise SkillError('mason-approval: only for a workflow that declares mason-acts-on')
     return Workflow(
         task=task,
         tools=_list(metadata.get('mason-tools')),
@@ -373,7 +391,28 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         consumes=metadata.get('mason-consumes') or None,
         produces=produces,
         category=category,
+        acts_on=acts_on,
+        acts_on_kinds=kinds,
+        approval=approval,
     )
+
+
+def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """`mason-acts-on: '<workflow>[, ...]: <finding kind>[, ...]'`."""
+    if not text.strip():
+        return (), ()
+    workflows, colon, kinds = text.partition(':')
+    names, wanted = _list(workflows), _list(kinds)
+    hint = "e.g. 'sentry-errors: code_fix'"
+    if not colon or not names or not wanted:
+        raise SkillError(f'mason-acts-on: <workflow>[, ...]: <finding kind>[, ...] ({hint})')
+    if bad := [n for n in names if not WORKFLOW_NAME.fullmatch(n)]:
+        raise SkillError(f'mason-acts-on: {", ".join(bad)} is not a workflow name')
+    if bad := [k for k in wanted if k not in finding.KINDS]:
+        raise SkillError(
+            f'mason-acts-on: {", ".join(bad)} is not a finding kind ({", ".join(finding.KINDS)})'
+        )
+    return names, wanted
 
 
 def installed(env: Mapping[str, str] | None = None) -> list[Skill]:

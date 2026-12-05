@@ -53,6 +53,13 @@ its skills from the same tag: each skill states the mason versions it works with
   nowhere). So `[<workflow>] publish` configures every workflow: `[dependency-upgrades.publish]
   pull-request = 'manual'` lets you look at each upgrade before it becomes a PR. A workflow
   skill that keeps a result must declare a `publish` setting.
+- A change workflow acts on findings from another workflow's results, and declares which
+  (`mason-acts-on: 'sentry-errors: code_fix'`), and whether you approve each one
+  (`mason-approval`, by default `each`). `mason inbox` lists each finding waiting for you;
+  `mason approve <workflow>/<key>#<finding> --project <group>/<name>` approves it, and `mason
+  dismiss … --reason` declines it. An approval counts only while the finding says what it said
+  when you approved it. `mason findings --for <workflow>` lists what a workflow may act on now.
+  `mason run-due` doesn't start one with nothing approved.
 
 ## 0.6.0
 

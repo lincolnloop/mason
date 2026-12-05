@@ -34,6 +34,9 @@ from . import render as markdown
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'previous'
+# What a person decided about the result's findings (approvals.py): kept across versions, since
+# each decision says which version of a finding it was about.
+DECISIONS = 'decisions.json'
 # Targets: `discussion[:<category>]` (the workflow's `category` setting when none is given),
 # `issue` (in the project, with the `automation` label), `file:<directory>`, `pdf:<directory>`,
 # `review` and `pull-request` (targets.py).
@@ -123,7 +126,7 @@ def save(
     for path in files:
         if not path.is_file():
             raise ResultError(f'{path}: does not exist')
-        if path.name in (META, PUBLISHED, RUN):
+        if path.name in (META, PUBLISHED, RUN, DECISIONS):
             raise ResultError(f'{path}: {path.name} is a name the result keeps for itself')
         if path.suffix == '.json':
             data = _json(path)
@@ -151,7 +154,7 @@ def save(
             kept = kept.with_name(f'{str(old.get("run", "unknown"))}-{number}')
         kept.mkdir(parents=True)
         for item in target.iterdir():
-            if item.name not in (PREVIOUS, PUBLISHED):
+            if item.name not in (PREVIOUS, PUBLISHED, DECISIONS):
                 shutil.move(str(item), kept / item.name)
     target.mkdir(parents=True, exist_ok=True)
     for path in files:
@@ -239,7 +242,7 @@ def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     held: set[str] = set()
     for path in sorted(result.path.glob('*.json')):
-        if path.name in (META, PUBLISHED, RUN):
+        if path.name in (META, PUBLISHED, RUN, DECISIONS):
             continue
         data = _json(path)
         for artifact in data if isinstance(data, list) else [data]:
@@ -341,7 +344,7 @@ def covered(found: Sequence[Result], period: str) -> bool:
 
 def _held(folder: Path, schema: str) -> dict[str, Any] | None:
     for path in sorted(folder.glob('*.json')):
-        if path.name in (META, PUBLISHED, RUN):
+        if path.name in (META, PUBLISHED, RUN, DECISIONS):
             continue
         data = _json(path)
         for artifact in data if isinstance(data, list) else [data]:

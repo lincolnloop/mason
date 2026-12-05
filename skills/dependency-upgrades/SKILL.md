@@ -9,6 +9,8 @@ metadata:
   mason-kind: 'check'
   mason-produces: 'change/1, finding/1'
   mason-category: 'dependencies'
+  mason-acts-on: 'dependency-assessment: dependency'
+  mason-approval: 'none'
   mason-tools: 'Bash(make *), Bash(npm *), Bash(pip-compile *)'
   mason-github: 'alerts'
 ---

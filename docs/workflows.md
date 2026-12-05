@@ -956,8 +956,44 @@ workflow meant knowing which of two shapes it had, and adding one meant choosing
   format is.
 - Only `assessment` keeps no result of its own: its result is a note.
 
-### 14.3 Plan
+### 14.3 Approving findings
+
+*Built in 0.7 (plan step 19).*
+
+A change workflow declares what it acts on, and how its findings are approved:
+
+```yaml
+metadata:
+  mason-acts-on: 'sentry-errors: code_fix'        # <workflow>[, ...]: <finding kind>[, ...]
+  mason-approval: 'each'                          # the default
+```
+
+`dependency-upgrades` declares `'dependency-assessment: dependency'` with `mason-approval:
+'none'`: the assessment's classification is the measure, so every `dependency` finding in the
+latest assessment is its to act on, unless a person dismissed it.
+
+- **`mason inbox` lists each finding waiting for a decision,** under its address,
+  `<workflow>/<key>#<finding id>`: the newest of each fingerprint, so a cause found again by a
+  later run is asked about once.
+- **`mason approve <address> --project <p> [--note <why>]`** shows the finding (its claim,
+  evidence and impact, and which workflow will act on it) and records the approval.
+  **`mason dismiss <address> --project <p> --reason <why>`** declines it. Both refuse a finding
+  no enabled workflow would act on. A run's deferred actions keep their own ids,
+  `<run>#<n>`, so the same two commands decide both.
+- **A decision is about the finding as it was,** kept in the result's `decisions.json` with a
+  digest of the finding. A later version of the result (the same key saved again) keeps the
+  decisions, but one counts only while the finding is unchanged, apart from its counts: a
+  finding that now claims something else waits again.
+- **`mason findings --for <workflow> --project <p> -o <file>`** is what a change workflow's run
+  reads: the findings it may act on now, approved and not yet acted on (no kept change of the
+  workflow names them), most severe first, each with the result it is in and where that was
+  published. `--waiting` gives those waiting for a decision instead.
+- **`mason run-due` starts no agent to find nothing to do:** a change workflow that needs
+  approvals, with none approved, has its period recorded as skipped.
+
+### 14.4 Plan
 
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
 | 18 | `review` and `pull-request` targets; code-review and dependency-upgrades keep their results; `publish` required (built) | every review and pull request is in the store, published by one setting |
+| 19 | `mason-acts-on`, `mason-approval`; `mason approve` and `dismiss` for findings; `mason findings --for`; the inbox lists findings waiting (built) | a change workflow acts only on what was approved, or is safe by a measure |

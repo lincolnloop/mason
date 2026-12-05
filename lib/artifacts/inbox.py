@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, paths, project, projects, runner, skills
+from . import approvals, credentials, paths, project, projects, results, runner, skills
 
 # Most urgent first: something is broken, a PR can't merge, a person's decision is waiting, a
 # PR is waiting for review, an issue has had no response.
@@ -324,6 +324,7 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
             found.append(
                 Item(repo, BROKEN, f'{name} needs {", ".join(missing)}', '~/.config/mason/env')
             )
+        found += finding_items(repo, name, spec, env)
     for problem, names in problems.items():
         if len(names) == 1:
             text = f'the {names[0]} skill: {problem}'
@@ -363,6 +364,35 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
                     f'{directory.name}#{number}',
                 )
             )
+    return found
+
+
+def finding_items(
+    repo: str, name: str, spec: skills.Workflow, env: Mapping[str, str]
+) -> list[Item]:
+    """Findings a change workflow acts on only once you approve each (approvals.py)."""
+    if not spec.acts_on:
+        return []
+    try:
+        waiting = approvals.waiting(repo, name, spec, env)
+    except (approvals.ApprovalError, results.ResultError) as exc:
+        return [Item(repo, BROKEN, f"{name}: can't read the findings it acts on", str(exc))]
+    found = []
+    for c in waiting:
+        f = c.finding
+        impact = f.get('impact')
+        seen = (
+            f', {impact.get("users", "?")} users in {impact["period_days"]} days' if impact else ''
+        )
+        found.append(
+            Item(
+                repo,
+                DECIDE,
+                f'{name} acts on it once approved: {f["title"]} ({f["severity"]}{seen})',
+                f'mason approve {c.ref} --project {repo}, or mason dismiss … --reason',
+                c.ref,
+            )
+        )
     return found
 
 
