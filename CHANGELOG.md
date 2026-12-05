@@ -17,6 +17,14 @@ its skills from the same tag: each skill states the mason versions it works with
   `--within <period>`). dependency-upgrades reads the latest assessment, dependency-report the
   month's, and each retrospective its previous report this way, so a result can be published
   anywhere, or nowhere, without breaking the workflow that reads it.
+- mason saves a workflow's result, not the skill. A skill leaves `$RUN/result.json` (`mason
+  schema result`) naming its key, title, body and data files, and `mason run-end --outcome done`
+  (or `mason keep <run>`, during the run) validates and saves it, then publishes it: at once
+  when unattended, interactively with `--publish` once confirmed. A workflow declares what its
+  result holds (`mason-produces`); one that does and ends `done` without a result is refused.
+  `mason save-result` stays, for results made outside a run.
+- sentry-errors keeps a triage on every run with new findings, published as an issue, and its
+  fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 
 ## 0.6.0
 

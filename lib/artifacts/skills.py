@@ -19,6 +19,8 @@ an unattended run needs (lists are comma-separated, since metadata values are st
       mason-tools: 'Bash(make *), Bash(npm *)'  # beyond the base tools, for unattended runs
       mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
+      mason-produces: 'assessment/1, finding/1'  # what its result holds: the first schema must be
+                                              # there (keep.py)
 
 So the workflows are whatever workflow skills are installed: mason keeps no list of its own.
 `MASON_SKILLS_PATH` adds directories searched after the installed ones, such as a checkout's
@@ -39,6 +41,7 @@ from . import paths, schedules, version
 
 INPUTS = ('pr',)
 GITHUB = ('alerts', 'discussions')
+SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
 REQUIREMENT = re.compile(r'^(>=|<=|==|>|<)\s*(\d+(?:\.\d+)*)$')
 
 
@@ -152,6 +155,8 @@ class Workflow:
     # The workflow whose results it consolidates (weekly reports into a monthly one): each of
     # its periods is blocked until that workflow's periods inside it are done or skipped.
     consumes: str | None = None
+    # The schemas its result holds, the first required (keep.py); empty when it keeps none.
+    produces: tuple[str, ...] = ()
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -327,6 +332,9 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         raise SkillError(f'mason-kind: report or check, got {kind!r}')
     if catch_up not in ('all', 'latest'):
         raise SkillError(f'mason-catch-up: all or latest, got {catch_up!r}')
+    produces = _list(metadata.get('mason-produces'))
+    if bad := [s for s in produces if not SCHEMA_NAME.fullmatch(s)]:
+        raise SkillError(f'mason-produces: {", ".join(bad)} is not a schema such as finding/1')
     return Workflow(
         task=task,
         tools=_list(metadata.get('mason-tools')),
@@ -338,6 +346,7 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         catch_up=catch_up,
         grace=grace,
         consumes=metadata.get('mason-consumes') or None,
+        produces=produces,
     )
 
 

@@ -1,12 +1,13 @@
 ---
 name: dependency-assessment
 description: 'This skill should be used when asked to "run the dependency assessment", "assess the Dependabot alerts", "triage Dependabot alerts", "what is the state of our security alerts" or "update the dependency assessment" in a project, interactively or unattended (from a scheduler or another agent). It pulls every open Dependabot alert, classifies each against what is actually installed on the main branch (separating end-of-life lines, blocked ranges, major bumps and missing fixes from easy upgrades), searches for existing tracked work, writes a finding per package, and publishes the result to the month''s assessment issue: the body is replaced with the latest assessment and a comment says what changed. It changes no code: dependency-upgrades applies the easy findings.'
-version: 1.4.0
+version: 1.5.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency assessment for this project'
   mason-schedule: 'daily 06:00'
   mason-kind: 'check'
+  mason-produces: 'assessment/1, finding/1'
   mason-github: 'alerts'
 ---
 
@@ -50,7 +51,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Keep the result as mason's copy (`mason save-result`) | Unattended |
+| Leave the result for mason to keep (`result.json`) | Unattended |
 | Read alerts, manifests, lockfiles, issues and PRs | Unattended |
 | Write findings and the assessment to the run directory | Unattended |
 | Open, update and comment on the month's assessment issue; close the previous month's | Unattended: the issue is the hand-off |
@@ -190,21 +191,37 @@ gh issue list --repo <repo.name> --label automation --state open --search 'in:ti
 
 If there is one, pass `--previous-issue <its url>` to `render-assessment` below.
 
-Render the body and the comment on what changed, then keep both as mason's copy of the month:
+Render the body and the comment on what changed:
 
 ```sh
 mason render-assessment $RUN/assessment.json --run $RUN/run.json --findings <every finding file> -o $RUN/body.md
 mason render-assessment-comment $RUN/assessment.json --run $RUN/run.json --previous $RUN/previous.json -o $RUN/comment.md
-mason save-result $RUN/assessment.json <every finding file> --run $RUN/run.json --key <YYYY-MM> \
-  --title '<title>' --body $RUN/body.md --comment $RUN/comment.md
-mason publish dependency-assessment/<YYYY-MM> --project <project>
 ```
 
-`publish` sends it where the project's settings say (`[dependency-assessment] publish`, by
-default an issue). For an issue it finds the month's issue on GitHub: it opens it, with the
-comment, the first time in a month, and on every later run replaces its body and adds the
-comment. It prints the link. Each run's assessment is also kept in mason; `mason results` lists
-them.
+Then leave the result for mason to keep, as `$RUN/result.json` (`mason schema result`):
+
+```json
+{
+  "schema": "result/1",
+  "key": "<YYYY-MM>",
+  "title": "<title>",
+  "body": "body.md",
+  "comment": "comment.md",
+  "files": ["assessment.json", "findings/*.json"]
+}
+```
+
+and keep and publish it now, since the issue is the hand-off and needs no confirmation:
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the files, saves them as mason's copy of the month, and publishes it where the
+project's settings say (`[dependency-assessment] publish`, by default an issue). For an issue it
+finds the month's issue on GitHub: it opens it, with the comment, the first time in a month, and
+on every later run replaces its body and adds the comment. It prints the link. Each run's
+assessment is kept in mason; `mason results` lists them.
 
 When this run started the month and there was a previous month's issue, close it, pointing at
 the new one:

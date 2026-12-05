@@ -1,12 +1,13 @@
 ---
 name: dependency-report
 description: 'This skill should be used when asked to "run the dependency report", "write the monthly security report", "report the vulnerabilities fixed this month", "publish the dependency report for <month>" or "backfill the dependency reports", in a project, interactively or unattended (from a scheduler or another agent). A script counts one calendar month of the Dependabot alert history: vulnerabilities and alerts fixed, still open, and time to fix against targets, for the month and the year so far. This skill adds a plain-language account of what is still open and the plan for it, keeps the report as mason''s copy, and publishes it where the project''s settings say (by default a new post in its Discussions), for the people the project answers to.'
-version: 1.7.0
+version: 1.8.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency report for this project'
   mason-schedule: 'monthly day 2 06:00'
   mason-kind: 'report'
+  mason-produces: 'dependency-report/1'
   mason-github: 'alerts, discussions'
 ---
 
@@ -48,7 +49,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 | Action | Level |
 |---|---|
 | Read alerts, issues and PRs; collect and render the report | Unattended |
-| Save the report as mason's copy (`mason save-result`) | Unattended |
+| Save the report as mason's copy (`result.json`, `mason keep`) | Unattended |
 | Publish the report | Interactive: confirm first, showing the headline and the notes. Unattended: publish |
 | Edit, replace or delete a published report | Never: a correction is a comment a person posts |
 | Change alert state; open issues or PRs | Never |
@@ -136,7 +137,7 @@ would make the month look better than it was. So:
 
 If nothing was open at the end of the month, write nothing: leave the notes out.
 
-## Step 5: Render, save and publish
+## Step 5: Render, keep and publish
 
 ```sh
 mason render-report $RUN/report-<YYYY-MM>.json --run $RUN/run.json --notes $RUN/notes-<YYYY-MM>.md -o $RUN/body-<YYYY-MM>.md
@@ -144,19 +145,33 @@ mason render-report $RUN/report-<YYYY-MM>.json --run $RUN/run.json --notes $RUN/
 
 Read the rendered headline (the first line) and check that the notes read well under it.
 
-Save the report as mason's copy of this month's result. That copy is the master: what is
-published is made from it, and it stays when a published copy is deleted or edited.
+Leave the report for mason to keep as this month's result. Mason's copy is the master: what is
+published is made from it, and it stays when a published copy is deleted or edited. Write
+`$RUN/result.json` (`mason schema result`), leaving the notes file out of `files` when there are
+no notes:
 
-```sh
-mason save-result $RUN/report-<YYYY-MM>.json $RUN/notes-<YYYY-MM>.md --run $RUN/run.json --key <YYYY-MM> --title '<title>' --body $RUN/body-<YYYY-MM>.md
+```json
+{
+  "schema": "result/1",
+  "key": "<YYYY-MM>",
+  "title": "<title>",
+  "body": "body-<YYYY-MM>.md",
+  "files": ["report-<YYYY-MM>.json", "notes-<YYYY-MM>.md"]
+}
 ```
 
-It validates the report's data first, and keeps an earlier version of the same month if there
-is one. Then publish it where the project's settings say (`[dependency-report] publish`, by
-default a new discussion in the `category`):
+For a backfill, the file is a list with one of these per month: add each month's to it as you
+go. Then save it:
 
-Interactive: show the person the title, the headline and the notes, and publish once they
-confirm. Unattended: publish.
+```sh
+mason keep $RUN
+```
+
+It validates the report's data first, keeps an earlier version of the same month if there is
+one, and saves only the months not saved yet. Unattended, it also publishes each one where the
+project's settings say (`[dependency-report] publish`, by default a new discussion in the
+`category`). Interactive, it doesn't: show the person the title, the headline and the notes,
+and publish once they confirm, with the command `keep` printed:
 
 ```sh
 mason publish dependency-report/<YYYY-MM> --project <project>
@@ -171,7 +186,7 @@ and where it was published.
 ## Step 6: Finish
 
 Give, as your final answer:
-- where the report was saved (`mason save-result` prints it), and each published copy's link, or
+- where the report was saved (`mason keep` prints it), and each published copy's link, or
   why it wasn't published;
 - its headline line, as rendered;
 - **Needs a person:** a missing category, a month already reported, or open groups with no tracked

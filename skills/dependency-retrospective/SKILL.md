@@ -1,12 +1,13 @@
 ---
 name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as a PR when the evidence warrants it.'
-version: 1.5.0
+version: 1.6.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
+  mason-produces: 'outcomes/2, finding/1'
   mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
   mason-github: 'alerts'
 ---
@@ -49,7 +50,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Keep the result as mason's copy (`mason save-result`) | Unattended |
+| Leave the result for mason to keep (`result.json`) | Unattended |
 | Collect outcomes; read PRs, commits, comments and registries | Unattended |
 | Write findings and the report to the run directory | Unattended |
 | Open the report issue | Unattended: the report is the point |
@@ -171,15 +172,30 @@ Validate each with `mason validate`. Then:
 ```sh
 mason render-retrospective $RUN/outcomes.json --run $RUN/run.json \
   --findings $RUN/findings/*.json -o $RUN/report.md
-mason save-result $RUN/outcomes.json $RUN/findings/*.json --run $RUN/run.json \
-  --key <the run's period, or period.until date if it has none> --title 'Dependency retrospective: <period.since date> to <period.until date>' \
-  --body $RUN/report.md
-mason publish dependency-retrospective/<that key> --project <project>
 ```
 
-The report is kept as mason's copy first (`save-result` validates its data), then published
-where the project's settings say (`[dependency-retrospective] publish`, by default an issue with the
-`automation` label). `publish` prints the link.
+Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
+the key is the run's period, or the `period.until` date if it has none:
+
+```json
+{
+  "schema": "result/1",
+  "key": "<the key>",
+  "title": "Dependency retrospective: <period.since date> to <period.until date>",
+  "body": "report.md",
+  "files": ["outcomes.json", "findings/*.json"]
+}
+```
+
+and keep and publish it now: the report is the point, and needs no confirmation.
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the data, saves the report as mason's copy, then publishes it where the
+project's settings say (`[dependency-retrospective] publish`, by default an issue with the
+`automation` label). It prints the link.
 
 The dates are the first ten characters of `period.since` and `period.until`.
 

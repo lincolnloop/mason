@@ -16,6 +16,7 @@ that drifts from the code fails the tests.
 | [`dependency-report/1`](dependency-report.md) | `mason collect-report`, for one month | the `dependency-report` skill; the published report |
 | [`sentry-outcomes/1`](sentry-outcomes.md) | `mason collect-sentry-outcomes` | the `sentry-retrospective` skill; the report |
 | [`run/1`](run.md) | every run, at its start | the renderer; anyone asking who started a PR, or why a run opened none |
+| [`result/1`](result.md) | a workflow's skill, for each result it keeps | `mason keep` and `mason run-end`, which save it as mason's copy and publish it |
 
 ## Shared fields
 

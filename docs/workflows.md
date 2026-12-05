@@ -661,6 +661,18 @@ breaks the workflow that reads it.
 
 ### 13.2 The engine saves the result
 
+*Built in 0.7 (plan step 12), with these differences from the sketch below. The manifest is
+`$RUN/result.json` (`result/1`), naming files anywhere in the run directory rather than in a
+`result/` folder, so a skill's files stay where its steps write them; it may be a list, for a
+backfill. The first schema in `mason-produces` must be among the files, not exactly once (a
+backfill keeps several months). `mason keep <run>` saves the result during the run, for a
+workflow that needs its published link before the run ends: sentry-errors keeps its triage
+before opening the fix PR, which refers to the issue (`render-change --issue`). Keeping is
+recorded in `result.kept.json`, so `run-end` doesn't save it again. Unattended, a kept result is
+published at once; interactively only with `--publish`, which a skill passes once the person
+has confirmed, or at once where its autonomy table says publishing needs no confirmation.
+`mason-category` comes in step 14.*
+
 A workflow declares what its result holds, and the category it is filed under (§13.6):
 
 ```yaml
@@ -824,7 +836,7 @@ GitHub issues.
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
 | 11 | `mason results get`; hand-offs and retrospectives read the store (built) | any `publish` target works for the assessment and the retrospectives |
-| 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) | every Sentry fix PR has an issue |
+| 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) (built) | every Sentry fix PR has an issue |
 | 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` | each reader gets the result where and when they need it |
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` | the store can be browsed and checked for gaps |
 | 15 | the `assessment` workflow and the `brief` input | analyses started by mason, attended or not |

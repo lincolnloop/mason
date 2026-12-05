@@ -1,12 +1,13 @@
 ---
 name: code-review-retrospective
 description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as a PR when a pattern holds across PRs, and proposes project rules where the project disagrees with the review.'
-version: 1.5.0
+version: 1.6.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the code review retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
+  mason-produces: 'review-outcomes/1, finding/1'
   mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
 ---
 
@@ -44,7 +45,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Keep the result as mason's copy (`mason save-result`) | Unattended |
+| Leave the result for mason to keep (`result.json`) | Unattended |
 | Collect outcomes; read PRs, reviews and comments | Unattended |
 | Open the report issue | Unattended: the report is the point |
 | Open a PR to this repository proposing a review-skill change | Unattended: a person merges it |
@@ -145,15 +146,30 @@ Validate each with `mason validate`. Then:
 ```sh
 mason render-review-retrospective $RUN/outcomes.json --run $RUN/run.json \
   --findings $RUN/findings/*.json -o $RUN/report.md
-mason save-result $RUN/outcomes.json $RUN/findings/*.json --run $RUN/run.json \
-  --key <the run's period, or period.until date if it has none> --title 'Code review retrospective: <period.since date> to <period.until date>' \
-  --body $RUN/report.md
-mason publish code-review-retrospective/<that key> --project <project>
 ```
 
-The report is kept as mason's copy first (`save-result` validates its data), then published
-where the project's settings say (`[code-review-retrospective] publish`, by default an issue with the
-`automation` label). `publish` prints the link.
+Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
+the key is the run's period, or the `period.until` date if it has none:
+
+```json
+{
+  "schema": "result/1",
+  "key": "<the key>",
+  "title": "Code review retrospective: <period.since date> to <period.until date>",
+  "body": "report.md",
+  "files": ["outcomes.json", "findings/*.json"]
+}
+```
+
+and keep and publish it now: the report is the point, and needs no confirmation.
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the data, saves the report as mason's copy, then publishes it where the
+project's settings say (`[code-review-retrospective] publish`, by default an issue with the
+`automation` label). It prints the link.
 
 ## Step 6: Propose skill changes
 

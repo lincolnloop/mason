@@ -27,6 +27,7 @@ from . import (
     doctor,
     embed,
     inbox,
+    keep,
     ledger,
     lock,
     notes,
@@ -167,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument(
         '--not-in-this-pr', type=Path, nargs='*', default=[], help="the pass's other findings"
     )
+    cmd.add_argument('--issue', help="the run's published issue, which the PR refers to (Refs)")
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -316,6 +318,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     cmd.add_argument('run', type=Path, help="the run's directory (run-start's `dir`)")
     cmd.add_argument('--outcome', required=True, choices=run.ENDINGS)
+    cmd.add_argument(
+        '--publish',
+        action='store_true',
+        help='interactive: publish the result the run left, once the person has confirmed',
+    )
+
+    cmd = commands.add_parser(
+        'keep',
+        help="save the result a run left (<run>/result.json) as mason's copy, then publish it",
+    )
+    cmd.add_argument('run', type=Path, help="the run's directory (run-start's `dir`)")
+    cmd.add_argument(
+        '--publish',
+        action='store_true',
+        help='interactive: publish it, once the person has confirmed (unattended runs always do)',
+    )
 
     cmd = commands.add_parser('extract', help='print the artifacts embedded in markdown as JSON')
     cmd.add_argument('input', type=Path, nargs='?', help='markdown (default: stdin)')
@@ -908,7 +926,7 @@ def _render_change(args: argparse.Namespace) -> str:
             + (f'; not listed in the change: {", ".join(extra)}' if extra else '')
         )
     try:
-        return render.change_body(change, findings, record, others)
+        return render.change_body(change, findings, record, others, args.issue)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
 
@@ -1654,14 +1672,22 @@ def _as_project(repo: str) -> None:
 def _publish(args: argparse.Namespace) -> str:
     _as_project(args.repo)
     result = _result(args.result, args.repo)
+    return '\n'.join(_publish_to(args.repo, result, args.to)) + '\n'
+
+
+def _publish_to(name: str, result: results.Result, targets: Sequence[str] = ()) -> list[str]:
+    """Publish a result to `targets`, or where the project's settings say. Lines saying where
+    each copy went; refused, with those already made, at the first that fails."""
     try:
-        targets = args.to or project.value(args.repo, result.workflow, 'publish') or []
-        category = project.value(args.repo, result.workflow, 'category')
-        remote = project.repo_of(args.repo)
+        targets = list(targets) or project.value(name, result.workflow, 'publish') or []
+        category = project.value(name, result.workflow, 'category')
+        remote = project.repo_of(name)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
     if not targets:
-        return f'{args.result}: kept, not published (its `publish` setting is empty)\n'
+        return [
+            f'{result.workflow}/{result.key}: kept, not published (its `publish` setting is empty)'
+        ]
     lines = []
     for target in targets:
         try:
@@ -1669,7 +1695,7 @@ def _publish(args: argparse.Namespace) -> str:
             lines.append(f'{target}: {where}')
         except (results.ResultError, collect.CollectError) as exc:
             raise Refused('\n'.join([*lines, f'{target}: {exc}'])) from exc
-    return '\n'.join(lines) + '\n'
+    return lines
 
 
 def _results(args: argparse.Namespace) -> str:
@@ -1771,13 +1797,70 @@ def _period_now(skill: skills.Skill | None) -> str | None:
     return schedules.current_key(schedule.interval, skill.workflow.kind, datetime.now())
 
 
+def _run_workflow(run_dir: Path) -> tuple[str, tuple[str, ...]]:
+    """(the run's project, by name; what its workflow's result holds) from its record."""
+    try:
+        record = json.loads((run_dir / 'run.json').read_text(encoding='utf-8'))
+        name = record.get('mason_project') or record['project']
+        workflow = record['produced_by']['skill']
+    except (OSError, json.JSONDecodeError, KeyError, TypeError) as exc:
+        raise Refused(f'{run_dir}: no readable run record: give the run directory') from exc
+    try:
+        skill = skills.resolve(workflow, project.skill_paths(name))
+    except (skills.SkillError, project.ConfigError):
+        skill = None
+    produces = skill.workflow.produces if skill and skill.workflow else ()
+    return name, produces
+
+
+def _keep(args: argparse.Namespace) -> str:
+    name, produces = _run_workflow(args.run)
+    return _kept(args.run, name, produces, args.publish)
+
+
+def _kept(run_dir: Path, name: str, produces: Sequence[str], publish: bool) -> str:
+    """Save what the run left, and publish each result saved now: unattended at once,
+    interactive only once confirmed (`--publish`)."""
+    try:
+        saved = keep.keep(run_dir, produces)
+    except keep.KeepError as exc:
+        raise Refused(str(exc)) from exc
+    unattended = os.environ.get('MASON_UNATTENDED') == '1'
+    lines = []
+    for result in saved:
+        lines.append(f'saved {result.workflow}/{result.key}: {result.path}')
+        address = f'{result.workflow}/{result.key}'
+        if unattended or publish:
+            lines += _publish_to(name, result)
+        else:
+            lines.append(
+                f'not published: once the person confirms, `mason publish {address} '
+                f'--project {name}`'
+            )
+    return '\n'.join(lines) + ('\n' if lines else '')
+
+
 def _run_end(args: argparse.Namespace) -> str:
+    output = ''
+    if args.outcome == 'done':
+        name, produces = _run_workflow(args.run)
+        output = _kept(args.run, name, produces, args.publish)
+        try:
+            left = keep.kept(args.run)
+        except keep.KeepError as exc:
+            raise Refused(str(exc)) from exc
+        if produces and not left:
+            raise Refused(
+                f'this workflow keeps a result ({", ".join(produces)}), and the run left none: '
+                f'write {args.run / keep.MANIFEST} (`mason schema result`), or end it '
+                'nothing_to_do or failed'
+            )
     try:
         record = run.end(args.run, args.outcome)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
     period = f' for {record["period"]}' if record.get('period') else ''
-    return f'{record["id"]}{period}: {record["outcome"]}\n'
+    return output + f'{record["id"]}{period}: {record["outcome"]}\n'
 
 
 def _repos(given: Sequence[str]) -> list[str]:
@@ -1961,6 +2044,7 @@ COMMANDS = {
     'results': _results,
     'note': _note,
     'run-end': _run_end,
+    'keep': _keep,
     'status': _status,
     'due': _due,
     'overdue': _overdue,

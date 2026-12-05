@@ -5,12 +5,15 @@ here, so they can't disagree with the data. Inputs are assumed valid; the comman
 before it renders.
 """
 
+import re
 from collections import Counter
 from typing import Any, Literal
 
 from . import deps
 from .embed import embed
 from .run import published
+
+ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
 
 GITHUB_BODY_LIMIT = 65_536
 
@@ -168,13 +171,17 @@ def change_body(
     findings: list[dict[str, Any]],
     run: dict[str, Any],
     not_in_this_pr: list[dict[str, Any]] = (),  # type: ignore[assignment]
+    issue: str | None = None,
 ) -> str:
     """The pull request body for a change, with the change, its findings and its run embedded.
 
     `findings` are the ones this change addresses. `not_in_this_pr` are the pass's other
     findings, listed so the PR says what it deliberately leaves out. `run` is the run that
-    opened the PR.
+    opened the PR. `issue` is the run's published result (a triage issue), which the PR refers
+    to without closing: every pull request has an issue.
     """
+    if issue is not None and not ISSUE_URL.fullmatch(issue):
+        raise ValueError(f'{issue!r} is not a GitHub issue URL')
     lines = [change['effect'].strip(), '']
     lines += ['## Findings addressed', '']
     for finding in findings:
@@ -207,6 +214,8 @@ def change_body(
 
     if not_in_this_pr:
         lines += ['', '## Not in this PR', '', *_left_out(not_in_this_pr)]
+    if issue:
+        lines += ['', f'Refs {issue}']
 
     lines += ['', '## Revert', '', change['revert'].strip(), '']
     lines += [f'<sub>Opened by {_run_line(run)}.</sub>', '']

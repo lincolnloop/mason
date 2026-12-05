@@ -355,7 +355,11 @@ mason results --project <group>/<name> --remove dependency-report/2026-10
 mason results get dependency-assessment --latest --schema finding/1 --project <group>/<name>
 ```
 
-Every workflow that reports saves first, then publishes to its `publish` setting:
+Saving is mason's, not the skill's: a skill leaves its result in the run directory
+(`result.json`, `mason schema result`), and mason saves it when the run ends, checked against
+what the workflow declares it produces, so a skill swapped for another still leaves a result
+mason keeps. It then publishes it to its `publish` setting, at once in an unattended run and,
+interactively, once you have confirmed:
 `[dependency-report] publish = ['discussion', 'file:~/Reports/']`, or `issue` (the default for
 the assessment, the retrospectives and Sentry triage). An empty list keeps the result without
 publishing it. A re-run keeps the earlier version beside the new one, and `mason results` marks

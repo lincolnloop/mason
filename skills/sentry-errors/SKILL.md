@@ -1,12 +1,13 @@
 ---
 name: sentry-errors
-description: 'This skill should be used when asked to "fix the Sentry errors", "triage Sentry for production", "run the Sentry pass", "look at the unresolved errors" or "fix the N+1 queries Sentry reports" in a project, interactively or unattended (from a scheduler or another agent). It reads one environment''s unresolved Sentry issues through the API (without personal data), groups them by root cause, checks each group''s releases and history, and records every group as a finding. It fixes the most valuable fixable group as one pull request, with a regression test and a signal the retrospective checks: that the errors stop. Findings that need a person go in the PR, or in a triage issue when there is nothing to fix.'
-version: 1.3.0
+description: 'This skill should be used when asked to "fix the Sentry errors", "triage Sentry for production", "run the Sentry pass", "look at the unresolved errors" or "fix the N+1 queries Sentry reports" in a project, interactively or unattended (from a scheduler or another agent). It reads one environment''s unresolved Sentry issues through the API (without personal data), groups them by root cause, checks each group''s releases and history, and records every group as a finding. It fixes the most valuable fixable group as one pull request, with a regression test and a signal the retrospective checks: that the errors stop. Every run with new findings keeps a triage of them as mason''s copy and publishes it as an issue, which the fix PR refers to.'
+version: 1.4.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry errors workflow for this project'
   mason-schedule: 'weekly mon 07:00'
   mason-kind: 'check'
+  mason-produces: 'finding/1'
   mason-tools: 'Bash(make *), Bash(npm *)'
   mason-env: 'SENTRY_AUTH_TOKEN'
 ---
@@ -54,7 +55,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Keep the result as mason's copy (`mason save-result`) | Unattended |
+| Leave the result for mason to keep (`result.json`) | Unattended |
 | Read Sentry, the code and the git history | Unattended |
 | Write findings and the change to the run directory | Unattended |
 | Commit a fix with its test, push the branch, open the PR | Unattended: the PR is the hand-off |
@@ -154,10 +155,44 @@ say which in the finding's claim.
 
 Validate each with `mason validate`.
 
-## Step 6: Fix one group
+## Step 6: Keep and publish the triage
+
+If there are no new findings (every group is already in front of someone, Step 1.5), keep
+nothing and open nothing: say so in the report, and go to Step 9.
+
+Otherwise the run's triage is its result, whether or not a group gets fixed: every pull request
+has an issue, and the findings that need a person are seen there.
+
+```sh
+mason render-triage --environment <environment> --run $RUN/run.json --findings <every new finding> -o $RUN/triage.md
+```
+
+Leave it for mason to keep, as `$RUN/result.json` (`mason schema result`):
+
+```json
+{
+  "schema": "result/1",
+  "key": "<environment>-<run date>",
+  "title": "Sentry triage (<environment>): <run date>",
+  "body": "triage.md",
+  "files": ["findings/*.json"]
+}
+```
+
+and keep and publish it now, since the triage issue needs no confirmation:
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the findings, saves the triage as mason's copy, and publishes it where the
+project's settings say (`[sentry-errors] publish`, by default an issue with the `automation`
+label). It prints the link: the issue's URL is what the PR refers to in Step 8.
+
+## Step 7: Fix one group
 
 Choose the `code_fix` group with the most impact: users first, then events, then severity. If
-there is none, go to Step 8.
+there is none, go to Step 9: the findings are in the triage issue.
 
 1. Make a worktree from the main branch on the run's `branch`, with hooks off, and copy
    `verify.worktree_copy` (as in `../dependency-upgrades/SKILL.md`, Step 1.7).
@@ -167,7 +202,7 @@ there is none, go to Step 8.
    locally or in CI as `../dependency-upgrades/SKILL.md` Steps 1.6 and 4 describe.
    Commit with the project's hooks; never skip them.
 
-## Step 7: Write the change and open the PR
+## Step 8: Write the change and open the PR
 
 Write `$RUN/change.json` (`mason schema change`):
 - `run`, `findings` (the group's id), `branch`, `head_sha` (`git rev-parse HEAD`);
@@ -179,30 +214,16 @@ Write `$RUN/change.json` (`mason schema change`):
 
 ```sh
 mason render-change $RUN/change.json --run $RUN/run.json --findings <the group's finding> \
-  --not-in-this-pr <every other new finding> -o $RUN/body.md
+  --not-in-this-pr <every other new finding> --issue <the triage issue's URL> -o $RUN/body.md
 git -C $RUN/worktree push -u origin HEAD
 gh pr create --repo <repo.name> --base <main_branch> --title '<change.summary>' \
   --body-file $RUN/body.md --label automation
 ```
 
-Add `--draft` if any check is `skipped`. Then go to Step 9: the other findings are in the PR.
-
-## Step 8: No fix to make: open a triage issue
-
-If there are new findings that need a person (`data_fix`, `archive`, `investigate`, `external`,
-or a `code_fix` too big for one PR), and none is already open (Step 1.5):
-
-```sh
-mason render-triage --environment <environment> --run $RUN/run.json --findings <the findings> -o $RUN/triage.md
-mason save-result <the findings> --run $RUN/run.json --key <environment>-<run date> \
-  --title 'Sentry triage (<environment>): <run date>' --body $RUN/triage.md
-mason publish sentry-errors/<environment>-<run date> --project <project>
-```
-
-The triage is kept as mason's copy first, then published where the project's settings say
-(`[sentry-errors] publish`, by default an issue with the `automation` label).
-
-If there is nothing new, open nothing: say so in the report.
+`--issue` puts `Refs <url>` in the body: the PR refers to the triage without closing it, since
+the triage holds other findings too. Leave it out only when the triage wasn't published as an
+issue (the project's `publish` setting says otherwise). Add `--draft` if any check is
+`skipped`.
 
 ## Step 9: Report, release the lock
 
@@ -211,7 +232,7 @@ If there is nothing new, open nothing: say so in the report.
 nothing to do, or `failed` when it stopped on an error. `mason status` reads it to say what
 was done, what is due and what was missed.
 
-Give the PR or triage issue link, the group fixed and its impact, the groups skipped because
+Give the triage issue's link and the PR's, the group fixed and its impact, the groups skipped because
 they're already open, and **Needs a person**: the archive and data-fix proposals. Then, on every
 path: remove the worktree if one was made, and run `mason lock release $PROJECT sentry-errors`.
 

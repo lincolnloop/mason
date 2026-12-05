@@ -496,7 +496,9 @@ class CliTests(Clean):
             json.loads((Path(directory) / 'run.json').read_text())['period'], '2026-10'
         )
         result = self.mason('run-end', directory, '--outcome', 'done')
-        self.assertTrue(result.stdout.endswith('for 2026-10: done\n'))
+        self.assertIn('the run left none', result.stderr)  # a report run keeps a report
+        result = self.mason('run-end', directory, '--outcome', 'nothing_to_do')
+        self.assertTrue(result.stdout.endswith('for 2026-10: nothing_to_do\n'), result.stdout)
         time.sleep(1.1)  # a run's id is its start, to the second
         result = self.mason('run-start', str(checkout), 'dependency-report')
         period = json.loads((Path(json.loads(result.stdout)['dir']) / 'run.json').read_text())[

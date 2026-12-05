@@ -170,7 +170,7 @@ developer's terms rather than GitHub's.
 - **Hand-offs through the store** (`workflows.md` §13.3): `mason results get`; the upgrades, the
   report and the retrospectives read the store, not GitHub issues.
 - **The engine saves results** (`workflows.md` §13.2): `mason-produces`, `result/1`, saving in
-  `mason run-end`.
+  `mason run-end` (built).
 - **Publishing on its own timing** (`workflows.md` §13.4, §13.5): per-target timing, "what
   changed" rendered at publish time, a `pdf:` target.
 - **Browsing the store** (`workflows.md` §13.6, §13.7): categories, `--missing`, `show`, `diff`,

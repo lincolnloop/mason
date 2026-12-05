@@ -8,6 +8,7 @@
   retrospective.
 - `assessment`: every open alert, and what was decided about it.
 - `dependency-report`: a month's vulnerability figures, for the people the project answers to.
+- `result`: what a run leaves for mason to keep (`keep.py`).
 
 Each module has `SCHEMA` (the value of the artifact's `schema` field) and `validate(artifact)`,
 which returns a list of errors, empty when the artifact is valid. A review is validated against
@@ -20,6 +21,7 @@ from . import (
     assessment,
     change,
     finding,
+    keep,
     outcomes,
     report,
     review,
@@ -37,6 +39,7 @@ VALIDATORS = {
     sentry_outcomes.SCHEMA: sentry_outcomes.validate,
     report.SCHEMA: report.validate,
     assessment.SCHEMA: assessment.validate,
+    keep.SCHEMA: keep.validate,
 }
 
 

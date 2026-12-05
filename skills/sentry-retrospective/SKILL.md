@@ -1,12 +1,13 @@
 ---
 name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as a PR when the evidence warrants it.'
-version: 1.4.0
+version: 1.5.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
+  mason-produces: 'sentry-outcomes/1, finding/1'
   mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
   mason-env: 'SENTRY_AUTH_TOKEN'
 ---
@@ -52,7 +53,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Keep the result as mason's copy (`mason save-result`) | Unattended |
+| Leave the result for mason to keep (`result.json`) | Unattended |
 | Collect outcomes; read PRs, issues and Sentry | Unattended |
 | Open the report issue | Unattended: the report is the point |
 | Open a PR to this repository proposing a skill change | Unattended: a person merges it |
@@ -142,15 +143,30 @@ each. Then:
 ```sh
 mason render-sentry-retrospective $RUN/outcomes.json --run $RUN/run.json \
   --findings $RUN/findings/*.json -o $RUN/report.md
-mason save-result $RUN/outcomes.json $RUN/findings/*.json --run $RUN/run.json \
-  --key <the run's period, or period.until date if it has none> --title 'Sentry retrospective: <period.since date> to <period.until date>' \
-  --body $RUN/report.md
-mason publish sentry-retrospective/<that key> --project <project>
 ```
 
-The report is kept as mason's copy first (`save-result` validates its data), then published
-where the project's settings say (`[sentry-retrospective] publish`, by default an issue with the
-`automation` label). `publish` prints the link.
+Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
+the key is the run's period, or the `period.until` date if it has none:
+
+```json
+{
+  "schema": "result/1",
+  "key": "<the key>",
+  "title": "Sentry retrospective: <period.since date> to <period.until date>",
+  "body": "report.md",
+  "files": ["outcomes.json", "findings/*.json"]
+}
+```
+
+and keep and publish it now: the report is the point, and needs no confirmation.
+
+```sh
+mason keep $RUN --publish
+```
+
+`keep` validates the data, saves the report as mason's copy, then publishes it where the
+project's settings say (`[sentry-retrospective] publish`, by default an issue with the
+`automation` label). It prints the link.
 
 ## Step 6: Propose skill changes
 
