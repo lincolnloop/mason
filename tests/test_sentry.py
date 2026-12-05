@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from artifacts import change, embed, finding, project, render, sentry, sentry_outcomes
 
+from . import ROOT
 from .fixtures import CHANGE, FINDING, RUN, make
 
 BASE = 'https://sentry.example/api/0'
@@ -76,7 +77,7 @@ RETRO_RUN = make(RUN, id='20261201-000000-sentry-retrospective')
 SENTRY_FINDING = make(
     FINDING,
     id='sentry-2026-11-example-1a2',
-    fingerprint='shop/cancel-unknown-order-500',
+    fingerprint='missing-guard/shop/cancel-unknown-order-500',
     source={'process': 'sentry-errors', 'refs': ['EXAMPLE-1A2']},
     kind='code_fix',
     title='Cancelling an unknown order is a 500',
@@ -87,7 +88,7 @@ SENTRY_FINDING = make(
 SENTRY_CHANGE = make(
     CHANGE,
     findings=['sentry-2026-11-example-1a2'],
-    branch='sentry-errors-20261111-093000',
+    branch='sentry-fixes-20261111-093000',
     success_signal={
         'kind': 'sentry_quiet',
         'refs': ['EXAMPLE-1A2'],
@@ -286,7 +287,11 @@ class RenderTests(unittest.TestCase):
         self.assertLess(
             body.index('## Data to fix'), body.index('## To archive or resolve in Sentry')
         )
-        self.assertIn('(EXAMPLE-1A2; 812 events, 97 users)', body)
+        self.assertIn('(EXAMPLE-1A2; 812 events, 97 users; `sentry-2026-11-example-1a2`)', body)
+        fixable = render.triage_body('production', [archive, SENTRY_FINDING], RUN)
+        self.assertLess(
+            fixable.index('## Fixable, once approved'), fixable.index('## To archive or resolve')
+        )
         self.assertEqual(len(embed.extract(body, 'finding/1')), 2)
         self.assertEqual(embed.extract(body, 'run/1')[0]['outcome'], 'issue_opened')
 
@@ -349,7 +354,19 @@ class OutcomeTests(unittest.TestCase):
         # The event 12 hours after the merge is within the 24-hour deploy grace.
         self.assertEqual(signal['status'], 'met')
         self.assertFalse(signal['issues'][0]['after_fix'])
-        self.assertEqual(result['triage_issues'][0]['findings'], ['shop/cancel-unknown-order-500'])
+        self.assertEqual(
+            result['triage_issues'][0]['findings'], ['missing-guard/shop/cancel-unknown-order-500']
+        )
+        self.assertEqual(result['prs'][0]['class'], 'missing-guard')
+        self.assertEqual(
+            result['by_class'],
+            {
+                'missing-guard': {
+                    'fixes': 1, 'merged': 1, 'merged_unchanged': 1, 'met': 1, 'not_met': 0,
+                    'pending': 0,
+                }
+            },
+        )  # fmt: skip
 
     def test_an_event_after_the_deploy_is_not_met(self) -> None:
         result = self.build(
@@ -382,7 +399,39 @@ class OutcomeTests(unittest.TestCase):
         self.assertIn('| #40 | merged | EXAMPLE-1A2 | not met | EXAMPLE-1A2 |', body)
         self.assertIn('| production | 41 |', body)
         self.assertIn('- #9 (open, 1 finding, opened 2026-11-05)', body)
-        self.assertEqual({a['schema'] for a in embed.extract(body)}, {'sentry-outcomes/1', 'run/1'})
+        self.assertIn('| missing-guard | 2 | 1 | 1 | 0 | 1 | 0 |', body)
+        self.assertEqual({a['schema'] for a in embed.extract(body)}, {'sentry-outcomes/2', 'run/1'})
+
+    def test_a_fix_with_no_known_class_is_unclassified(self) -> None:
+        old = raw_pr(40, 'MERGED', '2026-11-03T00:00:00Z')
+        old['body'] = old['body'].replace('missing-guard/shop/', 'shop/')
+        self.assertEqual(sentry_outcomes.fix_class(old), 'unclassified')
+        self.assertEqual(sentry_outcomes.fix_class({'body': 'no artifacts'}), 'unclassified')
+        result = self.build([old], {}, datetime(2026, 11, 20, tzinfo=UTC))
+        self.assertEqual(list(result['by_class']), ['unclassified'])
+        self.assertEqual(sentry_outcomes.validate(result), [])
+
+    def test_malformed_classes(self) -> None:
+        result = self.build(
+            [raw_pr(40, 'MERGED', '2026-11-03T00:00:00Z')], {}, datetime(2026, 11, 20, tzinfo=UTC)
+        )
+        for broken, where in (
+            ({**result, 'by_class': []}, '$.by_class'),
+            (
+                {**result, 'by_class': {'typo': result['by_class']['missing-guard']}},
+                '$.by_class.typo',
+            ),
+            ({**result, 'by_class': {'missing-guard': {'fixes': 1}}}, '$.by_class.missing-guard'),
+            ({**result, 'prs': [{**result['prs'][0], 'class': 'typo'}]}, '$.prs[0].class'),
+        ):
+            with self.subTest(where=where):
+                errors = sentry_outcomes.validate(broken)
+                self.assertTrue(any(e.startswith(where) for e in errors), errors)
+
+    def test_the_triage_names_the_classes_counted(self) -> None:
+        text = (ROOT / 'skills' / 'sentry-errors' / 'SKILL.md').read_text(encoding='utf-8')
+        for name in sentry_outcomes.CLASSES:
+            self.assertIn(f'| `{name}` |', text)
 
 
 if __name__ == '__main__':

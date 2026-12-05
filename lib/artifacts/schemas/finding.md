@@ -36,7 +36,7 @@ it goes into the PR.
 | `id` | Unique within the project. A lowercase slug. |
 | `fingerprint` | `area/slug`, stable across passes (`deps/<ecosystem>/<package>`), so the same package flagged in two passes is recognised as one. |
 | `source.process`, `source.refs` | What found it, and the alert numbers, as `dependabot#<N>`. |
-| `kind` | What happens next. `dependency` goes into the upgrade PR. `code_fix` goes into a fix PR. `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line, a major bump, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective. |
+| `kind` | What happens next. `dependency` goes into the upgrade PR. `code_fix` goes into a fix PR (for an error, once a person approves it). `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line, a major bump, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective. |
 | `title`, `claim` | One line, then the specific claim the evidence supports. |
 | `severity` | `critical`, `important` or `suggestion`. |
 | `evidence[]` | Each item has a `ref` (file, alert, URL), a `note`, and a `status` of `verified` (checked against the files or the advisory) or `inferred`. |
@@ -88,7 +88,9 @@ The validator rejects any other. `eol`, `major` and `blocked` findings are `inve
 
 ## An error from Sentry
 
-A `code_fix` from `sentry-errors`, with the `impact` that ranks it:
+A `code_fix` from `sentry-errors`, with the `impact` that ranks it. Its fingerprint starts with
+the class of error (`missing-guard`), which the Sentry retrospective counts fixes by. `code_fix`
+is the triage's "fixable" verdict: `sentry-fixes` fixes it once a person approves it.
 
 ```json
 {
@@ -99,7 +101,7 @@ A `code_fix` from `sentry-errors`, with the `impact` that ranks it:
     "automation_sha": "889bd9b0000000000000000000000000000000aa"
   },
   "id": "sentry-2026-11-example-1a2",
-  "fingerprint": "shop/cancel-unknown-order-500",
+  "fingerprint": "missing-guard/shop/cancel-unknown-order-500",
   "source": {
     "process": "sentry-errors",
     "refs": [

@@ -991,9 +991,40 @@ latest assessment is its to act on, unless a person dismissed it.
 - **`mason run-due` starts no agent to find nothing to do:** a change workflow that needs
   approvals, with none approved, has its period recorded as skipped.
 
-### 14.4 Plan
+### 14.4 Sentry: triage, then fixes
+
+*Built in 0.7 (plan step 20).*
+
+- **`sentry-errors` triages, and changes nothing.** Each group is a finding with a verdict, its
+  `kind`: `code_fix` (fixable: the cause is evident from the stack trace and the code, and a
+  local change with a test fixes it), `investigate` (needs analysis), `data_fix`, or `archive`
+  and `external` (not ours). When in doubt, `investigate`.
+- **It looks across groups for a cause none shows,** comparing when they started, the paths
+  they share, what they touch and how they rise and fall. Groups that line up are marked
+  `investigate` together, each naming the others, rather than given a fix each.
+- **It reads mason's notes** before triaging, so an investigation that found a cause is evidence
+  for the next triage.
+- **A fingerprint starts with the class of error,** `<class>/<area>/<slug>`, from a fixed list
+  (`n-plus-one`, `slow-query`, `missing-guard`, `bad-input`, `integration`, `concurrency`,
+  `configuration`, `data`, `diagnostics`, `other`). The triage keeps the events it read with its
+  findings, and lists each finding's id for `mason approve`.
+- **`sentry-fixes` fixes one approved finding per run** (`mason-acts-on: 'sentry-errors:
+  code_fix'`, approval `each`): from `mason findings --for sentry-fixes`, it checks the finding
+  still holds, writes a test that reproduces the error from the kept events, fixes the cause,
+  and keeps the change, which mason opens as a PR referring to the triage. It reads no Sentry,
+  so needs no token. A finding that no longer holds is the person's to dismiss; a fix that needs
+  more than the finding describes stops and suggests an investigation. `verify` and
+  `quiet_after_days` are its settings now.
+- **The retrospective counts fixes by class** (`sentry-outcomes/2`: `prs[].class` and
+  `by_class`): fixes, merged, merged unchanged, and their signals. No class is approved
+  wholesale; these figures, over many periods, are what an exception would rest on.
+- `mason results get <workflow>/<key> --file <name>` gives one of a result's own files, such as
+  an event the triage kept.
+
+### 14.5 Plan
 
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
 | 18 | `review` and `pull-request` targets; code-review and dependency-upgrades keep their results; `publish` required (built) | every review and pull request is in the store, published by one setting |
 | 19 | `mason-acts-on`, `mason-approval`; `mason approve` and `dismiss` for findings; `mason findings --for`; the inbox lists findings waiting (built) | a change workflow acts only on what was approved, or is safe by a measure |
+| 20 | `sentry-errors` triages only, with verdicts and classes; `sentry-fixes`; `sentry-outcomes/2` by class; `results get --file` (built) | no Sentry fix without an approval; fixes counted by class |

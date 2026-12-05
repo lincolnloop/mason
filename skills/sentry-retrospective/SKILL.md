@@ -1,13 +1,13 @@
 ---
 name: sentry-retrospective
-description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as a PR when the evidence warrants it.'
-version: 1.7.0
+description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as a PR when the evidence warrants it.'
+version: 1.8.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
-  mason-produces: 'sentry-outcomes/1, finding/1'
+  mason-produces: 'sentry-outcomes/2, finding/1'
   mason-category: 'errors'
   mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
   mason-env: 'SENTRY_AUTH_TOKEN'
@@ -15,14 +15,20 @@ metadata:
 
 # Sentry retrospective
 
-The outer loop over `sentry-errors`. That skill fixes one error group per run and predicts that
-its errors will stop. This one checks the prediction, and asks three questions:
+The outer loop over `sentry-errors`, which triages, and `sentry-fixes`, which fixes one approved
+finding per run and predicts that its errors will stop. This one checks the prediction, and asks
+four questions:
 
-1. **The skill:** when a fix didn't stop its errors, why? A wrong root cause, a group that was
-   really two, or a fix that silenced one symptom: each is a lesson for the diagnosis method.
+1. **The skills:** when a fix didn't stop its errors, why? A wrong root cause, a group that was
+   really two, or a fix that silenced one symptom: each is a lesson for the triage's diagnosis,
+   or for how the fix was made.
 2. **The project:** which classes of error keep shipping, and what would stop them at the
    source: a rule for writing code, a test pattern, a check in review?
-3. **Process:** are triage issues acted on, and are fix PRs merged while they're still useful?
+3. **Process:** are triage findings decided on, and are fix PRs merged while they're still
+   useful?
+4. **By class:** how did the fixes of each class of error fare? Every fix needs a person's
+   approval, one finding at a time. These figures, kept period after period, are the only
+   evidence that would justify an exception for one class.
 
 The facts come from a script (`mason collect-sentry-outcomes`), which reads each fixed
 issue's last event from Sentry. This skill judges them. The report is a GitHub issue with the
@@ -63,8 +69,9 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 1: Set up the run
 
-1. `mason config $PROJECT --section sentry-retrospective` and
-   `mason config $PROJECT --section sentry-errors`; stop if either is refused.
+1. `mason config $PROJECT --section sentry-retrospective`,
+   `mason config $PROJECT --section sentry-errors` and
+   `mason config $PROJECT --section sentry-fixes`; stop if one is refused.
 2. `mason lock acquire $PROJECT sentry-retrospective`, and stop if it is refused. Release it
    in Step 7 on every path out.
 3. `mason run-start $PROJECT sentry-retrospective`. `RUN` is the printed `dir`.
@@ -75,13 +82,14 @@ Continue from the last retrospective, so periods neither overlap nor leave gaps.
 mason's copy of it, not the published report:
 
 ```sh
-mason results get sentry-retrospective --latest --schema sentry-outcomes/1 --project <project> -o $RUN/previous.json
+mason results get sentry-retrospective --latest --schema sentry-outcomes/2 --project <project> -o $RUN/previous.json
 mason results get sentry-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
 ```
 
 If there is one, its `period.until` is this run's `--since`, and its findings are the previous
-findings for Step 4 (a refusal for the findings only means it had none). If there is none, leave
-`--since` out.
+findings for Step 4 (a refusal for the findings only means it had none). If the first is refused
+because the result holds `sentry-outcomes/1` (kept before the classes were counted), read it with
+`--schema sentry-outcomes/1`: its `period` is the same. If there is none, leave `--since` out.
 
 ## Step 3: Collect the outcomes
 
@@ -109,8 +117,9 @@ issue's latest event since the fix (`mason sentry-event $PROJECT <short id> -o â
 
 Also read edited and closed fix PRs (`edited`, `comments`): what did people change, and why?
 
-A finding here is a `skill_change` to `skills/sentry-errors/SKILL.md` or the Sentry section
-of `docs/method.md`, in mason's repository. **The evidence bar:** the same problem in at least two fixes, or one
+A finding here is a `skill_change` to `skills/sentry-errors/SKILL.md` (a wrong diagnosis, a
+verdict that should have been `investigate`), `skills/sentry-fixes/SKILL.md` (how the fix was
+made) or the Sentry section of `docs/method.md`, in mason's repository. **The evidence bar:** the same problem in at least two fixes, or one
 fix whose failure the method clearly caused. It must hold for any project.
 
 ### The project: what keeps shipping?
@@ -124,9 +133,19 @@ Read this period's findings, from the fix PRs and the triage issues, across runs
 - **Diagnostics gaps that keep costing time:** errors that were hard to diagnose because of how
   they are logged.
 
+### By class: what the fixes of each class show
+
+Read `by_class`. For each class, how many fixes were merged unchanged and kept their errors
+quiet, and how many were edited, reverted or didn't work. Report the figures, and compare them
+with earlier retrospectives'. Don't recommend approving a class of finding wholesale from one
+period, or from a handful of fixes: say what the figures show so far, and what more would be
+needed. A class whose fixes keep failing is a lesson for the triage's verdict: write it as a
+`skill_change` to `skills/sentry-errors/SKILL.md`, to call such findings `investigate`.
+
 ### Process: is the work moving?
 
-- Triage issues still open from earlier periods, and what is in them.
+- Triage findings left without a decision (`mason findings --for sentry-fixes --waiting
+  --project <project>`), and triage issues still open from earlier periods.
 - Fix PRs that are `stale`, or merged long after they were opened.
 - `unresolved_now`, by environment, against the last retrospective's.
 
@@ -172,8 +191,8 @@ project's settings say (`[sentry-retrospective] publish`, by default an issue wi
 ## Step 6: Propose skill changes
 
 Only for `skill_change` findings. The procedure is the dependency retrospective's Step 6
-(`../dependency-retrospective/SKILL.md`), with this skill's name and
-`skills/sentry-errors/SKILL.md` as the file changed.
+(`../dependency-retrospective/SKILL.md`), with this skill's name, and the skill files the
+findings name as the files changed.
 
 ## Step 7: Report, release the lock
 

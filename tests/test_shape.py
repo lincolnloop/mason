@@ -2,7 +2,10 @@
 report, a review or a change (docs/workflows.md §14)."""
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime
@@ -10,9 +13,18 @@ from pathlib import Path
 
 from artifacts import keep, paths, results, run, skills, targets
 
+from . import ROOT
 from .fixtures import CHANGE, DIFF, REVIEW, SHA_A, make
 
 REPO = 'example/project'
+SCRIPT = ROOT / 'bin' / 'artifact'
+
+
+def mason(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, '-I', str(SCRIPT), *args],
+        capture_output=True, text=True, check=False, env=dict(os.environ),
+    )  # fmt: skip
 
 
 class FakeGh:
@@ -87,6 +99,32 @@ class Store(unittest.TestCase):
         })  # fmt: skip
         (saved,) = keep.keep(directory, ('change/1', 'finding/1'))
         return saved
+
+
+class FileTests(Store):
+    def test_one_of_the_results_files(self) -> None:
+        directory = self.start('sentry-errors')
+        self.write(directory, 'EXAMPLE-1A2.json', {'frames': []})
+        self.write(directory, 'triage.md', '# Triage\n')
+        result_dir = results.save(
+            directory / 'run.json', 'production-2026-12-01', [directory / 'EXAMPLE-1A2.json'],
+            directory / 'triage.md', 'Sentry triage',
+        )  # fmt: skip
+        result = results.load(REPO, 'sentry-errors', result_dir.name)
+        self.assertEqual(json.loads(results.file(result, 'EXAMPLE-1A2.json')), {'frames': []})
+        for name in ('meta.json', '../run.json', 'absent.json'):
+            with self.subTest(name=name), self.assertRaisesRegex(results.ResultError, 'it keeps'):
+                results.file(result, name)
+        address = f'sentry-errors/{result.key}'
+        got = mason('results', 'get', address, '--file', 'EXAMPLE-1A2.json', '--project', REPO)
+        self.assertEqual(json.loads(got.stdout), {'frames': []})
+        for args, message in (
+            (('results', 'get', address, '--file', 'x', '--schema', 'finding/1'), 'one of'),
+            (('results', 'get', 'sentry-errors', '--latest', '--file', 'x'), '<workflow>/<key>'),
+        ):
+            with self.subTest(args=args):
+                refused = mason(*args, '--project', REPO)
+                self.assertIn(message, refused.stderr)
 
 
 class TargetTests(unittest.TestCase):

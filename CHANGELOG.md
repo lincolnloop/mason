@@ -60,6 +60,15 @@ its skills from the same tag: each skill states the mason versions it works with
   dismiss … --reason` declines it. An approval counts only while the finding says what it said
   when you approved it. `mason findings --for <workflow>` lists what a workflow may act on now.
   `mason run-due` doesn't start one with nothing approved.
+- sentry-errors only triages now: each finding gets a verdict (fixable, needs analysis, or not
+  ours), groups that may share a cause are investigated together, and a fingerprint starts
+  with the class of error (`missing-guard/shop/cancel-unknown-order-500`). A new workflow,
+  sentry-fixes, fixes one finding you approved per run, from the triage mason keeps (with the
+  events it read, so it needs no Sentry token), as a PR that refers to the triage.
+  `[sentry-errors] verify` and `quiet_after_days` move to `[sentry-fixes]`. The Sentry
+  retrospective counts fixes by class (`sentry-outcomes/2`). A cause triaged before this
+  release is reported once more, under its new fingerprint.
+- `mason results get <workflow>/<key> --file <name>` gives one of a result's own files.
 
 ## 0.6.0
 

@@ -206,7 +206,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('-o', '--output', type=Path, required=True)
 
     cmd = commands.add_parser(
-        'render-triage', help='the issue a sentry-errors run opens for findings with no fix'
+        'render-triage', help="a sentry-errors run's triage: its findings, by verdict"
     )
     cmd.add_argument('--environment', required=True)
     cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
@@ -614,6 +614,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     _project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
     cmd.add_argument('--schema', help='get: the artifacts of this schema, e.g. assessment/1')
+    cmd.add_argument(
+        '--file',
+        help="get: one of the result's own files, by name, as kept (e.g. EXAMPLE-1A2.json)",
+    )
     cmd.add_argument('--latest', action='store_true', help="get: the workflow's latest result")
     cmd.add_argument('-o', '--output', type=Path, help='get: write them here')
     cmd.add_argument('--workflow', help='only this workflow')
@@ -869,15 +873,15 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
     (record,) = _load(args.run, schema='run/1')
     try:
         resolved = project.resolve(args.project)
-        project.require(resolved, 'sentry-errors')
-        project.require(resolved, 'sentry-retrospective')
+        for section in ('sentry-errors', 'sentry-fixes', 'sentry-retrospective'):
+            project.require(resolved, section)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
     config = resolved.config
     settings, retro = config['sentry-errors'], config['sentry-retrospective']
     since, until = _period(args, retro['period_days'])
     policy = {
-        'quiet_after_days': settings['quiet_after_days'],
+        'quiet_after_days': config['sentry-fixes']['quiet_after_days'],
         'deploy_grace_hours': retro['deploy_grace_hours'],
         'stale_pr_after_days': config['limits']['stale_after_days'],
     }
@@ -1998,12 +2002,19 @@ def _results_get(args: argparse.Namespace) -> str:
     """The artifacts of one schema from a result, or from every result of a workflow within a
     period, as a JSON list: what a workflow reads from another (docs/workflows.md §13.3)."""
     repo = _one_project(args)
-    if not args.result or not args.schema:
+    if not args.result or bool(args.schema) == bool(args.file):
         raise Refused(
             'get: give the result (<workflow>/<key>, or <workflow> with --latest or '
-            '--within) and --schema'
+            '--within) and one of --schema or --file'
         )
     workflow, _, key = args.result.partition('/')
+    if args.file:
+        if not key:
+            raise Refused('get --file: give the result as <workflow>/<key>')
+        try:
+            return results.file(results.load(repo, workflow, key), args.file)
+        except results.ResultError as exc:
+            raise Refused(str(exc)) from exc
     chosen = sum(bool(x) for x in (key, args.latest, args.within))
     if chosen != 1:
         raise Refused('get: give exactly one of <workflow>/<key>, --latest or --within')

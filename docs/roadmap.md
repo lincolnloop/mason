@@ -18,7 +18,7 @@ when everything under it is built, tested and documented in the README.
 Built:
 - **Workflows:** `dependency-assessment`, `dependency-upgrades`, `dependency-report`,
   `dependency-retrospective`, `code-review`, `code-review-retrospective`, `sentry-errors`,
-  `sentry-retrospective`.
+  `sentry-fixes`, `sentry-retrospective`.
 - **Engine:** configuration with detection (`design.md` §5), validated and embedded artifacts,
   run records, the one-run lock, `mason doctor`.
 - **Packaging** (`packaging.md` §9): installed as a uv tool; skills installed with `mason skills

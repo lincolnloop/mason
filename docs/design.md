@@ -104,7 +104,8 @@ cover.
 | Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue; a PR to this repo proposing skill changes | built |
 | Report | `dependency-report` | `dependency-report`: one month of the alert history, counted with the same rules as `outcomes` | a post in the project's Discussions, for the people it answers to | built |
 | Review | `code-review` | one PR: its diff annotated with coordinates, the previous review, replies since | `review` and one posted review, a `COMMENT` | built |
-| Fix | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a triage issue of the new findings, and a fix PR for one error group, with `change` and `finding`s embedded, that refers to it | built |
+| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a triage issue of the new findings, each with a verdict (`workflows.md` §14.4) | built |
+| Fix | `sentry-fixes` | the triage findings a person approved, one by one, from mason's store | a fix PR for one finding, with `change` and `finding` embedded, that refers to its triage | built |
 | Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue; a PR to this repo proposing skill changes; proposed project rules | built |
 | Assess | `assessment` | the developer's brief; the project, read-only | a note in mason, `proposed` (`workflows.md` §13.8) | built |
 | Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue; a PR to this repo proposing review-skill changes; proposed project rules | built |

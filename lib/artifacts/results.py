@@ -256,6 +256,22 @@ def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
     return found
 
 
+def file(result: Result, name: str) -> str:
+    """One of the files the run kept in the result, by its name: data a later workflow reads that
+    has no schema of its own, such as the Sentry events a triage read."""
+    path = result.path / name
+    if Path(name).name != name or name in (META, PUBLISHED, RUN, DECISIONS) or not path.is_file():
+        kept = sorted(
+            p.name
+            for p in result.path.iterdir()
+            if p.is_file() and p.name not in (META, PUBLISHED, RUN, DECISIONS)
+        )
+        raise ResultError(
+            f'{result.workflow}/{result.key} has no file {name!r}: it keeps {", ".join(kept)}'
+        )
+    return path.read_text(encoding='utf-8')
+
+
 def version(result: Result, saved_at: str) -> Path | None:
     """The directory of the result's version saved at `saved_at`: the master, or one kept under
     `previous/`. None when that version is no longer kept."""

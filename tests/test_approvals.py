@@ -78,6 +78,12 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(spec.approval, 'each')
         spec = self.read("  mason-acts-on: 'a: dependency'\n  mason-approval: 'none'\n").workflow
         self.assertEqual(spec.approval, 'none')
+        fixes = skills.resolve('sentry-fixes').workflow
+        self.assertEqual(
+            (fixes.acts_on, fixes.acts_on_kinds, fixes.approval, fixes.env),
+            (('sentry-errors',), ('code_fix',), 'each', ()),  # it reads no Sentry
+        )
+        self.assertNotIn('code_fix', skills.resolve('sentry-errors').workflow.acts_on_kinds)
         upgrades = skills.resolve('dependency-upgrades').workflow
         self.assertEqual(
             (upgrades.acts_on, upgrades.acts_on_kinds, upgrades.approval),

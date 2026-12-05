@@ -142,6 +142,9 @@ period_days = 14
 trace_path_prefixes = ['apps/', 'src/']
 # Repositories a fix may belong in instead, such as infrastructure configuration.
 related_repos = ['example-org/infrastructure']
+
+[sentry-fixes]
+# Fixes only the findings you approve (`mason approve`), one pull request each.
 verify = ['make test']
 # A fix counts as working when its errors stay quiet this long after it merges.
 quiet_after_days = 14

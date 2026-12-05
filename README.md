@@ -24,7 +24,8 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | `dependency-upgrades` | the latest assessment, from mason's store | one change applying the easy findings, one commit per package, with derived package and alert tables, which mason opens as a PR. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
 | `code-review` | a pull request | one consolidated review, which mason posts as a comment with its findings embedded; follow-ups report what happened to each earlier finding |
 | `code-review-retrospective` | what happened to the review findings over a period | a report issue: which categories people act on; a PR to this repo when the review skill should change; proposed rules for the project |
-| `sentry-errors` | one environment's unresolved Sentry issues | a triage issue of the run's new findings, and one PR per run fixing one error group, with a regression test, that refers to it |
+| `sentry-errors` | one environment's unresolved Sentry issues | a triage issue of the run's new findings, each with a verdict: fixable, needs analysis, or not ours. It changes no code |
+| `sentry-fixes` | the Sentry findings you approved, one by one (`mason approve`) | one PR per run fixing one approved finding, with a regression test, that refers to its triage. It never fixes a finding nobody approved |
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; a PR to this repo when the skill should change |
 | `dependency-retrospective` | what happened to the upgrade PRs and alerts over a period | a report issue: time to fix against targets, where the time went, stale or abandoned packages; and a PR to this repo when the upgrade skill should change |
 | `assessment` | your brief (`mason run assessment --brief-file brief.md`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
@@ -279,7 +280,8 @@ reviewer needs is on GitHub.
 - **blocked:** a PR mason opened whose CI is failing, or that conflicts with its base;
 - **decide** also: a PR mason opened that has gone stale, with no activity in `limits.stale_after_days`;
 - **decide:** an action an unattended run left for a person instead of taking it (opening an
-  issue, archiving Sentry noise), with the command that would do it;
+  issue, archiving Sentry noise), with the command that would do it; and a finding waiting for
+  your approval before a workflow acts on it (a Sentry error to fix);
 - **review:** a PR mason opened that is waiting for review (noting when it is behind its base),
   has changes requested, or is a draft;
 - **respond:** an issue mason opened that nobody has answered.
@@ -302,6 +304,18 @@ mason dismiss 20261125-090000-dependency-assessment#2 --project <group>/<name> -
 Approving shows the action and its command and asks first. mason runs the command only if it is
 a `gh` or `mason` command: an agent wrote it, partly from text it read. Anything else is shown
 for you to run, and approving marks it done.
+
+A finding shows its address (`[<workflow>/<key>#<finding>]`). A workflow that changes code acts
+only on findings you approve, one at a time, unless what found them has an independent measure
+of what is safe (the dependency upgrades: an `easy` upgrade, by its version numbers). Approving
+shows the finding and its evidence, and asks first; an approval counts only while the finding
+says what it said when you approved it:
+
+```sh
+mason approve sentry-errors/production-2026-12-01#sentry-2026-12-example-1a2 --project <group>/<name>
+mason dismiss sentry-errors/production-2026-12-01#sentry-2026-12-example-3c4 --project <group>/<name> --reason 'a library bug'
+mason findings --for sentry-fixes --project <group>/<name>     # what it will act on next
+```
 
 Nothing in it is kept by hand: each item comes from GitHub (open PRs and issues with the
 `automation` label) and this machine's run records, every time. Merging the PR, answering the
