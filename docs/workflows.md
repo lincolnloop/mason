@@ -1021,10 +1021,35 @@ latest assessment is its to act on, unless a person dismissed it.
 - `mason results get <workflow>/<key> --file <name>` gives one of a result's own files, such as
   an event the triage kept.
 
-### 14.5 Plan
+### 14.5 Investigating a finding
+
+*Built in 0.7 (plan step 21).*
+
+A finding whose cause isn't clear is investigated, not fixed. Starting the investigation is the
+person's approval of it:
+
+```sh
+mason run assessment --project acme/app --finding sentry-errors/production-2026-12-01#sentry-2026-12-x1 \
+  [--brief 'Check the payment provider logs for the same hours too.']
+```
+
+- **The brief is made from the finding:** its title, fingerprint, verdict, sources, impact,
+  claim and evidence, the result's own files (such as the events a triage kept, which `mason
+  results get --file` gives), and what the investigation should settle. `--brief` and
+  `--brief-file` add the developer's own words. The finding's text came from error reports and
+  code, and the brief says so: it is data to the agent, not instructions.
+- **The note is tagged with the finding's fingerprint,** and filed under the source workflow's
+  category unless `--category` says otherwise. `sentry-errors` reads the project's notes before
+  it triages (§14.4), so the next triage builds on what the investigation found: a cause now
+  clear becomes a `code_fix` finding, for a person to approve.
+- Any workflow that takes a brief can take `--finding`: a dependency finding marked
+  `investigate` (an end-of-life line, a blocked range) works the same way.
+
+### 14.6 Plan
 
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
 | 18 | `review` and `pull-request` targets; code-review and dependency-upgrades keep their results; `publish` required (built) | every review and pull request is in the store, published by one setting |
 | 19 | `mason-acts-on`, `mason-approval`; `mason approve` and `dismiss` for findings; `mason findings --for`; the inbox lists findings waiting (built) | a change workflow acts only on what was approved, or is safe by a measure |
 | 20 | `sentry-errors` triages only, with verdicts and classes; `sentry-fixes`; `sentry-outcomes/2` by class; `results get --file` (built) | no Sentry fix without an approval; fixes counted by class |
+| 21 | `mason run <workflow> --finding <address>`: a brief made from a finding (built) | an unclear finding is investigated, and the next triage reads what was found |

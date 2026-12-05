@@ -443,6 +443,12 @@ def main(argv: list[str] | None = None) -> int:
     brief.add_argument('--brief', help='for a workflow that takes one: what to do, in your words')
     brief.add_argument('--brief-file', type=Path, help='the brief, from a file')
     cmd.add_argument(
+        '--finding',
+        metavar='WORKFLOW/KEY#ID',
+        help='for a workflow that takes a brief: investigate this finding, from a stored result; '
+        '--brief or --brief-file add to it',
+    )
+    cmd.add_argument(
         '--category', help='the label its result is listed under (`mason results --category`)'
     )
     cmd.add_argument('--request', default='', help='added to the request, e.g. "for October 2026"')
@@ -1463,6 +1469,18 @@ def _run(args: argparse.Namespace) -> str:
             raise Refused(f'--brief-file: {exc}') from exc
     if brief is not None and not spec.needs_brief:
         raise Refused(f'{args.workflow} takes no brief')
+    if args.finding is not None:
+        if not spec.needs_brief:
+            raise Refused(f'{args.workflow} takes no brief, so it investigates no --finding')
+        try:
+            source, key, finding_id = approvals.parse_ref(args.finding)
+            result = results.load(repo, source, key)
+            found = approvals.find(result, finding_id)
+        except (approvals.ApprovalError, results.ResultError) as exc:
+            raise Refused(f'--finding: {exc}') from exc
+        brief = approvals.investigation(result, found, brief)
+        if args.category is None:
+            args.category = project.category(repo, source)
     if args.category is not None:
         if not skills.CATEGORY.fullmatch(args.category):
             raise Refused(f'--category: lowercase letters, digits and -, got {args.category!r}')

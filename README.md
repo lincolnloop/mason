@@ -28,7 +28,7 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | `sentry-fixes` | the Sentry findings you approved, one by one (`mason approve`) | one PR per run fixing one approved finding, with a regression test, that refers to its triage. It never fixes a finding nobody approved |
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; a PR to this repo when the skill should change |
 | `dependency-retrospective` | what happened to the upgrade PRs and alerts over a period | a report issue: time to fix against targets, where the time went, stale or abandoned packages; and a PR to this repo when the upgrade skill should change |
-| `assessment` | your brief (`mason run assessment --brief-file brief.md`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
+| `assessment` | your brief (`mason run assessment --brief-file brief.md`), or a finding to investigate (`--finding sentry-errors/<key>#<id>`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
 | `dependency-report` | one calendar month of the Dependabot alert history | a post in the project's Discussions for the people it answers to: vulnerabilities fixed and still open, time to fix against targets, the year so far, and the plan for what remains |
 
 ## Set up

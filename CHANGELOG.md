@@ -69,6 +69,9 @@ its skills from the same tag: each skill states the mason versions it works with
   retrospective counts fixes by class (`sentry-outcomes/2`). A cause triaged before this
   release is reported once more, under its new fingerprint.
 - `mason results get <workflow>/<key> --file <name>` gives one of a result's own files.
+- A finding whose cause isn't clear is investigated: `mason run assessment --project
+  <group>/<name> --finding sentry-errors/<key>#<id>` makes the brief from the finding (add your
+  own with `--brief`), and tags the note with its fingerprint, so the next triage reads it.
 
 ## 0.6.0
 

@@ -37,6 +37,8 @@ META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'pre
 # What a person decided about the result's findings (approvals.py): kept across versions, since
 # each decision says which version of a finding it was about.
 DECISIONS = 'decisions.json'
+# The files a result keeps for itself, beside the ones its run saved.
+OWN = (META, PUBLISHED, RUN, DECISIONS)
 # Targets: `discussion[:<category>]` (the workflow's `category` setting when none is given),
 # `issue` (in the project, with the `automation` label), `file:<directory>`, `pdf:<directory>`,
 # `review` and `pull-request` (targets.py).
@@ -126,7 +128,7 @@ def save(
     for path in files:
         if not path.is_file():
             raise ResultError(f'{path}: does not exist')
-        if path.name in (META, PUBLISHED, RUN, DECISIONS):
+        if path.name in OWN:
             raise ResultError(f'{path}: {path.name} is a name the result keeps for itself')
         if path.suffix == '.json':
             data = _json(path)
@@ -242,7 +244,7 @@ def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     held: set[str] = set()
     for path in sorted(result.path.glob('*.json')):
-        if path.name in (META, PUBLISHED, RUN, DECISIONS):
+        if path.name in OWN:
             continue
         data = _json(path)
         for artifact in data if isinstance(data, list) else [data]:
@@ -260,12 +262,8 @@ def file(result: Result, name: str) -> str:
     """One of the files the run kept in the result, by its name: data a later workflow reads that
     has no schema of its own, such as the Sentry events a triage read."""
     path = result.path / name
-    if Path(name).name != name or name in (META, PUBLISHED, RUN, DECISIONS) or not path.is_file():
-        kept = sorted(
-            p.name
-            for p in result.path.iterdir()
-            if p.is_file() and p.name not in (META, PUBLISHED, RUN, DECISIONS)
-        )
+    if Path(name).name != name or name in OWN or not path.is_file():
+        kept = sorted(p.name for p in result.path.iterdir() if p.is_file() and p.name not in OWN)
         raise ResultError(
             f'{result.workflow}/{result.key} has no file {name!r}: it keeps {", ".join(kept)}'
         )
@@ -360,7 +358,7 @@ def covered(found: Sequence[Result], period: str) -> bool:
 
 def _held(folder: Path, schema: str) -> dict[str, Any] | None:
     for path in sorted(folder.glob('*.json')):
-        if path.name in (META, PUBLISHED, RUN, DECISIONS):
+        if path.name in OWN:
             continue
         data = _json(path)
         for artifact in data if isinstance(data, list) else [data]:
