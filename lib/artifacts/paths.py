@@ -5,6 +5,7 @@ The XDG base directories, with their usual defaults:
 
     $XDG_CONFIG_HOME/mason/projects/<group>/<name>.toml   settings for one project
     $XDG_CONFIG_HOME/mason/groups/<group>.toml            settings for every project in a group
+    $XDG_CONFIG_HOME/mason/schedules/<group>/<name>.toml  its schedules: `mason schedule set`
     $XDG_STATE_HOME/mason/<group>/<name>/                 runs, locks and logs for one project
     $XDG_CACHE_HOME/mason/repos/<group>/<name>/           mason's own clone of a project
     $XDG_DATA_HOME/mason/results/<group>/<name>/          what workflows produced: the master copy
@@ -93,6 +94,13 @@ def settings(repo: str, env: Mapping[str, str] | None = None) -> Path:
     """The developer's settings file for one project."""
     group, name = _parts(repo)
     return config_home(env) / 'projects' / group / f'{name}.toml'
+
+
+def schedules(repo: str, env: Mapping[str, str] | None = None) -> Path:
+    """A project's schedules, as `mason schedule set` writes them: apart from its settings, so
+    they are reviewed on their own, and the settings file is never rewritten."""
+    group, name = _parts(repo)
+    return config_home(env) / 'schedules' / group / f'{name}.toml'
 
 
 def project_state(repo: str, env: Mapping[str, str] | None = None) -> Path:

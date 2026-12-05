@@ -414,6 +414,12 @@ latest period judged. Run records gain `period` and the endings `done`, `nothing
 `failed` (`mason run-end`, which every workflow skill calls) as optional, additive fields, so
 `run/1` stays; `run/2` isn't needed. Times are the machine's local time.*
 
+*Changed in 0.7 (plan step 17): `mason schedule set` writes
+`~/.config/mason/schedules/<group>/<name>.toml`, one table per workflow (`every`, `since`), which
+only mason writes, and takes the workflow's line out of the settings file's `[schedule]`. A
+schedule there wins over one in `[schedule]`, which is still read, for schedules written by
+hand.*
+
 *Built in 0.4 (plan step 9): `mason run-due`, `mason schedule install` (a systemd user timer, or
 a crontab line to add), consolidation (`mason-consumes`, the `blocked` state, `mason results
 --within`), and overdue and blocked periods in `mason inbox`. `--partial`, to consolidate a
@@ -617,9 +623,9 @@ Each step can ship by itself. `docs/roadmap.md` places them in releases: steps 1
 - **Where schedules are written.** `mason schedule set` has to write TOML, and the standard
   library only reads it. Keeping comments in the settings file would need a dependency such as
   `tomlkit`; a separate `schedules.toml` that only mason writes would not. *Decided, 2026-12-05:
-  a separate `schedules.toml` per project, which is easier to review. Today `schedule set` edits
-  the `[schedule]` line in the settings file (`project.set_schedule`), so this is a change to
-  what 0.4 built.*
+  a separate `schedules.toml` per project, which is easier to review. Built in 0.7 (plan step
+  17), as `~/.config/mason/schedules/<group>/<name>.toml`, apart from `projects/` so it is never
+  taken for a project's settings.*
 - **Results across machines.** The master copy lives on the machine that ran the workflow, so a
   result saved on a server isn't on the developer's laptop. Should the results directory be a git
   repository per developer, pushed to a private remote, so it has a history, a backup and one
@@ -877,7 +883,7 @@ GitHub issues.
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` (built) | the store can be browsed and checked for gaps |
 | 15 | the `assessment` workflow and the `brief` input (built) | analyses started by mason, attended or not |
 | 16 | the global store setting (built) | the store anywhere |
-| 17 | `schedules.toml` per project, written by `mason schedule set` (§12) | schedules reviewed apart from the settings |
+| 17 | `schedules.toml` per project, written by `mason schedule set` (§12) (built) | schedules reviewed apart from the settings |
 
 ### 13.11 Open questions
 

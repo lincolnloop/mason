@@ -323,6 +323,10 @@ mason skip <group>/<name> dependency-report 2026-10 --reason 'project paused'
 mason schedule set <group>/<name> dependency-report 'weekly mon 07:00'
 ```
 
+`schedule set` writes the project's schedules file, `~/.config/mason/schedules/<group>/<name>.toml`,
+which only mason writes, so your settings file is never rewritten. A schedule there wins over
+one you write by hand in the settings file's `[schedule]`.
+
 To run on a schedule, start `mason run-due` regularly: it runs every period that is due,
 unattended, one at a time. A check (the assessment) runs only its latest missed period; a report
 runs each one. A failed period is retried twice, then left for you in `mason inbox`.

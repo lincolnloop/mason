@@ -404,7 +404,7 @@ def removal(repo: str, env: Mapping[str, str] | None = None) -> Removal:
     state = paths.project_state(repo, env)
     if state.is_dir() and (held := sorted(p.name for p in state.glob('*.lock'))):
         raise ProjectError(f'{repo} has a run in progress ({", ".join(held)}): try again after it')
-    candidates = [settings, paths.clone(repo, env), state]
+    candidates = [settings, paths.schedules(repo, env), paths.clone(repo, env), state]
     return Removal(repo, [p for p in candidates if p.exists()])
 
 

@@ -542,9 +542,48 @@ class Planned:
     since: date | None = None
 
 
+SCHEDULES_HEADER = (
+    "# A project's schedules, written by `mason schedule set <project> <workflow> '<schedule>'`.\n"
+    '# Each says how often the workflow runs, and since when its periods count. A schedule here\n'
+    "# wins over one in the project's settings file ([schedule]).\n"
+)
+
+
+def schedules_file(repo: str, env: Mapping[str, str] | None = None) -> dict[str, dict[str, Any]]:
+    """workflow -> {every, since}, from the project's schedules file; empty when it has none."""
+    path = paths.schedules(repo, env)
+    if not path.exists():
+        return {}
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f'{path}: is not valid TOML: {exc}') from exc
+    if data.get('version') != CONFIG_VERSION:
+        raise ConfigError(
+            f'{path}: has version {data.get("version")!r}; this mason reads {CONFIG_VERSION}'
+        )
+    checker = Checker()
+    for workflow, value in data.items():
+        if workflow == 'version':
+            continue
+        where = f'$.{workflow}'
+        if checker.object(value, where, ('every',), ('since',)):
+            _check_schedule(checker, value.get('every'), f'{where}.every')
+            if 'since' in value and not isinstance(value['since'], date):
+                checker.error(f'{where}.since', 'must be a date, e.g. 2026-11-25')
+    if checker.errors:
+        raise ConfigError(f'{path}: {checker.errors[0]}')
+    return {k: v for k, v in data.items() if k != 'version'}
+
+
 def planned(
     repo: str, workflow: str, spec: skills.Workflow, env: Mapping[str, str] | None = None
 ) -> Planned:
+    """How often a workflow runs on a project: from its schedules file, else its settings file
+    (`[schedule]`, written by hand), else the skill's own schedule."""
+    written = schedules_file(repo, env).get(workflow)
+    if written is not None:
+        return Planned(schedules.parse(written['every']), 'schedules', written.get('since'))
     value = settings(repo, env).get('schedule', {}).get(workflow)
     if value is None:
         return Planned(schedules.parse(spec.schedule), 'skill')
@@ -593,10 +632,24 @@ def set_line(path: Path, section: str, key: str, value: str | None) -> None:
 def set_schedule(
     repo: str, workflow: str, text: str, today: date, env: Mapping[str, str] | None = None
 ) -> Path:
-    """Write a workflow's schedule into the project's settings, with the date it changed."""
+    """Write a workflow's schedule into the project's schedules file, with the date it changed,
+    and take any line for it out of the settings file, so one place says it. Only mason writes
+    the schedules file: it is rewritten whole."""
     schedule = schedules.parse(text)
-    path = paths.settings(repo, env)
-    set_line(path, 'schedule', workflow, f"{{ every = '{schedule}', since = {today.isoformat()} }}")
+    found = schedules_file(repo, env)
+    found[workflow] = {'every': str(schedule), 'since': today}
+    lines = [SCHEDULES_HEADER + f'version = {CONFIG_VERSION}']
+    for name in sorted(found):
+        entry = found[name]
+        lines += ['', f'[{json.dumps(name)}]', f'every = {json.dumps(entry["every"])}']
+        if isinstance(entry.get('since'), date):
+            lines.append(f'since = {entry["since"].isoformat()}')
+    path = paths.schedules(repo, env)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    old = paths.settings(repo, env)
+    if old.exists() and workflow in settings(repo, env).get('schedule', {}):
+        set_line(old, 'schedule', workflow, None)
     return path
 
 

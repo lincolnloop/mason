@@ -41,6 +41,10 @@ its skills from the same tag: each skill states the mason versions it works with
 - The store can be kept anywhere, for every project: `[store] path` in
   `~/.config/mason/config.toml`, or `MASON_RESULTS_HOME` for one run. `mason doctor` shows where
   it is.
+- `mason schedule set` writes a project's schedules to their own file,
+  `~/.config/mason/schedules/<group>/<name>.toml`, instead of editing its settings file, and takes
+  the workflow's line out of `[schedule]` there. A hand-written `[schedule]` is still read; the
+  schedules file wins.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 

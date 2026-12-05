@@ -9,7 +9,19 @@ import unittest
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
-from artifacts import inbox, ledger, paths, project, results, run, rundue, runner, schedules, skills
+from artifacts import (
+    inbox,
+    ledger,
+    paths,
+    project,
+    projects,
+    results,
+    run,
+    rundue,
+    runner,
+    schedules,
+    skills,
+)  # fmt: skip
 
 from . import ROOT
 from .fixtures import RUN, make
@@ -171,27 +183,59 @@ class ScheduleSettingTests(Clean):
             ('weekly mon 00:00', 'settings', None),
         )
 
-    def test_set_keeps_the_rest_of_the_file(self) -> None:
+    def test_set_writes_the_schedules_file_and_leaves_the_settings(self) -> None:
         path = self.settings(
-            "# mine\n[schedule]\nsentry-errors = 'daily'\n\n[limits]\nopen_agent_prs = 2\n"
+            "# mine\n[schedule]\nsentry-errors = 'daily'\ncode-review = 'weekly'\n\n"
+            '[limits]\nopen_agent_prs = 2\n'
         )
-        project.set_schedule(REPO, 'dependency-report', 'weekly fri 09:00', date(2026, 11, 25))
+        written = project.set_schedule(
+            REPO, 'dependency-report', 'weekly fri 09:00', date(2026, 11, 25)
+        )
+        self.assertEqual(written, paths.schedules(REPO))
         project.set_schedule(REPO, 'sentry-errors', 'off', date(2026, 11, 26))
-        text = path.read_text()
-        self.assertIn('# mine', text)
-        self.assertIn(
-            "dependency-report = { every = 'weekly fri 09:00', since = 2026-11-25 }", text
-        )
-        self.assertIn("sentry-errors = { every = 'off', since = 2026-11-26 }", text)
-        self.assertIn('open_agent_prs = 2', text)
+        text = written.read_text()
+        self.assertIn('version = 1\n', text)
+        self.assertIn('["dependency-report"]\nevery = "weekly fri 09:00"\nsince = 2026-11-25', text)
+        self.assertIn('["sentry-errors"]\nevery = "off"\nsince = 2026-11-26', text)
+        # The settings file keeps its comments and other lines; the line it overrides goes.
+        settings = path.read_text()
+        self.assertIn('# mine', settings)
+        self.assertIn('open_agent_prs = 2', settings)
+        self.assertIn("code-review = 'weekly'", settings)
+        self.assertNotIn('sentry-errors', settings)
         planned = project.planned(REPO, 'dependency-report', self.spec)
-        self.assertEqual(planned.since, date(2026, 11, 25))
+        self.assertEqual((planned.source, planned.since), ('schedules', date(2026, 11, 25)))
+        self.assertIn(written, projects.removal(REPO).targets)  # removed with the project
         with self.assertRaises(schedules.ScheduleError):
             project.set_schedule(REPO, 'dependency-report', 'sometimes', date(2026, 11, 25))
 
+    def test_the_schedules_file_wins(self) -> None:
+        self.settings("[schedule]\ndependency-report = 'weekly mon'\n")
+        written = paths.schedules(REPO)
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_text("version = 1\n[dependency-report]\nevery = 'daily'\n")
+        planned = project.planned(REPO, 'dependency-report', self.spec)
+        self.assertEqual((str(planned.schedule), planned.source), ('daily 00:00', 'schedules'))
+
     def test_set_creates_the_file(self) -> None:
         path = project.set_schedule(REPO, 'dependency-report', 'monthly', date(2026, 11, 25))
-        self.assertTrue(path.read_text().startswith('version = 1\n\n[schedule]\n'))
+        self.assertTrue(path.read_text().startswith("# A project's schedules"))
+        self.assertFalse(paths.settings(REPO).exists())
+
+    def test_a_malformed_schedules_file_is_refused(self) -> None:
+        written = paths.schedules(REPO)
+        written.parent.mkdir(parents=True, exist_ok=True)
+        for text, message in (
+            ("version = 1\n[dependency-report]\nevery = 'sometimes'\n", 'every'),
+            ('version = 1\n[dependency-report]\nsince = 2026-01-01\n', 'every'),
+            ("version = 1\n[dependency-report]\nevery = 'daily'\nsince = 'soon'\n", 'since'),
+            ("[dependency-report]\nevery = 'daily'\n", 'version'),
+            ('not toml [', 'TOML'),
+        ):
+            with self.subTest(text=text):
+                written.write_text(text)
+                with self.assertRaisesRegex(project.ConfigError, message):
+                    project.planned(REPO, 'dependency-report', self.spec)
 
     def test_checked(self) -> None:
         self.assertEqual(
