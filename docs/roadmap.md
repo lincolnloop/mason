@@ -162,10 +162,12 @@ What makes it safe to run more workflows, from more sources, on more projects.
   sees only its own tokens; `mason doctor --repo` shows whose token it is, its scopes and when it
   expires. A bot account is a matter of using its token.
 
-## 0.7: the store and projects (proposed)
+## 0.7: the store and projects (built, to be released as 0.7.0)
 
-The store as the source of truth for everything mason produces, and projects named in the
-developer's terms rather than GitHub's.
+The store as the source of truth for everything mason produces, projects named in the
+developer's terms rather than GitHub's, and one shape for every workflow: it generates a result,
+mason keeps it, and mason publishes it. A workflow that changes code acts only on findings a
+person approved, or that an independent measure says are safe.
 
 - **Hand-offs through the store** (`workflows.md` §13.3): `mason results get`; the upgrades, the
   report and the retrospectives read the store, not GitHub issues.
@@ -178,11 +180,26 @@ developer's terms rather than GitHub's.
 - **Assessments started by mason** (`workflows.md` §13.8): the `assessment` workflow and the
   `brief` input (built).
 - **Groups and projects** (`design.md` §8): a project is `<group>/<name>`, its repository an
-  attribute; `--project`; `run/2`; `groups/` replaces `owners/`.
+  attribute; `--project`; `run/2`; `groups/` replaces `owners/` (built).
 - **The store's location** (`workflows.md` §13.9): one global setting (built).
 - **Every Sentry fix has an issue** (`workflows.md` §13.11): each run with findings publishes
-  its triage as an issue, and a fix PR links back to it.
+  its triage as an issue, and a fix PR links back to it (built).
 - **Schedules in their own file** (`workflows.md` §12): `schedules.toml` per project (built).
+- **Every result kept and published** (`workflows.md` §14.1, §14.2): the `review` and
+  `pull-request` targets; code-review keeps its review and dependency-upgrades its change, and
+  mason publishes both; every workflow that keeps a result declares `publish` (built).
+- **Approving findings** (`workflows.md` §14.3): `mason-acts-on`, `mason-approval`; `mason
+  approve` and `dismiss` for findings; `mason findings --for`; the inbox lists findings waiting;
+  dependency-upgrades works from `mason findings` (built).
+- **Sentry: triage, then fixes** (`workflows.md` §14.4): sentry-errors triages only, with
+  verdicts and classes; `sentry-fixes` fixes one approved finding per run; `sentry-outcomes/2`
+  counts fixes by class (built).
+- **Investigating a finding** (`workflows.md` §14.5): `mason run assessment --finding`
+  (built).
+- **Skill changes** (`workflows.md` §14.6): the retrospectives propose them as findings;
+  `skill-changes` makes the approved ones (built).
+- **Before the tag:** the dependency workflows tried end to end on several projects, from the
+  assessment to the pull request; the version set to `0.7.0`, and the changelog's heading.
 
 ## Later
 

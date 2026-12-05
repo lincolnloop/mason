@@ -5,6 +5,18 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.7)
 
+Upgrading from 0.6:
+
+- Install mason and its skills from the same tag: every skill in this release requires 0.7.
+- Rename `~/.config/mason/owners/<owner>.toml` to `groups/<owner>.toml`, and use `--project` in
+  scripts and schedulers where they pass `--repo`. Both old forms still work for this release,
+  with a warning.
+- Move `verify` and `quiet_after_days` from `[sentry-errors]` to `[sentry-fixes]`, and enable
+  `sentry-fixes` where sentry-errors used to open fix PRs; enable `skill-changes` where a
+  retrospective used to open skill PRs. Neither acts on anything until you approve a finding.
+- A workflow skill of your own that keeps a result (`mason-produces`) must declare a `publish`
+  setting of type `targets` in its `settings.toml`.
+
 - Projects are named `<group>/<name>` in your own terms, and their GitHub repository is a
   setting (`[repo] name`), as is your own checkout of it (`[repo] path`). `mason project add
   <owner>/<repo> --as <group>/<name>` names one otherwise; by default a project is still named
@@ -45,8 +57,6 @@ its skills from the same tag: each skill states the mason versions it works with
   `~/.config/mason/schedules/<group>/<name>.toml`, instead of editing its settings file, and takes
   the workflow's line out of `[schedule]` there. A hand-written `[schedule]` is still read; the
   schedules file wins.
-- sentry-errors keeps a triage on every run with new findings, published as an issue, and its
-  fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 - Every workflow keeps a result, and mason publishes it. code-review keeps its review, and
   mason posts it on the PR (the `review` target); dependency-upgrades keeps its change, pushes
   the branch, and mason opens the PR (the `pull-request` target, a draft when a check ran
@@ -67,7 +77,8 @@ its skills from the same tag: each skill states the mason versions it works with
   ours), groups that may share a cause are investigated together, and a fingerprint starts
   with the class of error (`missing-guard/shop/cancel-unknown-order-500`). A new workflow,
   sentry-fixes, fixes one finding you approved per run, from the triage mason keeps (with the
-  events it read, so it needs no Sentry token), as a PR that refers to the triage.
+  events it read, so it needs no Sentry token), as a PR that refers to the triage's issue
+  (`mason render-change --issue`): every pull request has an issue.
   `[sentry-errors] verify` and `quiet_after_days` move to `[sentry-fixes]`. The Sentry
   retrospective counts fixes by class (`sentry-outcomes/2`). A cause triaged before this
   release is reported once more, under its new fingerprint.
