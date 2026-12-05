@@ -178,6 +178,38 @@ def listing(
     return found
 
 
+def latest(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> Result:
+    """A workflow's most recently saved result for the project."""
+    found = listing(repo, workflow, env)
+    if not found:
+        raise ResultError(
+            f'no {workflow} result for {repo} yet (`mason results --project {repo}` lists them)'
+        )
+    return max(found, key=lambda r: (r.meta.get('saved_at', ''), r.key))
+
+
+def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
+    """The artifacts of one schema a result holds, from its JSON files in name order: how one
+    workflow hands its result to another (docs/workflows.md §13.3). Refused, naming the schemas
+    it does hold, when it has none of this one, so a reader never works from the wrong version
+    of a contract."""
+    found: list[dict[str, Any]] = []
+    held: set[str] = set()
+    for path in sorted(result.path.glob('*.json')):
+        if path.name in (META, PUBLISHED, RUN):
+            continue
+        data = _json(path)
+        for artifact in data if isinstance(data, list) else [data]:
+            if isinstance(artifact, dict) and isinstance(artifact.get('schema'), str):
+                held.add(artifact['schema'])
+                if artifact['schema'] == schema:
+                    found.append(artifact)
+    if not found:
+        has = ', '.join(sorted(held)) or 'no artifacts'
+        raise ResultError(f'{result.workflow}/{result.key} has no {schema}: it holds {has}')
+    return found
+
+
 def _inside(key: str, outer: str) -> bool:
     try:
         period = schedules.from_key(key)

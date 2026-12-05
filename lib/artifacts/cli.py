@@ -93,7 +93,13 @@ class _ProjectName(argparse.Action):
 def _project_option(cmd: argparse.ArgumentParser, help_text: str, **kwargs: Any) -> None:
     """The project a command is for, by name: `--project`, with `--repo` as its old name."""
     cmd.add_argument(
-        '--project', '--repo', dest='repo', action=_ProjectName, help=help_text, **kwargs
+        '--project',
+        '--repo',
+        dest='repo',
+        metavar='GROUP/NAME',
+        action=_ProjectName,
+        help=help_text,
+        **kwargs,
     )
 
 
@@ -546,8 +552,23 @@ def main(argv: list[str] | None = None) -> int:
         '`publish` setting)',
     )
 
-    cmd = commands.add_parser('results', help="a project's results, and where each was published")
+    cmd = commands.add_parser(
+        'results',
+        help="a project's results, and where each was published; `get` hands one to a workflow",
+    )
+    cmd.add_argument(
+        'action', nargs='?', choices=('list', 'get'), default='list', help='default: list'
+    )
+    cmd.add_argument(
+        'result',
+        nargs='?',
+        metavar='WORKFLOW[/KEY]',
+        help='get: the result, or the workflow with --latest or --within',
+    )
     _project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
+    cmd.add_argument('--schema', help='get: the artifacts of this schema, e.g. assessment/1')
+    cmd.add_argument('--latest', action='store_true', help="get: the workflow's latest result")
+    cmd.add_argument('-o', '--output', type=Path, help='get: write them here')
     cmd.add_argument('--workflow', help='only this workflow')
     cmd.add_argument(
         '--within', metavar='PERIOD', help='only results for periods inside this one, e.g. 2026-11'
@@ -1652,6 +1673,10 @@ def _publish(args: argparse.Namespace) -> str:
 
 
 def _results(args: argparse.Namespace) -> str:
+    if args.action == 'get':
+        return _results_get(args)
+    if args.result:
+        raise Refused(f'{args.result}: `mason results` lists; `mason results get` takes a result')
     repos = args.repo or projects.added()
     if args.remove:
         if len(repos) != 1:
@@ -1668,6 +1693,40 @@ def _results(args: argparse.Namespace) -> str:
         )
     except (results.ResultError, schedules.ScheduleError) as exc:
         raise Refused(str(exc)) from exc
+
+
+def _results_get(args: argparse.Namespace) -> str:
+    """The artifacts of one schema from a result, or from every result of a workflow within a
+    period, as a JSON list: what a workflow reads from another (docs/workflows.md §13.3)."""
+    if len(args.repo) > 1:
+        raise Refused('get: give one project')
+    repo = args.repo[0] if args.repo else _note_repo(None)
+    if repo is None:
+        raise Refused('get: give --project, or run it in a checkout of the project')
+    if not args.result or not args.schema:
+        raise Refused(
+            'get: give the result (<workflow>/<key>, or <workflow> with --latest or '
+            '--within) and --schema'
+        )
+    workflow, _, key = args.result.partition('/')
+    chosen = sum(bool(x) for x in (key, args.latest, args.within))
+    if chosen != 1:
+        raise Refused('get: give exactly one of <workflow>/<key>, --latest or --within')
+    try:
+        if key:
+            found = [results.load(repo, workflow, key)]
+        elif args.latest:
+            found = [results.latest(repo, workflow)]
+        else:
+            found = results.listing(repo, workflow, within=args.within)
+            if not found:
+                raise results.ResultError(f'no {workflow} results within {args.within} for {repo}')
+        artifacts = [a for result in found for a in results.artifacts(result, args.schema)]
+    except (results.ResultError, schedules.ScheduleError) as exc:
+        raise Refused(str(exc)) from exc
+    names = ', '.join(f'{r.workflow}/{r.key}' for r in found)
+    print(f'{len(artifacts)} {args.schema} from {names}', file=sys.stderr)
+    return json.dumps(artifacts, indent=2, ensure_ascii=False) + '\n'
 
 
 def _note_repo(given: str | None) -> str | None:

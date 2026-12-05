@@ -1,7 +1,7 @@
 ---
 name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as a PR when the evidence warrants it.'
-version: 1.3.0
+version: 1.4.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry retrospective for this project'
@@ -69,16 +69,17 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 2: Choose the period
 
-Continue from the last retrospective:
+Continue from the last retrospective, so periods neither overlap nor leave gaps. Its data is
+mason's copy of it, not the published report:
 
 ```sh
-gh issue list --repo <repo.name> --label automation --state all \
-  --search 'in:title "Sentry retrospective"' --json number,title,body --limit 1
+mason results get sentry-retrospective --latest --schema sentry-outcomes/1 --project <project> -o $RUN/previous.json
+mason results get sentry-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
 ```
 
-If there is one, pipe its body into `mason extract --schema sentry-outcomes/1`: its
-`period.until` is this run's `--since`, and its findings are the previous findings. Otherwise
-leave `--since` out.
+If there is one, its `period.until` is this run's `--since`, and its findings are the previous
+findings for Step 4 (a refusal for the findings only means it had none). If there is none, leave
+`--since` out.
 
 ## Step 3: Collect the outcomes
 

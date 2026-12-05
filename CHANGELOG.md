@@ -12,6 +12,11 @@ its skills from the same tag: each skill states the mason versions it works with
   works for this release, with a warning. Settings for every project in a group are in
   `~/.config/mason/groups/<group>.toml`; an `owners/<group>.toml` is still read until renamed.
   The project's name stays on your machine: what mason publishes names the repository.
+- Workflows hand results to each other through mason's store, not GitHub:
+  `mason results get <workflow> --latest --schema <schema>` (or `<workflow>/<key>`, or
+  `--within <period>`). dependency-upgrades reads the latest assessment, dependency-report the
+  month's, and each retrospective its previous report this way, so a result can be published
+  anywhere, or nowhere, without breaking the workflow that reads it.
 
 ## 0.6.0
 

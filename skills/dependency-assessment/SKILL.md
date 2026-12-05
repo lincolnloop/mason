@@ -1,7 +1,7 @@
 ---
 name: dependency-assessment
 description: 'This skill should be used when asked to "run the dependency assessment", "assess the Dependabot alerts", "triage Dependabot alerts", "what is the state of our security alerts" or "update the dependency assessment" in a project, interactively or unattended (from a scheduler or another agent). It pulls every open Dependabot alert, classifies each against what is actually installed on the main branch (separating end-of-life lines, blocked ranges, major bumps and missing fixes from easy upgrades), searches for existing tracked work, writes a finding per package, and publishes the result to the month''s assessment issue: the body is replaced with the latest assessment and a comment says what changed. It changes no code: dependency-upgrades applies the easy findings.'
-version: 1.3.0
+version: 1.4.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency assessment for this project'
@@ -167,25 +167,28 @@ Fix the findings and run it again; never leave an alert out to get past it.
 
 ## Step 6: Save, then publish to the month's issue
 
-Get the title: `mason render-assessment $RUN/assessment.json --run $RUN/run.json --title`. Then
-look for the month's issue, by exact title, to compare against the assessment it holds now:
+Get the title: `mason render-assessment $RUN/assessment.json --run $RUN/run.json --title`. The
+previous assessment, to say what changed, is mason's copy of the latest one, this month's or the
+last:
+
+```sh
+mason results get dependency-assessment --latest --schema assessment/1 --project <project> -o $RUN/previous.json
+```
+
+For the very first assessment there is none: leave out `--previous` below. Then look for the
+month's issue, by exact title:
 
 ```sh
 gh issue list --repo <repo.name> --label automation --state open --search 'in:title "<title>"' --json number,url,title
 ```
 
-**If it exists,** read its assessment: `gh issue view <N> --repo <repo.name> --json body -q .body
-| mason extract --schema assessment/1 -o $RUN/previous.json`.
-
-**If it doesn't,** this run starts the month. Look for the previous month's open issue:
+**If it doesn't exist,** this run starts the month. Look for the previous month's open issue:
 
 ```sh
 gh issue list --repo <repo.name> --label automation --state open --search 'in:title "Dependency assessment:"' --json number,url,title
 ```
 
-If there is one, read its assessment into `$RUN/previous.json` as above, and pass
-`--previous-issue <its url>` to `render-assessment` below. For the very first assessment there is
-no previous one: leave out `--previous`.
+If there is one, pass `--previous-issue <its url>` to `render-assessment` below.
 
 Render the body and the comment on what changed, then keep both as mason's copy of the month:
 

@@ -3,8 +3,8 @@
 
 # Where the result is published from mason's copy (`mason publish`): `issue` (in the
 # project, with the `automation` label), `discussion:<category>`, or `file:<directory>`.
-# Empty: kept, not published. dependency-upgrades reads the month's assessment from its issue,
-# so keep `issue` in the list while that workflow runs on the project.
+# Empty: kept, not published. The workflows that read the assessment read mason's copy, so any
+# target, or none, works for them.
 [publish]
 type = 'list'
 required = true

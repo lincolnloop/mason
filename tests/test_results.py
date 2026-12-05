@@ -218,6 +218,40 @@ class IssueTests(Clean):
         self.assertEqual(len(gh.calls), 1)
 
 
+class GetTests(Clean):
+    """How one workflow reads another's result (docs/workflows.md §13.3)."""
+
+    def saved(self, key: str, run_id: str, now: datetime) -> None:
+        run_dir = self.run_dir(run_id)
+        results.save(
+            run_dir / 'run.json', key, [run_dir / 'finding.json'], run_dir / 'body.md', key, now=now
+        )
+
+    def test_artifacts_of_one_schema(self) -> None:
+        self.saved('2026-10', '20261101-090000-dependency-upgrades', T1)
+        result = results.load(REPO, 'dependency-upgrades', '2026-10')
+        self.assertEqual(results.artifacts(result, 'finding/1'), [FINDING])
+        with self.assertRaisesRegex(results.ResultError, 'has no assessment/1: it holds finding/1'):
+            results.artifacts(result, 'assessment/1')
+        # Another version of the contract is refused too, naming the one it holds.
+        with self.assertRaisesRegex(results.ResultError, 'holds finding/1'):
+            results.artifacts(result, 'finding/2')
+
+    def test_latest_is_the_last_saved(self) -> None:
+        self.saved('2026-11', '20261101-090000-dependency-upgrades', T1)
+        self.saved('2026-10', '20261102-090000-dependency-upgrades', T2)  # a late backfill
+        self.assertEqual(results.latest(REPO, 'dependency-upgrades').key, '2026-10')
+        with self.assertRaisesRegex(results.ResultError, 'no sentry-errors result'):
+            results.latest(REPO, 'sentry-errors')
+
+    def test_malformed_json_in_a_result(self) -> None:
+        self.saved('2026-10', '20261101-090000-dependency-upgrades', T1)
+        result = results.load(REPO, 'dependency-upgrades', '2026-10')
+        (result.path / 'broken.json').write_text('{', encoding='utf-8')
+        with self.assertRaisesRegex(results.ResultError, 'not valid JSON'):
+            results.artifacts(result, 'finding/1')
+
+
 class CliTests(Clean):
     def mason(self, *args: str, stdin: str = '') -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -255,6 +289,70 @@ class CliTests(Clean):
             'results', '--repo', REPO, '--remove', 'dependency-upgrades/2026-10', '--yes'
         )
         self.assertIn('Removed dependency-upgrades/2026-10', result.stdout)
+
+    def test_get(self) -> None:
+        for key, run_id, now in (
+            ('2026-10', '20261101-090000-dependency-upgrades', T1),
+            ('2026-11', '20261102-090000-dependency-upgrades', T2),
+        ):
+            run_dir = self.run_dir(run_id)
+            results.save(
+                run_dir / 'run.json', key, [run_dir / 'finding.json'], run_dir / 'body.md', key,
+                now=now,
+            )  # fmt: skip
+        out = self.tmp / 'got.json'
+        result = self.mason(
+            'results', 'get', 'dependency-upgrades', '--latest', '--schema', 'finding/1',
+            '--project', REPO, '-o', str(out),
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(out.read_text()), [FINDING])
+        self.assertIn('from dependency-upgrades/2026-11', result.stderr)
+        result = self.mason(
+            'results', 'get', 'dependency-upgrades', '--within', '2026', '--schema', 'finding/1',
+            '--project', REPO,
+        )  # fmt: skip
+        self.assertEqual(len(json.loads(result.stdout)), 2)
+        result = self.mason(
+            'results', 'get', 'dependency-upgrades/2026-10', '--schema', 'finding/1',
+            '--project', REPO,
+        )  # fmt: skip
+        self.assertEqual(json.loads(result.stdout), [FINDING])
+
+    def test_get_refusals(self) -> None:
+        def get(*args: str) -> str:
+            result = self.mason('results', 'get', *args)
+            self.assertEqual(result.returncode, 1)
+            return result.stderr
+
+        self.assertIn('--schema', get('dependency-upgrades/2026-10', '--project', REPO))
+        self.assertIn(
+            'exactly one',
+            get('dependency-upgrades', '--schema', 'finding/1', '--project', REPO),
+        )
+        self.assertIn(
+            'exactly one',
+            get('dependency-upgrades/2026-10', '--latest', '--schema', 'x/1', '--project', REPO),
+        )
+        self.assertIn(
+            'no result', get('dependency-upgrades/2026-10', '--schema', 'x/1', '--project', REPO)
+        )
+        self.assertIn(
+            'no dependency-upgrades results within',
+            get('dependency-upgrades', '--within', '2026', '--schema', 'x/1', '--project', REPO),
+        )
+        self.assertIn(
+            'not a',
+            get('dependency-upgrades', '--within', 'soon', '--schema', 'x/1', '--project', REPO),
+        )
+        self.assertIn(
+            'one project',
+            get('w', '--latest', '--schema', 'x/1', '--project', 'a/b', '--project', 'c/d'),
+        )
+        result = self.mason('results', 'list', 'dependency-upgrades/2026-10')
+        self.assertIn('`mason results get` takes a result', result.stderr)
+        result = self.mason('results', 'dependency-upgrades/2026-10')
+        self.assertIn('invalid choice', result.stderr)
 
     def test_an_empty_publish_setting_keeps_the_result_only(self) -> None:
         run_dir = self.run_dir()

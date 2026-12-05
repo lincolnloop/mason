@@ -1,9 +1,9 @@
 ---
 name: dependency-upgrades
-description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the month''s dependency assessment issue (written by dependency-assessment), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, and opens one pull request whose package and alert tables are derived from the lockfiles. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
-version: 3.2.0
+description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, and opens one pull request whose package and alert tables are derived from the lockfiles. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
+version: 3.3.0
 metadata:
-  mason-requires: '>=0.4,<0.8'
+  mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency upgrades for this project'
   mason-schedule: 'daily 07:00'
   mason-kind: 'check'
@@ -15,7 +15,7 @@ metadata:
 
 Ships the easy fixes from the latest dependency assessment as one pull request. Deciding what is
 easy is `dependency-assessment`'s job (`../dependency-assessment/SKILL.md`): it classifies every
-open alert and writes the month's assessment issue. This skill starts from that issue, checks it
+open alert and keeps the assessment in mason. This skill starts from that assessment, checks it
 still covers every open alert, and applies what it calls `easy`.
 
 The PR is the whole record and the hand-off:
@@ -27,13 +27,15 @@ The PR is the whole record and the hand-off:
 This skill does one thing: it opens the PR. Reviewing, merging and reporting are separate steps,
 done by a person or by another agent that reads the PR.
 
-**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and
-`mason schema <name>` prints what each field of a schema means. Other skills named here are
-installed beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working
-directory when launched from the project, or the directory named in the request. `RUN` is the run directory,
-printed in Step 1.3. These are names for paths, not shell variables: write each path out in full in
-commands. Unattended, a command that uses or assigns a shell variable, or redirects output with `>`,
-is refused; every command here that saves a file does it with its own option (`-o`, `--body-file`).
+**Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
+schema <name>` prints what each field of a schema means. Other skills named here are installed
+beside this one: `../<name>/SKILL.md`. `$PROJECT` is the project root: the working directory when
+launched from the project, or the directory named in the request. `RUN` is the run directory,
+printed in Step 1.3. `<project>` is the `project` in `mason config`'s output: the project's name in
+mason, which mason's commands take as `--project`. `<repo.name>` is its GitHub repository, for `gh`.
+These are names for paths, not shell variables: write each path out in full in commands. Unattended,
+a command that uses or assigns a shell variable, or redirects output with `>`, is refused; every
+command here that saves a file does it with its own option (`-o`, `--body-file`).
 
 ## Modes
 
@@ -55,7 +57,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 | Action | Level |
 |---|---|
-| Read the assessment issue, alerts, manifests and lockfiles; try bumps in the run's worktree | Unattended |
+| Read the assessment, alerts, manifests and lockfiles; try bumps in the run's worktree | Unattended |
 | Write findings and the change to the run directory | Unattended |
 | Commit easy upgrades, push the branch, open the PR | Unattended: the PR is the hand-off |
 | Comment on the open upgrade PR this run stopped for | Unattended: the run's record goes where people look |
@@ -165,15 +167,15 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 2: Read the assessment
 
-Find the latest assessment issue, and take the assessment and findings it holds:
+Take the latest assessment, and the findings it holds, from mason's copy of it (the store), not
+from wherever it was published:
 
 ```sh
-gh issue list --repo <repo.name> --label automation --state open --search 'in:title "Dependency assessment:"' --json number,url,title,updatedAt
-gh issue view <N> --repo <repo.name> --json body -q .body | mason extract --schema assessment/1 -o $RUN/assessment.json
-gh issue view <N> --repo <repo.name> --json body -q .body | mason extract --schema finding/1 -o $RUN/assessed-findings.json
+mason results get dependency-assessment --latest --schema assessment/1 --project <project> -o $RUN/assessment.json
+mason results get dependency-assessment --latest --schema finding/1 --project <project> -o $RUN/assessed-findings.json
 ```
 
-If there is no issue, stop: run the dependency assessment first. Then check the assessment still
+If there is none, stop: run the dependency assessment first. Then check the assessment still
 covers every open alert:
 
 ```sh
@@ -304,7 +306,8 @@ Write `$RUN/report.md` and give it as your final answer. It says:
 - the PR link, and how many alerts it closes, by severity; or why there is no PR, and the link
   to the comment if this run stopped for an open PR;
 - the checks left to CI, and whether the PR is a draft;
-- the assessment issue it worked from, and any `easy` finding this run found blocked;
+- the assessment it worked from (its key, from `mason results get`), and any `easy` finding this
+  run found blocked;
 - anything left `undecided`;
 - **Needs a person:** every action this run didn't take because it needed confirmation, such as
   the label or a forced range. Interactive: propose each one and do it once confirmed. Untracked

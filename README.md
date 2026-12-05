@@ -21,7 +21,7 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | Workflow | Source | Output |
 |---|---|---|
 | `dependency-assessment` | Dependabot alerts, against what the main branch installs | the month's assessment issue: every open alert classified (easy, major, blocked, end-of-life, no fix), with a finding per package. Each run replaces the body and comments on what changed, so it can run as often as wanted |
-| `dependency-upgrades` | the month's assessment issue | one PR applying the easy findings, one commit per package, with derived package and alert tables. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
+| `dependency-upgrades` | the latest assessment, from mason's store | one PR applying the easy findings, one commit per package, with derived package and alert tables. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
 | `code-review` | a pull request | one consolidated review, posted as a comment with its findings embedded; follow-ups report what happened to each earlier finding |
 | `code-review-retrospective` | what happened to the review findings over a period | a report issue: which categories people act on; a PR to this repo when the review skill should change; proposed rules for the project |
 | `sentry-errors` | one environment's unresolved Sentry issues | one PR per run fixing one error group, with a regression test; a triage issue for what needs a person |
@@ -352,15 +352,20 @@ mason results --project <group>/<name>                                  # each r
 mason publish dependency-report/2026-10 --project <group>/<name>        # where the settings say
 mason publish dependency-report/2026-10 --project <group>/<name> --to file:~/Reports/
 mason results --project <group>/<name> --remove dependency-report/2026-10
+mason results get dependency-assessment --latest --schema finding/1 --project <group>/<name>
 ```
 
 Every workflow that reports saves first, then publishes to its `publish` setting:
 `[dependency-report] publish = ['discussion', 'file:~/Reports/']`, or `issue` (the default for
 the assessment, the retrospectives and Sentry triage). An empty list keeps the result without
-publishing it. dependency-upgrades reads the month's assessment from its issue, so keep `issue`
-for the assessment on projects that run upgrades. A
-re-run keeps the earlier version beside the new one, and `mason results` marks copies made from
-an older version.
+publishing it. A re-run keeps the earlier version beside the new one, and `mason results` marks
+copies made from an older version.
+
+The store is also how workflows hand results to each other: `mason results get` gives the
+artifacts of one schema from a result (`<workflow>/<key>`), a workflow's latest (`--latest`), or
+all of them within a period (`--within 2026`). dependency-upgrades reads the latest assessment
+this way, and each retrospective its previous report, so where a result is published never
+changes what reads it.
 
 ### Notes
 

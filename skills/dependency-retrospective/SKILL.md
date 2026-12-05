@@ -1,7 +1,7 @@
 ---
 name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as a PR when the evidence warrants it.'
-version: 1.4.0
+version: 1.5.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
@@ -72,16 +72,17 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 2: Choose the period
 
-Continue from the last retrospective, so periods neither overlap nor leave gaps:
+Continue from the last retrospective, so periods neither overlap nor leave gaps. Its data is
+mason's copy of it, not the published report:
 
 ```sh
-gh issue list --repo <repo.name> --label automation --state all \
-  --search 'in:title "Dependency retrospective"' --json number,title,body --limit 1
+mason results get dependency-retrospective --latest --schema outcomes/2 --project <project> -o $RUN/previous.json
+mason results get dependency-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
 ```
 
-If there is one, extract its embedded outcomes (`mason extract` on its body, `--schema
-outcomes/2`). Its `period.until` is this run's `--since`, and its findings are the previous
-findings for Step 4. If there is none, leave `--since` out, and the period is `period_days`.
+If there is one, its `period.until` is this run's `--since`, and its findings are the previous
+findings for Step 4 (a refusal for the findings only means it had none). If there is none, leave
+`--since` out. The period is then `period_days`.
 
 ## Step 3: Collect the outcomes
 

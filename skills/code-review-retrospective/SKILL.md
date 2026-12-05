@@ -1,7 +1,7 @@
 ---
 name: code-review-retrospective
 description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as a PR when a pattern holds across PRs, and proposes project rules where the project disagrees with the review.'
-version: 1.4.0
+version: 1.5.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the code review retrospective for this project'
@@ -61,16 +61,17 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 2: Choose the period
 
-Continue from the last retrospective:
+Continue from the last retrospective, so periods neither overlap nor leave gaps. Its data is
+mason's copy of it, not the published report:
 
 ```sh
-gh issue list --repo <repo.name> --label automation --state all \
-  --search 'in:title "Code review retrospective"' --json number,title,body --limit 1
+mason results get code-review-retrospective --latest --schema review-outcomes/1 --project <project> -o $RUN/previous.json
+mason results get code-review-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
 ```
 
-If there is one, pipe its body into `mason extract --schema review-outcomes/1`: its
-`period.until` is this run's `--since`, and its embedded findings are the previous findings for
-Step 4. If there is none, leave `--since` out.
+If there is one, its `period.until` is this run's `--since`, and its findings are the previous
+findings for Step 4 (a refusal for the findings only means it had none). If there is none, leave
+`--since` out.
 
 ## Step 3: Collect the outcomes
 

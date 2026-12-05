@@ -687,6 +687,12 @@ number of times, including none. This replaces the sketch in §8.3.
 
 ### 13.3 Hand-offs read the store
 
+*Built in 0.7 (plan step 11): `mason results get <workflow>/<key> | <workflow> --latest |
+<workflow> --within <period> --schema <schema>`, giving a JSON list as `mason extract` does.
+dependency-upgrades, dependency-report, the assessment's "what changed" and the three
+retrospectives read the store. The dependency isn't declared: `mason-consumes` drives the
+ledger's `blocked` state for consolidation, and whether to declare one is still open (§12).*
+
 ```sh
 mason results get dependency-assessment --latest --schema assessment/1 -o $RUN/assessment.json
 mason results get dependency-assessment --latest --schema finding/1 -o $RUN/assessed-findings.json
@@ -817,7 +823,7 @@ GitHub issues.
 
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
-| 11 | `mason results get`; hand-offs and retrospectives read the store; `mason-consumes` for the dependency | any `publish` target works for the assessment and the retrospectives |
+| 11 | `mason results get`; hand-offs and retrospectives read the store (built) | any `publish` target works for the assessment and the retrospectives |
 | 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) | every Sentry fix PR has an issue |
 | 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` | each reader gets the result where and when they need it |
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` | the store can be browsed and checked for gaps |

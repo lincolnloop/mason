@@ -99,7 +99,7 @@ cover.
 | Step | Skill | Reads | Writes | Status |
 |---|---|---|---|---|
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | the month's assessment issue, with `assessment`, `finding`s and `run` embedded | built |
-| Upgrade | `dependency-upgrades` | the assessment issue, the project | a PR with `change`, `finding`s and `run` embedded | built |
+| Upgrade | `dependency-upgrades` | the latest assessment, from mason's store (`workflows.md` §13.3); the project | a PR with `change`, `finding`s and `run` embedded | built |
 | Decide | a merge skill | the PR's embedded `change`, its CI status, the project's merge policy | merged, or a comment saying why not | not built |
 | Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue; a PR to this repo proposing skill changes | built |
 | Report | `dependency-report` | `dependency-report`: one month of the alert history, counted with the same rules as `outcomes` | a post in the project's Discussions, for the people it answers to | built |
@@ -136,7 +136,8 @@ wanted:
 `skills/dependency-upgrades/SKILL.md` acts on it:
 
 1. Resolve the project's configuration, check the open-PR limit, and make a worktree.
-2. Read the latest assessment issue, and stop if an alert has opened since it was made.
+2. Read the latest assessment from mason's store, and stop if an alert has opened since it was
+   made.
 3. Apply the easy upgrades, one commit per package, then build and test.
 4. Derive the package and alert tables, write the `change`, and open one PR. Never merge.
 
