@@ -33,6 +33,11 @@ its skills from the same tag: each skill states the mason versions it works with
   overrides (`[categories]`) and a note takes (`mason note save --category`):
   `mason results --category <label>`. `mason results --missing` lists the periods a scheduled
   workflow has no result for. `mason results show|diff|open <workflow>/<key>` review one.
+- A new workflow, `assessment`, investigates a project read-only against your brief and keeps
+  what it found as a note, status `proposed`: `mason run assessment --project <group>/<name>
+  --brief-file brief.md [--category <label>]`, attended or unattended, on as many projects as
+  you like. A workflow takes a brief with `mason-inputs: 'brief'` and `{brief}` in its task. A
+  result manifest with `"as": "note"` is kept as a note.
 - sentry-errors keeps a triage on every run with new findings, published as an issue, and its
   fix PR refers to it (`mason render-change --issue`): every pull request has an issue.
 

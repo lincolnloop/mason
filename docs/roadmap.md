@@ -176,7 +176,7 @@ developer's terms rather than GitHub's.
 - **Browsing the store** (`workflows.md` §13.6, §13.7): categories, `--missing`, `show`, `diff`,
   `open` (built).
 - **Assessments started by mason** (`workflows.md` §13.8): the `assessment` workflow and the
-  `brief` input.
+  `brief` input (built).
 - **Groups and projects** (`design.md` §8): a project is `<group>/<name>`, its repository an
   attribute; `--project`; `run/2`; `groups/` replaces `owners/`.
 - **The store's location** (`workflows.md` §13.9): one global setting.

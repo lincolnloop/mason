@@ -819,6 +819,12 @@ They work only through the results module, so they work wherever the store is (�
 
 ### 13.8 Analyses: started by mason, or imported
 
+*Built in 0.7 (plan step 15). The brief is given to the session after its request, as the
+developer wrote it, up to 32,000 characters. `mason run --category` adds the label to the
+request, and the skill puts it in its manifest; a result of any workflow can carry its own
+`category` this way. The `assessment` skill declares no `mason-produces`, since a note isn't an
+artifact: a run that finds an earlier note already answers the brief ends `nothing_to_do`.*
+
 A one-off analysis, such as the assessment of a refactor, is a note (§8.5): a result with no
 workflow behind it, with a status saying what became of it. There are two ways to make one.
 
@@ -829,7 +835,7 @@ workflow behind it, with a status saying what became of it. There are two ways t
   status `proposed`:
 
   ```sh
-  mason run assessment --repo acme/app --brief-file brief.md --category billing
+  mason run assessment --project acme/app --brief-file brief.md --category billing
   ```
 
   It runs read-only, appears in the ledger, and can be run unattended or across many projects
@@ -865,7 +871,7 @@ GitHub issues.
 | 12 | `mason-produces`, `result/1`, saving in `run-end`; skills stop saving and publishing themselves; `sentry-errors` saves a triage on every run with findings, and its fix PR links to that issue (§13.11) (built) | every Sentry fix PR has an issue |
 | 13 | publishing per target, with timing; "what changed" rendered at publish time; `pdf:` (built) | each reader gets the result where and when they need it |
 | 14 | `mason-category`, `--category`, `--missing`; `show`, `diff`, `open` (built) | the store can be browsed and checked for gaps |
-| 15 | the `assessment` workflow and the `brief` input | analyses started by mason, attended or not |
+| 15 | the `assessment` workflow and the `brief` input (built) | analyses started by mason, attended or not |
 | 16 | the global store setting | the store anywhere |
 | 17 | `schedules.toml` per project, written by `mason schedule set` (§12) | schedules reviewed apart from the settings |
 

@@ -24,9 +24,10 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | `dependency-upgrades` | the latest assessment, from mason's store | one PR applying the easy findings, one commit per package, with derived package and alert tables. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
 | `code-review` | a pull request | one consolidated review, posted as a comment with its findings embedded; follow-ups report what happened to each earlier finding |
 | `code-review-retrospective` | what happened to the review findings over a period | a report issue: which categories people act on; a PR to this repo when the review skill should change; proposed rules for the project |
-| `sentry-errors` | one environment's unresolved Sentry issues | one PR per run fixing one error group, with a regression test; a triage issue for what needs a person |
+| `sentry-errors` | one environment's unresolved Sentry issues | a triage issue of the run's new findings, and one PR per run fixing one error group, with a regression test, that refers to it |
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; a PR to this repo when the skill should change |
 | `dependency-retrospective` | what happened to the upgrade PRs and alerts over a period | a report issue: time to fix against targets, where the time went, stale or abandoned packages; and a PR to this repo when the upgrade skill should change |
+| `assessment` | your brief (`mason run assessment --brief-file brief.md`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
 | `dependency-report` | one calendar month of the Dependabot alert history | a post in the project's Discussions for the people it answers to: vulnerabilities fixed and still open, time to fix against targets, the year so far, and the plan for what remains |
 
 ## Set up

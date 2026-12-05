@@ -78,6 +78,10 @@ PROJECT_COMMANDS = (
 )  # fmt: skip
 
 
+# A brief goes in the session's first message: long enough for a page of context.
+BRIEF_LIMIT = 32_000
+
+
 def without_project_commands(tools: tuple[str, ...]) -> tuple[str, ...]:
     """The tools left when the project's own commands must go through the sandbox."""
 
@@ -135,19 +139,28 @@ def prompt(
     unattended: bool = False,
     spec: skills.Workflow | None = None,
     skill_file: Path | None = None,
+    brief: str | None = None,
 ) -> str:
     """The request the session starts with: the workflow's task, then anything the person added
     (a month, a period, a scope), marked unattended when nobody is watching. With `skill_file`,
-    it names the skill to follow, rather than leaving the agent to choose one by description."""
+    it names the skill to follow, rather than leaving the agent to choose one by description.
+    A workflow that takes a brief gets it after the request, as the developer wrote it."""
     spec = spec or declared(workflow)
     if spec.needs_pr and pr is None:
         raise ValueError(f'{workflow} acts on one pull request: give --pr')
-    text = spec.task.format(pr=pr)
+    if spec.needs_brief and not (brief or '').strip():
+        raise ValueError(f'{workflow} works from a brief: give --brief or --brief-file')
+    if brief is not None and len(brief) > BRIEF_LIMIT:
+        raise ValueError(f'the brief is {len(brief)} characters; at most {BRIEF_LIMIT}')
+    text = spec.task.format(pr=pr, brief='the brief below')
     if skill_file is not None:
         text = f'Read {skill_file} and follow it. {text}'
     if request.strip():
         text += f' ({request.strip()})'
-    return text + (', unattended.' if unattended else '.')
+    text += ', unattended.' if unattended else '.'
+    if spec.needs_brief and brief:
+        text += f'\n\nThe brief, from the developer:\n\n{brief.strip()}\n\n'
+    return text
 
 
 def _directories(state: Path, skills: Path | None) -> list[str]:
@@ -169,10 +182,11 @@ def interactive_command(
     spec: skills.Workflow | None = None,
     skill_file: Path | None = None,
     sandboxed: bool = False,
+    brief: str | None = None,
 ) -> list[str]:
     """Claude Code, started in the project with the request typed in. The person answers its
     questions and approves its actions, under their own permission settings."""
-    text = prompt(workflow, pr, request, spec=spec, skill_file=skill_file)
+    text = prompt(workflow, pr, request, spec=spec, skill_file=skill_file, brief=brief)
     text += f' The project ($PROJECT) is {project.resolve()}.' + UNTRUSTED
     if sandboxed:
         text += SANDBOXED
@@ -191,6 +205,7 @@ def command(
     spec: skills.Workflow | None = None,
     skill_file: Path | None = None,
     sandboxed: bool = False,
+    brief: str | None = None,
 ) -> list[str]:
     """Claude Code headless, for an unattended run. On a sandboxed project the skill's tools
     that run the project's code are dropped, and `mason sandbox` is the only way to run them."""
@@ -206,7 +221,7 @@ def command(
     return [
         claude,
         '-p',
-        prompt(workflow, pr, request, True, spec, skill_file) + rules,
+        prompt(workflow, pr, request, True, spec, skill_file, brief) + rules,
         *_directories(state, skills),
         '--permission-mode',
         'dontAsk',

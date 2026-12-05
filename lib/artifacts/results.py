@@ -97,9 +97,11 @@ def save(
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
     comment: Path | None = None,
+    category: str | None = None,
 ) -> Path:
     """Save a run's output as the result for `key`, keeping any earlier version. Every JSON file
-    that is an artifact is validated first; nothing is saved if one is invalid."""
+    that is an artifact is validated first; nothing is saved if one is invalid. `category` is
+    this result's own label, over its workflow's."""
     record = _json(run_file)
     if not isinstance(record, dict) or record.get('schema') != 'run/1':
         raise ResultError(f'{run_file}: is not a run record (run.json)')
@@ -150,6 +152,7 @@ def save(
             'title': title.strip(),
             'body': body.name,
             **({'comment': comment.name} if comment is not None else {}),
+            **({'category': category} if category is not None else {}),
             'saved_at': _now(now),
             'run': record['id'],
         },

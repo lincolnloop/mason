@@ -15,7 +15,7 @@ an unattended run needs (lists are comma-separated, since metadata values are st
 
     metadata:
       mason-task: 'Run the code review for pull request #{pr} in this project'
-      mason-inputs: 'pr'                      # what `mason run` must be given
+      mason-inputs: 'pr'                      # what `mason run` must be given: pr, brief
       mason-tools: 'Bash(make *), Bash(npm *)'  # beyond the base tools, for unattended runs
       mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
@@ -40,7 +40,7 @@ from typing import Any
 
 from . import paths, schedules, targets, version
 
-INPUTS = ('pr',)
+INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
 # A label results are listed under: never part of where they are kept (docs/workflows.md §13.6).
 CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
@@ -166,6 +166,8 @@ class Workflow:
     # The label its results are listed under (`mason results --category`); a project may
     # override it (`[categories]`).
     category: str | None = None
+    # Whether it works from the developer's brief, given with --brief or --brief-file.
+    needs_brief: bool = False
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -326,8 +328,9 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         unknown = [v for v in values if v not in known]
         if unknown:
             raise SkillError(f'{name}: unknown {", ".join(unknown)} (known: {", ".join(known)})')
-    if ('{pr}' in task) != ('pr' in inputs):
-        raise SkillError("mason-task names {pr} exactly when mason-inputs has 'pr'")
+    for name in INPUTS:
+        if ('{' + name + '}' in task) != (name in inputs):
+            raise SkillError(f"mason-task names {{{name}}} exactly when mason-inputs has '{name}'")
     schedule = metadata.get('mason-schedule', 'off')
     kind = metadata.get('mason-kind', 'check')
     catch_up = metadata.get('mason-catch-up', 'all' if kind == 'report' else 'latest')
@@ -351,6 +354,7 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         task=task,
         tools=_list(metadata.get('mason-tools')),
         needs_pr='pr' in inputs,
+        needs_brief='brief' in inputs,
         env=_list(metadata.get('mason-env')),
         github=github,
         schedule=schedule,

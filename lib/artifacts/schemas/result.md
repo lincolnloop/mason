@@ -26,6 +26,25 @@ interactively, only with `--publish`, once the person has confirmed.
 | `body` | The markdown file to publish, relative to the run directory. |
 | `comment` | Optional: what changed since the last version. An issue already open under the title gets the new body and this comment. |
 | `files` | The result's data files, relative to the run directory; a glob (`findings/*.json`) may match none. Every JSON artifact in them is validated before anything is saved. |
+| `category` | Optional: the label this result is listed under (`mason results --category`), over the workflow's own. Lowercase letters, digits and `-`. |
+| `tags` | Optional: words a later search would use. Kept with a note. |
+| `as` | Optional: `result` (the default), or `note`. |
+
+With `"as": "note"`, the result is saved as a note (`mason note`), with status `proposed`: an
+analysis started by mason, such as the `assessment` workflow's (`docs/workflows.md` §13.8). A
+note has a title and a body only, and mason makes its key from the date and the title, so it
+takes no `key`, `files` or `comment`:
+
+```json
+{
+  "schema": "result/1",
+  "as": "note",
+  "title": "Django 6 readiness",
+  "body": "note.md",
+  "category": "dependencies",
+  "tags": ["django"]
+}
+```
 
 The file may also hold a list of these, for a run that makes several results, such as a backfill
 of several months. No path may leave the run directory.

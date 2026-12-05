@@ -438,6 +438,12 @@ def main(argv: list[str] | None = None) -> int:
         'checkout to run in (default: the current directory)',
     )
     cmd.add_argument('--pr', type=int, help='the pull request, for a workflow that acts on one')
+    brief = cmd.add_mutually_exclusive_group()
+    brief.add_argument('--brief', help='for a workflow that takes one: what to do, in your words')
+    brief.add_argument('--brief-file', type=Path, help='the brief, from a file')
+    cmd.add_argument(
+        '--category', help='the label its result is listed under (`mason results --category`)'
+    )
     cmd.add_argument('--request', default='', help='added to the request, e.g. "for October 2026"')
     cmd.add_argument(
         '--period', help='the period this run is for, e.g. 2026-10 (default: from the schedule)'
@@ -1425,8 +1431,21 @@ def _run(args: argparse.Namespace) -> str:
         except ValueError as exc:
             raise Refused(str(exc)) from exc
     spec = skill.workflow
+    brief = args.brief
+    if args.brief_file is not None:
+        try:
+            brief = args.brief_file.read_text(encoding='utf-8')
+        except (OSError, UnicodeDecodeError) as exc:
+            raise Refused(f'--brief-file: {exc}') from exc
+    if brief is not None and not spec.needs_brief:
+        raise Refused(f'{args.workflow} takes no brief')
+    if args.category is not None:
+        if not skills.CATEGORY.fullmatch(args.category):
+            raise Refused(f'--category: lowercase letters, digits and -, got {args.category!r}')
+        label = f'listed under the category {args.category}'
+        args.request = f'{args.request}; {label}' if args.request else label
     try:
-        runner.prompt(args.workflow, args.pr, args.request, spec=spec)
+        runner.prompt(args.workflow, args.pr, args.request, spec=spec, brief=brief)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
     if args.unattended and (missing := runner.ungranted(args.workflow, spec, mapping, granted)):
@@ -1473,13 +1492,13 @@ def _run(args: argparse.Namespace) -> str:
     if args.unattended:
         command = runner.command(
             directory, state, args.workflow, tuple(args.allow), args.claude, args.pr, session,
-            args.request, spec, skill_file, sandboxed,
+            args.request, spec, skill_file, sandboxed, brief,
         )  # fmt: skip
         env = runner.environment(args.trigger)
     else:
         command = runner.interactive_command(
             directory, state, args.workflow, session, args.claude, args.pr, args.request, spec,
-            skill_file, sandboxed,
+            skill_file, sandboxed, brief,
         )  # fmt: skip
         env = dict(os.environ)
     try:
