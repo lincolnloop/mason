@@ -1,7 +1,7 @@
 ---
 name: dependency-retrospective
-description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as a PR when the evidence warrants it.'
-version: 1.8.0
+description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as findings, which a person approves one by one for skill-changes to make.'
+version: 1.9.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
@@ -9,7 +9,6 @@ metadata:
   mason-kind: 'report'
   mason-produces: 'outcomes/2, finding/1'
   mason-category: 'dependencies'
-  mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
   mason-github: 'alerts'
 ---
 
@@ -55,7 +54,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 | Collect outcomes; read PRs, commits, comments and registries | Unattended |
 | Write findings and the report to the run directory | Unattended |
 | Open the report issue | Unattended: the report is the point |
-| Open a PR to this repository proposing a skill change | Unattended: the PR is a proposal; a person merges it |
+| Propose a skill change, as a `skill_change` finding in the report | Unattended: a person approves each one, and `skill-changes` makes it |
 | Open project issues for the report's findings | Confirm first; unattended, the report lists them |
 | Change Sentry, Dependabot or alert state; merge anything | Never |
 
@@ -67,7 +66,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
    ```
    Tell the person, in one line, which targets are defaults (`sources`).
 2. Take the lock, and stop if it is refused: `mason lock acquire $PROJECT dependency-retrospective`.
-   Release it in Step 7 on every path out, stops included.
+   Release it in Step 6 on every path out, stops included.
 3. Start the run's record: `mason run-start $PROJECT dependency-retrospective`. `RUN` is
    the printed `dir`.
 4. Fetch the main branch, so reverts are visible: `git -C $PROJECT fetch origin <main_branch>`.
@@ -140,8 +139,9 @@ PRs, or one revert or CI failure clearly caused by the skill's method. A single 
 preference is not enough. The skill is shared by every project that uses this repository, so the change must
 hold for any of them. Something only true of this project (a package it pins, a check it needs)
 belongs in the developer's settings for it or its `AGENTS.md`: make that an `investigate` finding for
-the project instead. Name the file and the section in the claim. Use
-`fingerprint: skill/<slug>`.
+the project instead. Name the file and the section in the claim, and say exactly what to change:
+`skill-changes` (`../skill-changes/SKILL.md`) makes it, once a person approves the finding, and
+makes nothing the finding doesn't describe. Use `fingerprint: skill/<slug>`.
 
 ### The project: which packages need attention?
 
@@ -200,43 +200,14 @@ project's settings say (`[dependency-retrospective] publish`, by default an issu
 
 The dates are the first ten characters of `period.since` and `period.until`.
 
-## Step 6: Propose skill changes
-
-Only if there are `skill_change` findings.
-
-1. Clone mason's repository, at its default branch: `mason source $RUN/hub`. It prints the
-   repository's `url`. If it refuses (mason has nowhere a change can go), the findings in the
-   report are the proposal: say so in the report you give, and skip the rest of this step. Make a
-   branch there, `dependency-retrospective-<stamp>` (the `id` in `$RUN/run.json` without its
-   suffix).
-2. Make each change the findings describe, and nothing else. Bump the changed skill's minor
-   `version`.
-3. Run mason's checks there, in `$RUN/hub`: `uv run --locked python -m unittest discover -s tests -t .`
-   and `ruff check . && ruff format --check .`. They must pass.
-4. Write `$RUN/hub-change.json` (`change/1`):
-   - `project` is mason's repository (`owner/name`, from the `url`), and `run` is the run's id;
-   - `findings` are the `skill_change` ids;
-   - `success_signal` is `manual`, describing what the next retrospective should no longer
-     show, with `check_after_days` set to `period_days`.
-
-   Then:
-   ```sh
-   mason render-change $RUN/hub-change.json --run $RUN/run.json \
-     --findings <skill_change findings> -o $RUN/hub-body.md
-   git -C $RUN/hub push -u origin HEAD
-   gh pr create --repo <mason's repository> --title '<summary>' --body-file $RUN/hub-body.md
-   ```
-5. Add the PR's link to the report issue as a comment.
-
-## Step 7: Report, release the lock, clean up
+## Step 6: Report, release the lock
 
 Give, as your final answer:
 - the report issue link;
 - the headline: time to fix against target, by severity, and how many alerts are past target;
 - each finding's title, grouped by area;
-- the skill-change PR link, or why there is none;
-- **Needs a person:** issues worth opening for the project findings (interactive: propose and
-  open them once confirmed).
+- **Needs a person:** each `skill_change` finding, with the command that approves it for `skill-changes`, which proposes it to mason's repository: `mason approve dependency-retrospective/<key>#<id> --project <project>`; and issues
+  worth opening for the project findings (interactive: propose and open them once confirmed).
 
 **Record how the run ended**, on every path, before releasing the lock: `mason run-end <RUN>
 --outcome done` when it published or changed something, `nothing_to_do` when there was

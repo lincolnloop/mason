@@ -84,6 +84,15 @@ class DeclarationTests(unittest.TestCase):
             (('sentry-errors',), ('code_fix',), 'each', ()),  # it reads no Sentry
         )
         self.assertNotIn('code_fix', skills.resolve('sentry-errors').workflow.acts_on_kinds)
+        changes = skills.resolve('skill-changes').workflow
+        self.assertEqual(
+            (changes.acts_on, changes.acts_on_kinds, changes.approval),
+            (
+                ('dependency-retrospective', 'code-review-retrospective', 'sentry-retrospective'),
+                ('skill_change',),
+                'each',
+            ),
+        )
         upgrades = skills.resolve('dependency-upgrades').workflow
         self.assertEqual(
             (upgrades.acts_on, upgrades.acts_on_kinds, upgrades.approval),

@@ -36,7 +36,7 @@ it goes into the PR.
 | `id` | Unique within the project. A lowercase slug. |
 | `fingerprint` | `area/slug`, stable across passes (`deps/<ecosystem>/<package>`), so the same package flagged in two passes is recognised as one. |
 | `source.process`, `source.refs` | What found it, and the alert numbers, as `dependabot#<N>`. |
-| `kind` | What happens next. `dependency` goes into the upgrade PR. `code_fix` goes into a fix PR (for an error, once a person approves it). `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line, a major bump, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective. |
+| `kind` | What happens next. `dependency` goes into the upgrade PR. `code_fix` goes into a fix PR (for an error, once a person approves it). `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line, a major bump, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective and made by `skill-changes` once a person approves it. |
 | `title`, `claim` | One line, then the specific claim the evidence supports. |
 | `severity` | `critical`, `important` or `suggestion`. |
 | `evidence[]` | Each item has a `ref` (file, alert, URL), a `note`, and a `status` of `verified` (checked against the files or the advisory) or `inferred`. |

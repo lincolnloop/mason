@@ -1,6 +1,6 @@
 ---
 name: sentry-retrospective
-description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as a PR when the evidence warrants it.'
+description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as findings when the evidence warrants it, which a person approves one by one for skill-changes to make.'
 version: 1.8.0
 metadata:
   mason-requires: '>=0.7,<0.8'
@@ -9,7 +9,6 @@ metadata:
   mason-kind: 'report'
   mason-produces: 'sentry-outcomes/2, finding/1'
   mason-category: 'errors'
-  mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
   mason-env: 'SENTRY_AUTH_TOKEN'
 ---
 
@@ -63,7 +62,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 | Leave the result for mason to keep (`result.json`) | Unattended |
 | Collect outcomes; read PRs, issues and Sentry | Unattended |
 | Open the report issue | Unattended: the report is the point |
-| Open a PR to this repository proposing a skill change | Unattended: a person merges it |
+| Propose a skill change, as a `skill_change` finding in the report | Unattended: a person approves each one, and `skill-changes` makes it |
 | Change the project's rules, or anything in Sentry | Confirm first; unattended, the report proposes it |
 | Merge anything | Never |
 
@@ -73,7 +72,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
    `mason config $PROJECT --section sentry-errors` and
    `mason config $PROJECT --section sentry-fixes`; stop if one is refused.
 2. `mason lock acquire $PROJECT sentry-retrospective`, and stop if it is refused. Release it
-   in Step 7 on every path out.
+   in Step 6 on every path out.
 3. `mason run-start $PROJECT sentry-retrospective`. `RUN` is the printed `dir`.
 
 ## Step 2: Choose the period
@@ -119,7 +118,9 @@ Also read edited and closed fix PRs (`edited`, `comments`): what did people chan
 
 A finding here is a `skill_change` to `skills/sentry-errors/SKILL.md` (a wrong diagnosis, a
 verdict that should have been `investigate`), `skills/sentry-fixes/SKILL.md` (how the fix was
-made) or the Sentry section of `docs/method.md`, in mason's repository. **The evidence bar:** the same problem in at least two fixes, or one
+made) or the Sentry section of `docs/method.md`, in mason's repository, saying exactly what to
+change: `skill-changes` (`../skill-changes/SKILL.md`) makes it once a person approves the
+finding. **The evidence bar:** the same problem in at least two fixes, or one
 fix whose failure the method clearly caused. It must hold for any project.
 
 ### The project: what keeps shipping?
@@ -188,13 +189,7 @@ mason keep $RUN --publish
 project's settings say (`[sentry-retrospective] publish`, by default an issue with the
 `automation` label). It prints the link.
 
-## Step 6: Propose skill changes
-
-Only for `skill_change` findings. The procedure is the dependency retrospective's Step 6
-(`../dependency-retrospective/SKILL.md`), with this skill's name, and the skill files the
-findings name as the files changed.
-
-## Step 7: Report, release the lock
+## Step 6: Report, release the lock
 
 **Record how the run ended**, on every path, before releasing the lock: `mason run-end <RUN>
 --outcome done` when it published or changed something, `nothing_to_do` when there was
@@ -202,9 +197,8 @@ nothing to do, or `failed` when it stopped on an error. `mason status` reads it 
 was done, what is due and what was missed.
 
 Give the report issue's link; how many fixes worked, didn't, and are still being watched; each
-finding by area; the skill-change PR link, or why there is none; and **Needs a person**: the
-project rules proposed, and triage issues left open. Then, on every path: remove `$RUN/hub` if
-it was created, and run `mason lock release $PROJECT sentry-retrospective`.
+finding by area; and **Needs a person**: each `skill_change` finding, with the command that approves it for `skill-changes`, which proposes it to mason's repository: `mason approve sentry-retrospective/<key>#<id> --project <project>`, the project rules proposed, and triage findings left undecided. Then, on every
+path, run `mason lock release $PROJECT sentry-retrospective`.
 
 ## Do not
 

@@ -1,7 +1,7 @@
 ---
 name: code-review-retrospective
-description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as a PR when a pattern holds across PRs, and proposes project rules where the project disagrees with the review.'
-version: 1.8.0
+description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as findings when a pattern holds across PRs (a person approves each one for skill-changes to make), and proposes project rules where the project disagrees with the review.'
+version: 1.9.0
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the code review retrospective for this project'
@@ -9,7 +9,6 @@ metadata:
   mason-kind: 'report'
   mason-produces: 'review-outcomes/1, finding/1'
   mason-category: 'reviews'
-  mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
 ---
 
 # Code review retrospective
@@ -49,7 +48,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 | Leave the result for mason to keep (`result.json`) | Unattended |
 | Collect outcomes; read PRs, reviews and comments | Unattended |
 | Open the report issue | Unattended: the report is the point |
-| Open a PR to this repository proposing a review-skill change | Unattended: a person merges it |
+| Propose a review-skill change, as a `skill_change` finding in the report | Unattended: a person approves each one, and `skill-changes` makes it |
 | Change the project's own rules (its conventions, knowledge skills, `AGENTS.md`) | Confirm first; unattended, the report proposes it |
 | Merge anything, or reply on the reviewed PRs | Never |
 
@@ -58,7 +57,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 1. `mason config $PROJECT --section code-review-retrospective`, and stop if it is refused.
    `mason config $PROJECT --section code-review` gives the project's `knowledge` skills.
 2. `mason lock acquire $PROJECT code-review-retrospective`, and stop if it is refused.
-   Release it in Step 7 on every path out.
+   Release it in Step 6 on every path out.
 3. `mason run-start $PROJECT code-review-retrospective`. `RUN` is the printed `dir`.
 
 ## Step 2: Choose the period
@@ -120,7 +119,8 @@ and something should change.
 
 A finding here is a `skill_change`: a specific change to
 `skills/code-review/SKILL.md` or the code-review section of `docs/method.md`, in mason's
-repository.
+repository, saying exactly what to change: `skill-changes` (`../skill-changes/SKILL.md`) makes
+it once a person approves the finding.
 **The evidence bar:** the same problem on at least two PRs. It must hold for any project, since
 the skill is shared. Use `fingerprint: skill/<slug>`.
 
@@ -130,8 +130,8 @@ A correction that is about this project's choices ("we do X here on purpose"), n
 in general, belongs in the project's own rules: one of its `conventions` documents or `knowledge`
 skills, or its `AGENTS.md`. Write it as an `investigate` finding with `fingerprint: rules/<slug>`. Name the
 skill or file, and give the rule as it should be written, with the PRs that show it.
-Interactive: offer to open a PR to the project with the rule, once confirmed. This is how the
-review learns a project's conventions without the shared skill becoming project-specific.
+The report proposes it, and a person makes it. This is how the review learns a project's
+conventions without the shared skill becoming project-specific.
 
 ### Compare with the last retrospective
 
@@ -172,13 +172,7 @@ mason keep $RUN --publish
 project's settings say (`[code-review-retrospective] publish`, by default an issue with the
 `automation` label). It prints the link.
 
-## Step 6: Propose skill changes
-
-Only for `skill_change` findings. The procedure is the dependency retrospective's Step 6
-(`../dependency-retrospective/SKILL.md`), with this skill's name and
-`skills/code-review/SKILL.md` as the file changed.
-
-## Step 7: Report, release the lock
+## Step 6: Report, release the lock
 
 **Record how the run ended**, on every path, before releasing the lock: `mason run-end <RUN>
 --outcome done` when it published or changed something, `nothing_to_do` when there was
@@ -186,9 +180,7 @@ nothing to do, or `failed` when it stopped on an error. `mason status` reads it 
 was done, what is due and what was missed.
 
 Give the report issue's link; how many findings were posted and acted on, by category; each
-finding of this run by area; the skill-change PR link, or why there is none; and **Needs a
-person**: the project rules proposed. Then, on every path: remove `$RUN/hub` if it was created,
-and run `mason lock release $PROJECT code-review-retrospective`.
+finding of this run by area; and **Needs a person**: each `skill_change` finding, with the command that approves it for `skill-changes`, which proposes it to mason's repository: `mason approve code-review-retrospective/<key>#<id> --project <project>`, and the project rules proposed. Then, on every path, run `mason lock release $PROJECT code-review-retrospective`.
 
 ## Do not
 

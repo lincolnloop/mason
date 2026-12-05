@@ -101,14 +101,15 @@ cover.
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | the month's assessment issue, with `assessment`, `finding`s and `run` embedded | built |
 | Upgrade | `dependency-upgrades` | the latest assessment, from mason's store (`workflows.md` §13.3); the project | a PR with `change`, `finding`s and `run` embedded | built |
 | Decide | a merge skill | the PR's embedded `change`, its CI status, the project's merge policy | merged, or a comment saying why not | not built |
-| Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue; a PR to this repo proposing skill changes | built |
+| Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue, with skill changes proposed as findings | built |
 | Report | `dependency-report` | `dependency-report`: one month of the alert history, counted with the same rules as `outcomes` | a post in the project's Discussions, for the people it answers to | built |
 | Review | `code-review` | one PR: its diff annotated with coordinates, the previous review, replies since | `review` and one posted review, a `COMMENT` | built |
 | Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a triage issue of the new findings, each with a verdict (`workflows.md` §14.4) | built |
 | Fix | `sentry-fixes` | the triage findings a person approved, one by one, from mason's store | a fix PR for one finding, with `change` and `finding` embedded, that refers to its triage | built |
-| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue; a PR to this repo proposing skill changes; proposed project rules | built |
+| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue, with skill changes proposed as findings; proposed project rules | built |
 | Assess | `assessment` | the developer's brief; the project, read-only | a note in mason, `proposed` (`workflows.md` §13.8) | built |
-| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue; a PR to this repo proposing review-skill changes; proposed project rules | built |
+| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue, with review-skill changes proposed as findings; proposed project rules | built |
+| Improve | `skill-changes` | the `skill_change` findings a person approved, one by one, from the retrospectives | a PR to mason's repository making exactly those changes | built |
 
 The PR is the hand-off between steps. Everything the next step needs is in it, in a form a
 script can read:
@@ -152,8 +153,9 @@ monthly), and it learns from outcomes rather than opinions:
 - **Process:** time to fix by severity against the project's targets, and where the time went
   (no run, a PR waiting for review, a package that wasn't easy, or fixed some other way).
 - **The skill:** CI failures, edits before merge, closed PRs and reverts on its PRs. A pattern
-  across PRs becomes a proposed change to the skill, as a PR to this repository that a person
-  merges. That is how the method in `method.md` keeps improving.
+  across PRs becomes a proposed change to the skill, a `skill_change` finding. A person approves
+  each one, and `skill-changes` makes it, as a PR to this repository that a person merges
+  (`workflows.md` §14.6). That is how the method in `method.md` keeps improving.
 - **The project:** stale, deprecated or archived packages, and packages that keep producing
   alerts.
 

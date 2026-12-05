@@ -1045,7 +1045,26 @@ mason run assessment --project acme/app --finding sentry-errors/production-2026-
 - Any workflow that takes a brief can take `--finding`: a dependency finding marked
   `investigate` (an end-of-life line, a blocked range) works the same way.
 
-### 14.6 Plan
+### 14.6 Skill changes
+
+*Built in 0.7 (plan step 22).*
+
+The retrospectives opened pull requests to mason's repository themselves, unattended, when their
+evidence met a bar. A lesson from a retrospective rests on its evidence and on judgement, with
+no measure that says it is safe, so it is approved like any other finding.
+
+- **A retrospective proposes, as a `skill_change` finding** in its report, saying exactly what to
+  change, and lists the command that approves each. It no longer clones mason's repository or
+  runs its checks, so it no longer needs the tools to.
+- **`skill-changes` makes the approved ones** (`mason-acts-on: 'dependency-retrospective,
+  code-review-retrospective, sentry-retrospective: skill_change'`, approval `each`): one
+  retrospective's approved findings per run, in a clone of mason's repository (`mason source`),
+  one commit each, with mason's checks passing. Its change names mason's repository as its
+  `project`, so the `pull-request` target opens the PR there, without the project's label.
+- **A project rule a retrospective proposes stays a proposal** in the report, for a person to
+  make: it changes the project's own conventions.
+
+### 14.7 Plan
 
 | Step | Change | Behaviour seen by a developer |
 |---|---|---|
@@ -1053,3 +1072,24 @@ mason run assessment --project acme/app --finding sentry-errors/production-2026-
 | 19 | `mason-acts-on`, `mason-approval`; `mason approve` and `dismiss` for findings; `mason findings --for`; the inbox lists findings waiting (built) | a change workflow acts only on what was approved, or is safe by a measure |
 | 20 | `sentry-errors` triages only, with verdicts and classes; `sentry-fixes`; `sentry-outcomes/2` by class; `results get --file` (built) | no Sentry fix without an approval; fixes counted by class |
 | 21 | `mason run <workflow> --finding <address>`: a brief made from a finding (built) | an unclear finding is investigated, and the next triage reads what was found |
+| 22 | the retrospectives propose skill changes as findings; `skill-changes` makes the approved ones (built) | no workflow changes code, a project's or mason's, without an approval or a measure |
+
+### 14.8 What every workflow now looks like
+
+| Workflow | Finds or changes | Its result | Published to, by default | Acts on |
+|---|---|---|---|---|
+| `dependency-assessment` | finds | `assessment/1`, findings | `issue` | |
+| `dependency-upgrades` | changes | `change/1`, findings | `pull-request` | `dependency` findings in the latest assessment: the version numbers are the measure |
+| `dependency-report` | finds | `dependency-report/1` | `discussion` | |
+| `dependency-retrospective` | finds | `outcomes/2`, findings | `issue` | |
+| `code-review` | finds | `review/1` | `review` | |
+| `code-review-retrospective` | finds | `review-outcomes/1`, findings | `issue` | |
+| `sentry-errors` | finds | findings, the events read | `issue` | |
+| `sentry-fixes` | changes | `change/1`, finding | `pull-request` | `code_fix` findings a person approved |
+| `sentry-retrospective` | finds | `sentry-outcomes/2`, findings | `issue` | |
+| `skill-changes` | changes | `change/1`, findings | `pull-request` (mason's repository) | `skill_change` findings a person approved |
+| `assessment` | finds | a note | (none: `mason publish notes/<key>`) | a brief, or a finding to investigate |
+
+Adding a workflow is choosing a row: what it finds or changes, the schema its result holds, and
+where that is published by default. A change workflow also says what it acts on, and how those
+findings are approved.

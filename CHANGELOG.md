@@ -72,6 +72,10 @@ its skills from the same tag: each skill states the mason versions it works with
 - A finding whose cause isn't clear is investigated: `mason run assessment --project
   <group>/<name> --finding sentry-errors/<key>#<id>` makes the brief from the finding (add your
   own with `--brief`), and tags the note with its fingerprint, so the next triage reads it.
+- The retrospectives propose skill changes as `skill_change` findings in their report, and no
+  longer open pull requests to mason's repository themselves. A new workflow, skill-changes,
+  makes the ones you approve, one retrospective's at a time, with mason's checks passing, and
+  mason opens the PR in mason's repository.
 
 ## 0.6.0
 
