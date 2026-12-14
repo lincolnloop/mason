@@ -79,6 +79,22 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 - **The pack format:** a Python package adding its commands and schemas
   to `mason` (`uv tool install mason --with <pack>`), its skills installed with `mason skills
   install`, one version range for both, which `mason doctor` checks.
+- **Dependencies is the first pack.** Its four workflows work as a unit: the upgrades act on
+  the assessment's findings, the report counts with the retrospective's rules, and the
+  retrospective judges the upgrade pull requests. The pack holds:
+  - the skills `dependency-assessment`, `dependency-upgrades`, `dependency-report` and
+    `dependency-retrospective`;
+  - the commands only they use (`alerts`, `deps-diff`, `alerts-closed`, `render-assessment`,
+    `render-stopped`, `collect-report`, `collect-outcomes` and their renderers);
+  - the schemas `assessment/1`, `dependency-report/1` and `outcomes/2`;
+  - the code behind them (`deps.py`, `assessment.py`, `outcomes.py`, `report.py`, and the
+    dependency parts of `collect.py` and `render.py`).
+
+  It is installed, versioned and checked by `mason doctor` as one, and the hand-off from the
+  assessment to the upgrades becomes the pack's own contract rather than the engine's.
+  `skill-changes` stays in mason, since it acts on every pack's retrospective, as do the store,
+  publishing, the inbox, scheduling and the generic commands (`keep`, `results get`,
+  `findings`, `validate`).
 - **mason's own packs move to their own repositories** (dependencies, Sentry, code review,
   assessment) once their commands and schemas stop changing every release. Until then they ship
   with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's
