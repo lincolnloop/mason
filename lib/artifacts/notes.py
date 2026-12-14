@@ -1,5 +1,5 @@
 """Analyses and assessments a developer keeps, out of the project's history: `mason note`
-(docs/workflows.md §8.5).
+(docs/workflows.md §9.1).
 
 A note is a result with no workflow behind it: `results/<group>/<name>/notes/<date>-<slug>/`,
 holding `note.md` and the same `meta.json` as any result, plus a status, tags and links. So

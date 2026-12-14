@@ -1,4 +1,4 @@
-"""`result/1`: what a run leaves for mason to keep, and keeping it (docs/workflows.md §13.2).
+"""`result/1`: what a run leaves for mason to keep, and keeping it (docs/workflows.md §6.2).
 
 A skill decides what its result says; saving it is mason's. So a skill doesn't call
 `save-result` itself: it leaves a manifest, `<run>/result.json`, naming the result's key, its
@@ -11,7 +11,7 @@ first schema must be there, the others may be. A workflow that declares it and e
 without a result is refused, so a skill swapped for another can't leave a run without one.
 
 A manifest with `"as": "note"` is saved as a note instead (`notes.py`), with status `proposed`:
-an analysis started by mason (docs/workflows.md §13.8). Its key is made from the date and title,
+an analysis started by mason (docs/workflows.md §9.2). Its key is made from the date and title,
 and it has a body only.
 
 Keeping is recorded beside the manifest (`result.kept.json`), so `keep` then `run-end` saves once.

@@ -1,4 +1,4 @@
-"""Where the store is: one setting for every project (docs/workflows.md §13.9)."""
+"""Where the store is: one setting for every project (docs/workflows.md §7.2)."""
 
 import os
 import shutil

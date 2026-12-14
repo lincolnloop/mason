@@ -1,5 +1,5 @@
 """Publishing on its own timing, "what changed" at publish time, and the PDF target
-(docs/workflows.md §13.4, §13.5)."""
+(docs/workflows.md §8.2, §13.5)."""
 
 import json
 import os

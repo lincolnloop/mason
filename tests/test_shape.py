@@ -1,5 +1,5 @@
 """One shape for every workflow: a run keeps a result, and mason publishes it, whether it is a
-report, a review or a change (docs/workflows.md §14)."""
+report, a review or a change (docs/workflows.md §1)."""
 
 import json
 import os

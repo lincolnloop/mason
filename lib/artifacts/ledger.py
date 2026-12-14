@@ -1,5 +1,5 @@
 """What was done, what is due, and what was missed: `mason status`, `due`, `overdue`, `history`
-(docs/workflows.md §9).
+(docs/workflows.md §11).
 
 Nothing here is kept by hand. A workflow's schedule (its skill's default, or the project's
 settings) gives its slots: a key and a time each is due. The ledger is what this machine knows

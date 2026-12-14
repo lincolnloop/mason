@@ -1,4 +1,4 @@
-"""Schedules and calendar periods (docs/workflows.md §9).
+"""Schedules and calendar periods (docs/workflows.md §11).
 
 A schedule says how often a workflow runs on a project, and when in each interval:
 

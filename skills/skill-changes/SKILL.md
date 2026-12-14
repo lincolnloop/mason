@@ -21,7 +21,7 @@ retrospectives find what the skills got wrong, and record each lesson as a `skil
 finding in their report; a person reads the report and approves each finding they agree with
 (`mason approve <retrospective>/<key>#<id>`). This skill makes those changes, and nothing else:
 a retrospective's lesson rests on its evidence and a person's judgement, not on a measure that
-says it is safe (`docs/workflows.md` §14).
+says it is safe (`docs/workflows.md` §1).
 
 **The change is this workflow's result:** mason keeps it and publishes it as the pull request,
 in mason's repository (`[skill-changes] publish`, `pull-request`), as it publishes every

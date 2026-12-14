@@ -34,7 +34,7 @@ workflow's result. Reviewing, merging and reporting are separate steps, done by 
 another agent that reads the PR.
 
 **Why no approval is needed.** A change workflow acts only on findings a person approved, one
-by one, or that an independent measure says are safe (`docs/workflows.md` §14). This one has
+by one, or that an independent measure says are safe (`docs/workflows.md` §1). This one has
 such a measure: the assessment calls an upgrade `easy` only when a released version fixes it
 without a major bump or a forced range, and the validator holds every finding it acts on to
 that.

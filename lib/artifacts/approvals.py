@@ -1,6 +1,6 @@
 """Findings a change workflow may act on: approved by a person, one by one, or, where the
 workflow that found them has an independent measure of what is safe, all of the kinds it acts
-on (docs/workflows.md §14.3).
+on (docs/workflows.md §10).
 
 A change workflow declares the results it acts on, and how its findings are approved:
 
@@ -215,7 +215,7 @@ def _rank(c: Candidate) -> tuple[int, int, int, str]:
 def investigation(
     result: results.Result, found: Mapping[str, Any], added: str | None = None
 ) -> str:
-    """The brief for investigating a finding whose cause isn't clear (docs/workflows.md §14.5):
+    """The brief for investigating a finding whose cause isn't clear (docs/workflows.md §9.3):
     the finding as recorded, what the investigation should settle, and the developer's own words,
     if any. The note it keeps is tagged with the fingerprint, so the workflow that found it reads
     the note on its next run."""

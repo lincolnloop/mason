@@ -7,7 +7,7 @@ The facts the Sentry retrospective judges, collected by a script:
   and its **signal**: for every Sentry issue the fix was meant to quiet, the issue's last event,
   and whether that came after the fix was merged and deployed;
 - the same, counted by class: the evidence for whether fixes of one class can ever be trusted
-  more than one approval at a time (docs/workflows.md §14.1);
+  more than one approval at a time (docs/workflows.md §1);
 - each triage issue the workflow opened, and whether it is still open;
 - how many issues are unresolved now, by environment.
 

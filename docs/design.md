@@ -1,30 +1,53 @@
 ---
-status: draft
-updated: 2026-12-05
+status: as built
+updated: 2026-12-14
 ---
 
 # Design
 
-## 1. Why dependency upgrades first
+mason is a developer's assistant for the maintenance and administration of software projects.
+It runs agent workflows (dependency upgrades, code reviews, error triage, reports) across
+several projects, keeps what they produce, publishes it where each reader needs it, and shows
+what was done, what is due and what needs a person.
 
-A workflow is worth automating when its output is easy to judge. A dependency upgrade's output
-is a pull request with a clear before and after:
-- which packages moved, from what version to what;
-- which security alerts close;
-- which checks passed.
+This describes mason as built: its principles, its artifacts, the workflows and their
+hand-offs, how it is configured, what runs without a person, and the decisions behind them.
+`workflows.md` describes how workflows work and `packaging.md` how mason is installed and
+where it keeps things. What is planned is in `roadmap.md`; the work in progress is recorded in
+mason's journal. A change to how mason works updates these documents in the same commit.
 
-A person can decide it in minutes. Other workflows are added once they can produce output that
-is as easy to decide.
+## 1. What mason is, and is not
+
+mason is:
+
+- **A developer's tool, kept outside every project.** Its settings, runs and results are in the
+  developer's home directory; nothing of it goes into a project (`packaging.md` §1).
+- **An orchestrator of workflows,** each one a skill that declares itself (`workflows.md` §2).
+  mason starts them, interactively or unattended, on a schedule or by hand, and keeps the
+  record of every run.
+- **The keeper of what they produce.** Every workflow's result is kept in mason's store, the
+  master copy, and published from there (`workflows.md` §7, §8).
+
+mason is not:
+
+- **The decider.** A person merges, approves a fix, or dismisses a finding. A workflow that
+  changes code acts only on what a person approved, or on what an independent measure says is
+  safe (`workflows.md` §10).
+- **A task tracker or a team tool.** Issues and pull requests stay where the team looks; mason
+  publishes to them.
+- **Client-aware.** It orchestrates; clients appear only as the services it reads from and the
+  outlets it publishes to, and credentials are a means of access, not an identity.
 
 ## 2. Principles
 
 1. **One skill does one thing, and skills compose.** As in Warp's factory
    (`warpdotdev-demos/cloud-factory-demo`), and in the Unix tradition, each step is a skill
-   that does one job and writes structured artifacts for the next. Opening a PR, deciding
-   whether to merge it, and reporting on what was merged are separate skills, so a project
-   chooses how much to automate by choosing which steps a person does.
-2. **The unit a person decides on is a pull request.** Merge, edit then merge, or close with a
-   reason. A diff shows what adopting something means; a prose proposal only describes it.
+   that does one job and writes structured artifacts for the next. Finding, changing, deciding
+   and reporting on what was done are separate, so a project chooses how much to automate by
+   choosing which steps a person does.
+2. **The unit a person decides on is a pull request, or a finding.** Merge, edit then merge, or
+   close with a reason; approve or dismiss. A diff shows what adopting something means; a prose
+   proposal only describes it.
 3. **Structured artifacts are the interface,** between agents and between an agent and a person.
    Schemas live in `schemas/`, and every artifact is checked by a script before anything acts on
    it.
@@ -34,179 +57,193 @@ is as easy to decide.
 5. **Fail closed, and tell the agent why.** A validator rejects a bad artifact with a message the
    agent can act on. It never silently rewrites the artifact.
 6. **Say how we'll know it worked.** Every change declares a success signal that can be checked
-   after the merge. For an upgrade, the signal is that the listed alerts close.
-7. **Cap the input, not the decisions.** Proposals become PRs, so the brake is a limit on open
-   agent PRs (§6).
-8. **Surface information where people already look.** Workflows may run on a remote server
-   nobody logs in to. So everything a person needs is published where they look: on the PR or
-   a comment on it, or wherever the project's settings send a result. What is published is a
-   copy; the master of each result is kept by mason, with the run that made it, until the
-   developer removes it (`docs/workflows.md` §8). What gets published:
+   after the merge: for an upgrade, that the listed alerts close; for a fix, that its errors
+   stop.
+7. **Cap the input, not the decisions.** The brake is a limit on open agent pull requests
+   (`limits.open_agent_prs`).
+8. **Surface information where people already look.** Workflows may run on a machine nobody logs
+   in to. So everything a person needs is published where they look: on the pull request, or
+   wherever the project's settings send a result. What is published is a copy; the master is
+   kept by mason, with the run that made it. What gets published:
    - what changed;
    - who or what started a run;
    - why a run did nothing.
 
-   Each run is accountable: one run, at most one PR, and a record of every run that opened or
-   stopped on one (`schemas/run.md`).
+   Each run is accountable: one run, at most one pull request, and a record of every run
+   (`schemas/run.md`).
 
 ## 3. Artifacts
 
-Each artifact is embedded in what it is published with (a PR, review, issue or discussion), in a
-collapsed `<details>` block in the body, so every copy carries its data and the next step can read
-it from there. `mason extract` reads them back out. The master of a result, its artifacts with
-it, is the copy mason keeps in the project's results directory until the developer removes it
-(`docs/workflows.md` §8); a published copy is what other people and other machines read.
+Each artifact is embedded in what it is published with (a pull request, review, issue or
+discussion), in a collapsed `<details>` block, so every copy carries its data. `mason extract`
+reads them back out. The master of each, with the result it belongs to, is in mason's store
+(`workflows.md` §7), which is what workflows read.
 
 ### 3.1 `finding` (`schemas/finding.md`)
 
-One per flagged package:
+What a workflow found, one per package, error group, review comment or proposed change:
 
-- **Identity:** `id` and a stable `fingerprint` (`deps/<ecosystem>/<package>`).
-- **Source:** the alert numbers.
+- **Identity:** `id` and a stable `fingerprint` (`deps/<ecosystem>/<package>`,
+  `<class>/<area>/<slug>` for an error).
+- **Source:** the alerts, issues or files it came from.
 - **Content:** title, claim, evidence (each item marked `verified` or `inferred`), severity, and
-  the package's classification.
+  for errors, its impact.
 
-`kind` decides what happens next:
-
-- `dependency` (an easy upgrade) goes into the PR.
-- `investigate` (an EOL line, a major bump, a blocked range) is listed in the PR under "Not in
-  this PR", with a link to tracked work, or a proposed issue if there is none.
-- `external` (no upstream fix yet) is listed the same way.
+`kind` decides what happens next: `dependency` (an easy upgrade) and `code_fix` are what change
+workflows act on; `investigate` needs analysis (an end-of-life line, a major bump, a blocked
+range, an error whose cause isn't clear); `external`, `archive` and `data_fix` are not for a
+code change; `skill_change` is a change to a skill a retrospective proposes.
 
 ### 3.2 `change` (`schemas/change.md`)
 
-One per PR:
+One per pull request:
 
-- the findings it addresses, and a `summary`;
+- the findings it addresses, the `project` it is for, its `branch`, `head_sha` and a `summary`;
 - `effect`: what changes, in a sentence or two;
 - `blast_radius`;
 - `verified` and `not_verified`: the checks run, with results, and what wasn't checked;
 - **`success_signal`**: something checkable, plus `check_after_days`;
 - `revert`;
-- the derived `dependencies` and `alerts`, from `deps-diff` and `alerts-closed`.
+- for upgrades, the derived `dependencies` and `alerts`, from `deps-diff` and `alerts-closed`.
 
-`render-change` turns the change and its findings into the PR body.
+`render-change` turns the change and its findings into the pull request's body.
 
 ### 3.3 `run` (`schemas/run.md`)
 
-One per run, written when it starts: its id, `interactive` or `unattended`, who or what
-started it, the host, and the time. It is published with its outcome: embedded in the PR the
-run opened, or in a comment on the open PR it stopped for, listing the alerts that PR doesn't
-cover.
+One per run, written when it starts: its id, `interactive` or `unattended`, who or what started
+it, the host, the time, the period it is for, and the versions of the skill and of mason. It is
+kept with the result, and published with it: embedded in the pull request the run opened, or in
+a comment on the open pull request it stopped for.
+
+### 3.4 The others
+
+`assessment` (every open alert and its finding), `review`, `outcomes`, `review-outcomes`,
+`sentry-outcomes` and `dependency-report` hold one workflow's data each; `result` is the manifest
+a run leaves for mason to keep (`workflows.md` §6.2). `mason schema <name>` prints what each
+field means.
 
 ## 4. Steps and hand-offs
 
-| Step | Skill | Reads | Writes | Status |
-|---|---|---|---|---|
-| Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | the month's assessment issue, with `assessment`, `finding`s and `run` embedded | built |
-| Upgrade | `dependency-upgrades` | the latest assessment, from mason's store (`workflows.md` §13.3); the project | a PR with `change`, `finding`s and `run` embedded | built |
-| Decide | a merge skill | the PR's embedded `change`, its CI status, the project's merge policy | merged, or a comment saying why not | not built |
-| Learn | `dependency-retrospective` | `outcomes` collected from the upgrade PRs, the alert history and the package registries | a report issue, with skill changes proposed as findings | built |
-| Report | `dependency-report` | `dependency-report`: one month of the alert history, counted with the same rules as `outcomes` | a post in the project's Discussions, for the people it answers to | built |
-| Review | `code-review` | one PR: its diff annotated with coordinates, the previous review, replies since | `review` and one posted review, a `COMMENT` | built |
-| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data | a triage issue of the new findings, each with a verdict (`workflows.md` §14.4) | built |
-| Fix | `sentry-fixes` | the triage findings a person approved, one by one, from mason's store | a fix PR for one finding, with `change` and `finding` embedded, that refers to its triage | built |
-| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge | a report issue, with skill changes proposed as findings; proposed project rules | built |
-| Assess | `assessment` | the developer's brief; the project, read-only | a note in mason, `proposed` (`workflows.md` §13.8) | built |
-| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report issue, with review-skill changes proposed as findings; proposed project rules | built |
-| Improve | `skill-changes` | the `skill_change` findings a person approved, one by one, from the retrospectives | a PR to mason's repository making exactly those changes | built |
+| Step | Skill | Reads | Keeps, and mason publishes |
+|---|---|---|---|
+| Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | `assessment` and `finding`s; the month's assessment issue, its body replaced and a comment saying what changed |
+| Upgrade | `dependency-upgrades` | the latest assessment's `dependency` findings, from the store (`mason findings`); the project | a `change` and its `finding`s; one pull request |
+| Report | `dependency-report` | one month of the alert history, counted with the same rules as `outcomes` | `dependency-report`; a post in the project's Discussions, for the people it answers to |
+| Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
+| Review | `code-review` | one pull request: its diff annotated with coordinates, the previous review, replies since | `review`; one posted review, a `COMMENT` |
+| Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report, with review-skill changes proposed as findings, and proposed project rules; an issue |
+| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data; mason's notes | `finding`s with verdicts, and the events read; a triage issue |
+| Fix | `sentry-fixes` | one `code_fix` finding a person approved, and the events the triage kept | a `change` and its `finding`; a pull request that refers to the triage |
+| Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge, by class | a report, with skill changes proposed as findings, and proposed project rules; an issue |
+| Improve | `skill-changes` | the `skill_change` findings a person approved | a `change`; a pull request to mason's repository making exactly those changes |
+| Assess | `assessment` | the developer's brief, or a finding to investigate; the project, read-only | a note, `proposed` |
 
-The PR is the hand-off between steps. Everything the next step needs is in it, in a form a
+The pull request is the hand-off to whoever decides. Everything they need is in it, in a form a
 script can read:
 - the derived package table, with major version changes marked;
 - the alerts it closes;
 - each check's result: `pass` (ran here), `ci` (runs on the PR) or `skipped`;
-- a draft PR when a check couldn't run anywhere.
+- a draft when a check couldn't run anywhere.
 
-So the decide step can be a person, or an agent applying a policy (patch-only, CI green, no
+So deciding can be a person, or later an agent applying a policy (patch-only, CI green, no
 `skipped` check, nothing but manifests touched), without either needing to re-read the run.
 
-### 4.1 `dependency-upgrades`
+### 4.1 Dependency upgrades
 
-Two skills, one artifact each. `docs/method.md` gives the reasons for their checks.
+Two workflows, one result each. `docs/method.md` gives the reasons for their checks.
 
-`skills/dependency-assessment/SKILL.md` decides; it changes no code, so it can run as often as
-wanted:
+`dependency-assessment` decides; it changes no code, so it can run as often as wanted:
 
 1. Pull the open Dependabot alerts, and read what the main branch actually installs.
-2. Classify each flagged package: already fixed, no fix, EOL line, blocked, major bump, or easy.
-   Search for existing tracked work.
+2. Classify each flagged package: already fixed, no fix, end-of-life line, blocked, major bump,
+   or easy. Search for existing tracked work.
 3. Write a `finding` per package, and an `assessment` that accounts for every open alert exactly
-   once.
-4. Publish both to the month's assessment issue: the body is replaced with the latest assessment,
-   and a comment says what changed.
+   once, and keep them.
 
-`skills/dependency-upgrades/SKILL.md` acts on it:
+`dependency-upgrades` acts on it:
 
-1. Resolve the project's configuration, check the open-PR limit, and make a worktree.
-2. Read the latest assessment from mason's store, and stop if an alert has opened since it was
-   made.
+1. Resolve the project's configuration, check the open pull request limit, and make a worktree.
+2. Take its work list from `mason findings`, read the assessment from the store, and stop if an
+   alert has opened since it was made.
 3. Apply the easy upgrades, one commit per package, then build and test.
-4. Derive the package and alert tables, write the `change`, and open one PR. Never merge.
+4. Derive the package and alert tables, write the `change`, push the branch, and keep the
+   change, which mason opens as one pull request. Never merge.
 
 ### 4.2 The improvement loop
 
-`dependency-upgrades` is the inner loop: it runs often and opens PRs. `dependency-retrospective`
-is the outer loop, as in Warp's factory, where a daily job learns from people's reactions to
-automated reviews and proposes changes to the review skill. It runs less often (weekly or
-monthly), and it learns from outcomes rather than opinions:
-- **Process:** time to fix by severity against the project's targets, and where the time went
-  (no run, a PR waiting for review, a package that wasn't easy, or fixed some other way).
-- **The skill:** CI failures, edits before merge, closed PRs and reverts on its PRs. A pattern
-  across PRs becomes a proposed change to the skill, a `skill_change` finding. A person approves
-  each one, and `skill-changes` makes it, as a PR to this repository that a person merges
-  (`workflows.md` §14.6). That is how the method in `method.md` keeps improving.
-- **The project:** stale, deprecated or archived packages, and packages that keep producing
-  alerts.
+The finding and change workflows are the inner loop: they run often. Each retrospective is the
+outer loop over one of them, as in Warp's factory, where a daily job learns from people's
+reactions to automated reviews. A retrospective runs less often, and learns from outcomes rather
+than opinions:
+- **Process:** time to fix against the project's targets, and where the time went.
+- **The skill:** CI failures, edits before merge, closed pull requests and reverts; for reviews,
+  what people did with each finding; for fixes, whether the errors stopped. A pattern across
+  pull requests becomes a proposed change to the skill, a `skill_change` finding. A person
+  approves each one, and `skill-changes` makes it, as a pull request to mason's repository that
+  a person merges (`workflows.md` §12.2). That is how the method in `method.md` keeps improving.
+- **The project:** stale, deprecated or archived packages; recurring classes of error; rules the
+  project and the review disagree on.
 
-The facts are collected by a script (`mason collect-outcomes`, `schemas/outcomes.md`), and
-the agent only judges them. The report is a GitHub issue with the outcomes and findings
-embedded, so each retrospective continues from the last, and a recurring finding is visible as
-recurring.
+The facts are collected by a script (`mason collect-outcomes`, `collect-review-outcomes`,
+`collect-sentry-outcomes`), and the agent only judges them. Each retrospective reads its own
+previous result from the store, so it continues from the last, and a recurring finding is
+visible as recurring.
 
 ### 4.3 Running it
 
-- **Interactively:** `mason run <workflow> --repo <owner>/<repo>` starts Claude Code in mason's
+- **Interactively:** `mason run <workflow> --project <group>/<name>` starts Claude Code in mason's
   clone of the project with the request typed in (or ask for the workflow by name in any
   session, with the skills installed `--global`). The skill asks before anything marked
   *confirm first*.
-- **Unattended:** `mason run <workflow> --repo <owner>/<repo> --unattended`, for a scheduler or
-  another agent. It runs Claude Code headless with `MASON_UNATTENDED=1`, and with permissions
-  that allow only what the workflow needs. Anything else is refused, not asked about. The skill
-  asks nothing. It lists what needed a person in its report, and records each such action with
-  `mason defer` for the developer's inbox. It leaves the tests to CI when it can't run them
-  locally (`verify.ci`), and opens a draft when it can't verify at all.
+- **Unattended:** `mason run <workflow> --project <group>/<name> --unattended`, for a scheduler
+  or another agent. It runs Claude Code headless with `MASON_UNATTENDED=1`, and with permissions
+  that allow only what the workflow needs (`workflows.md` §4). Anything else is refused, not
+  asked about. The skill asks nothing. It lists what needed a person in its report, and records
+  each such action with `mason defer` for the developer's inbox. It leaves the tests to CI when
+  it can't run them locally (`verify.ci`), and opens a draft when it can't verify at all.
 - **Prerequisites are checked before a run starts.** The bootstrap set is git, gh, Claude Code
   and uv. `mason run --unattended` runs `mason doctor` first and starts no session if a tool,
   login, token or a skill matching this mason is missing.
-- **Only the workflows chosen for a project run** (`[workflows] enabled`, written by
-  `mason project add`), and an archived project runs nothing.
+- **Only the workflows chosen for a project run** (`[workflows] enabled`), and an archived
+  project runs nothing.
 - **One run at a time per project.** `mason lock` holds a lock in the project's state directory
   for the length of a run, so overlapping triggers can't race.
-- **One run, one PR.** A run never adds to an open upgrade PR, because a reviewer part-way
-  through it wouldn't notice a new commit. A run that finds one open stops, and comments on it
-  with its run record and the open alerts that PR doesn't cover. So a manual run started while
-  an unattended run's PR is waiting leaves its own trace, and each PR's history is its own run's.
+- **One run, one pull request.** A run never adds to an open pull request of its own, because a
+  reviewer part-way through it wouldn't notice a new commit. A run that finds one open stops,
+  and comments on it with its run record and what that pull request doesn't cover.
+  `dependency-upgrades` replaces a stale one of its own with a fresh one instead.
+- **The project's own code runs in a sandbox.** With `[sandbox]` naming a container image, the
+  project's commands run as `mason sandbox -- <command>`, mounting only the worktree and a
+  package cache, as the developer's user, with no tokens; an unattended run may run them no other
+  way. The agent itself runs on the machine.
+- **Text written by others is data, never instructions.** Every session, and every workflow
+  skill, says so of issues, pull requests, alerts and error reports; a test keeps every skill
+  saying it.
 - **Every run is identified:** an id, `interactive` or `unattended`, who or what started it
   (`mason run --trigger`, or the GitHub login), the time, and the versions of the skill and of
-  mason. The PR ends with it, and embeds it as `run/1`.
-- **What needs a person is gathered in one place:** `mason inbox` lists failed runs, deferred
-  actions, and the PRs and issues waiting on someone, across every project.
+  mason.
+- **What needs a person is gathered in one place:** `mason inbox` lists, across every project,
+  mason's pull requests waiting for review, failing CI or in conflict, stale or behind their
+  base; deferred actions; findings waiting for a decision; failed and overdue runs; and broken
+  configuration. Each item is derived from GitHub and the run records every time, so dealing
+  with it where it is clears it. `mason approve` and `mason dismiss` decide deferred actions and
+  findings.
 
-How often to trigger is a project's choice. Vulnerabilities are acted on fastest when a run
-starts soon after an alert opens. The cost of a run with nothing to do is small: it opens no PR.
+How often to run is a project's choice (`workflows.md` §11). The cost of a run with nothing to
+do is small: it opens no pull request.
 
 ## 5. Configuration
 
 Skills get every project value from `mason config <project>`, never from their own text. It
 resolves each key in turn from:
 
-1. **The developer's settings file for the project, if it sets the key:**
-   `~/.config/mason/projects/<owner>/<repo>.toml`, written by `mason project add`. The settings
-   are the developer's, not the project's (`packaging.md` §1), and the file is optional. An
-   empty list counts as set, so `npm_projects = []` turns npm off. The file
-   states its format's `version`. A mason that reads a different version refuses the file, and
-   says how to update it, rather than misreading it.
+1. **The developer's settings for the project, if they set the key:**
+   `~/.config/mason/projects/<group>/<name>.toml`, written by `mason project add`, over
+   `~/.config/mason/groups/<group>.toml` for every project in the group. The settings are the
+   developer's, not the project's (`packaging.md` §1), and the files are optional. An empty list
+   counts as set, so `npm_projects = []` turns npm off. The file states its format's `version`.
+   A mason that reads a different version refuses the file, and says how to update it, rather
+   than misreading it.
 2. **The repository, where it says:**
    - `repo.name` from the GitHub origin remote;
    - `main_branch` from origin/HEAD;
@@ -219,18 +256,18 @@ resolves each key in turn from:
    - `code-review.conventions` from a tracked `docs/conventions.md` or `CONVENTIONS.md`: the
      project's own rules, as a document any person or agent can read.
 3. **A default, where one is safe:**
-   - three open agent PRs;
+   - three open agent pull requests;
    - 14 days before stale;
    - `verify.exclusive = true`: nothing says whether two worktrees can run the tests at once,
      so the skill asks, and asking costs one confirmation.
 
-So the skill runs in a new repository without any setup. The file is added, one key at a time,
+So a workflow runs in a new repository without any setup. The file is added, one key at a time,
 once a value needs to differ.
 
 `mason config --toml` prints the resolved values as a starting file. Detected and default
 values are commented out and labelled with where they came from, and uncommenting a line pins
 that value. The JSON output has a `sources` map, so the skill can tell the person what it
-assumed.
+assumed, and gives skills the project's name as `project`.
 
 The test command has no safe guess. If it isn't configured, the agent takes it from the
 project's `AGENTS.md` and records in the change that it chose it rather than read it from config.
@@ -239,105 +276,86 @@ Within the file every key is checked and unknown keys are errors, so a typo is r
 than silently replaced by a detected value. `mason.toml.example` has every key, filled in for
 an example project, to copy and edit.
 
+**Credentials** are per project or per group (`[credentials]`): an env file of its tokens, where
+its `GH_TOKEN` comes from (an env variable or a `gh` login), the name and email on its commits,
+and a GitHub Enterprise host. A project's runs, and mason's GitHub calls for it, see only its
+own tokens. `mason doctor --project` shows whose token a project uses, its scopes and its expiry.
+Secrets come from the environment or an env file, never from the settings.
+
 ## 6. Autonomy
 
 | Action | Level |
 |---|---|
-| Read anything; write artifacts | Unattended |
-| Commit upgrades and open the PR, within the open-PR limit | Unattended: the PR is the hand-off |
-| File an issue; create a label; force a dependency past a parent's range | Confirm first; unattended runs list them for a person instead |
-| Open a retrospective's report issue, or its PR proposing a skill change | Unattended: a person reads the report and merges the PR, or doesn't |
-| Post a review of a PR, as a `COMMENT` | Unattended when asked to review it; interactive, confirm first |
-| Approve or request changes on a PR | Never: a person, or a merge step under a policy |
-| Archive, resolve or assign Sentry issues; fix data | Confirm first; unattended runs list them in a triage issue |
-| Merge | Not the upgrade skill's job: a person, or a separate merge step under the project's policy |
-| Dismiss an alert; change this repo's skills | Person only |
+| Read anything; write artifacts; keep a result | Unattended |
+| Publish a report, a triage or a retrospective where the settings say | Unattended: a person reads it, and decides what to approve |
+| Commit and push a change to findings approved or safe by a measure, and open its pull request, within the open pull request limit | Unattended: the pull request is the hand-off |
+| Post a review of a pull request, as a `COMMENT` | Unattended when asked to review it; interactive, confirm first |
+| File an issue; create a label; force a dependency past a parent's range; close a stale pull request | Confirm first; unattended runs defer them to the inbox |
+| Archive, resolve or assign Sentry issues; fix data | Confirm first; unattended runs list them in the triage |
+| Approve or dismiss a finding | Person only (`mason approve`, `mason dismiss`) |
+| Approve or request changes on a pull request; merge | Never: a person |
+| Dismiss an alert; change a skill without an approved finding | Person only |
 
 ## 7. Distribution
 
 mason is installed per developer, as a uv tool with its skills beside it, and keeps nothing in
-the projects it works on. `docs/packaging.md` describes how, and why.
+the projects it works on. `packaging.md` describes how, and why.
 
 ## 8. Projects, groups and repositories
 
-*Built in 0.7. How it differs from what follows: there is no `run/2`. A run record's `project`
-stays the GitHub repository, as in every other artifact, and the project's name in mason is a
-local field, `mason_project`, set when it differs and left out of what is published like
-`host`: how a developer groups their projects is their own, and a published PR or report is
-about the repository. So `run/1` stays, and no skill had to change for it. Commands that take a
-checkout (`mason config`, `lock`, `run-start`) find its project with `project.named`, and `mason
-config` gives skills the name as `project`.*
+A project is named `<group>/<name>`, in the developer's own terms, and its GitHub repository is
+an attribute of it. A developer groups projects by client, team or purpose, which may not be the
+GitHub owner: a client's repository can live under the developer's own organisation, be
+transferred or renamed, or a client can have repositories in several organisations. Naming the
+project apart from the repository means none of those moves its settings, ledger or results.
 
-mason names a project by its GitHub repository, `<owner>/<repo>`, and that one name does three
-jobs:
-
-| Job | Where | What it should follow |
-|---|---|---|
-| mason's name for the project: the key for its settings, state and results | `paths.py`, `--repo` on every command, `project` in `run/1` | how the developer organises their work |
-| The GitHub repository: where issues, PRs, alerts and discussions go | `[repo] name`, which the skills already use for every `gh` call | where the code is hosted |
-| The code on disk | mason's own clone, or a checkout found by its `origin` remote | where it was cloned |
-
-They differ in practice. A developer groups projects by client, team or purpose, which may not
-be the GitHub owner: a client's repository can live under the developer's own organisation, be
-transferred or renamed, or a client can have repositories in several organisations. Today any of
-those changes the project's name in mason, and leaves its settings, ledger and results behind.
-
-### 8.1 The model
-
-- **A project is `<group>/<name>`,** in the developer's own terms. It is the only key for the
-  project's settings, state and results:
+- **The project's name is the only key** for its settings, state and results:
   ```
   ~/.config/mason/projects/<group>/<name>.toml      settings
   ~/.config/mason/groups/<group>.toml               settings for every project in the group
+  ~/.config/mason/schedules/<group>/<name>.toml     schedules, written by mason
   ~/.local/state/mason/<group>/<name>/              runs, locks and logs
   ~/.cache/mason/repos/<group>/<name>/              mason's own clone
-  ~/.local/share/mason/results/<group>/<name>/      results (workflows.md §13)
+  <store>/<group>/<name>/                           results (workflows.md §7)
   ```
-- **The repository is an attribute of the project,** in its settings:
+- **The repository is a setting,** with the developer's own checkout optional:
   ```toml
   [repo]
-  name = 'cuker/hypercube'            # the GitHub repository: where issues, PRs and alerts go
-  path = '~/Work/cuker/hypercube'     # optional: the developer's own checkout
+  name = 'acme/app'                 # the GitHub repository: where issues, PRs and alerts go
+  path = '~/Work/acme/app'          # optional: the developer's own checkout
   main_branch = 'main'
   ```
-  Changing either changes nothing else: settings, ledger and results stay with the project.
-- **Neither decides the other.** The layout of the developer's file system doesn't shape mason's,
-  and mason's names don't need to match GitHub's or the file system's.
+  Changing either changes nothing else.
+- **`mason project add <owner>/<repo>`** names the project after the repository; `--as
+  <group>/<name>` names it otherwise. `mason project list` shows each project with its group and
+  repository; `archive` stops its runs and keeps its records; `remove` deletes its settings,
+  clone and state, asking first and listing what is published that it leaves in place.
+- **Commands take `--project <group>/<name>`.** Run from a checkout, a command finds the project
+  whose `[repo] path` is the checkout, or else whose `[repo] name` is its `origin` remote; if two
+  match, it refuses and asks for `--project`.
+- **What is published names the repository,** not the project: how a developer groups their
+  projects is their own. A run record's `project` is the repository, and the project's name is a
+  local field, `mason_project`, kept out of what is published like `host`.
+- **A project has one repository,** on GitHub.
 
-### 8.2 Adding a project, and finding one
+## 9. Decisions
 
-- `mason project add cuker/hypercube` names the project after the repository, as now.
-  `--as <group>/<name>` names it otherwise. So **every existing project keeps its name, and
-  nothing is migrated**: today's `<owner>/<repo>` directories already are `<group>/<name>`.
-- **Commands take `--project <group>/<name>`.** `--repo` is kept for one release, read as a
-  project name, and says it is deprecated.
-- **Run from a checkout,** a command finds the project whose `[repo] path` is the checkout, or
-  else whose `[repo] name` is its `origin` remote. If two projects match, it refuses and asks for
-  `--project`.
-- `mason project list` shows each project with its group and repository.
-
-### 8.3 What changes
-
-- **`run/2`:** `project` is the project's name, and a new `repo` field is the GitHub
-  repository. Today `project` holds the repository. Per AGENTS.md, the schema's version is
-  bumped, and every skill and renderer that reads it changes in the same release. The skills
-  change little, since they already take the repository from `[repo] name`.
-- **Groups replace owners in settings:** `~/.config/mason/groups/<group>.toml` replaces
-  `owners/<owner>.toml`. Credentials are looked up per project, then per group. `owners/` is read
-  for one release, with a note saying to rename it.
-- `paths.py` takes a project name, checked as `<group>/<name>`, where it took a repository.
-
-### 8.4 Not in this proposal
-
-- **A project with several repositories** (a front end and a back end, infrastructure beside
-  the application, which `sentry-errors`' `related_repos` already points at). The model allows
-  it later, with `[repo]` becoming a list; for now a project has one repository.
-- **Projects not on GitHub.** The repository being an attribute is what a second platform needs,
-  but GitLab is still under the roadmap's Later.
-
-### 8.5 Open question
-
-- **Credentials by GitHub owner.** A token grants access to a GitHub organisation, not to a
-  developer's group. When a group's projects live in several organisations, or one organisation
-  serves several groups, should credentials also be looked up by the repository's owner, after
-  the project and the group?
+1. **Dependency upgrades first.** A workflow is worth automating when its output is easy to
+   judge. An upgrade's pull request has a clear before and after: which packages moved, which
+   alerts close, which checks passed. A person can decide it in minutes. Other workflows were
+   added once they could produce output as easy to decide.
+2. **Merging stays a person's.** The decide step, merging under a project's written policy, waits
+   until the retrospectives have a record of how mason's pull requests fare (`roadmap.md`).
+3. **A run never adds to an open pull request** (§4.3). A reviewer part-way through it wouldn't
+   notice a new commit, so each pull request's history is its own run's.
+4. **No `run/2`.** Naming projects apart from repositories didn't change the run record: its
+   `project` stays the repository, as in every other artifact, and mason's name for the project
+   is a local field. So no skill had to change for it.
+5. **The sandbox runs the project's code, not the agent.** The project's commands are what run
+   code anyone can change; the agent runs on the machine under the tool permissions
+   (`workflows.md` §4). Testing prompt injection against the agent itself needs evaluations
+   (`roadmap.md`).
+6. **mason doesn't police which report goes where.** What goes to which outlet is the developer's
+   configuration. Whoever runs mason, in one organisation or as a consultant, is already trusted
+   with confidentiality, and mason is last in that chain; labels on sources and outlets would
+   block legitimate uses and need managing in their own right.

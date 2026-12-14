@@ -2027,7 +2027,7 @@ def _found_nothing(name: str, slot: ledger.Slot) -> bool:
 
 def _results_get(args: argparse.Namespace) -> str:
     """The artifacts of one schema from a result, or from every result of a workflow within a
-    period, as a JSON list: what a workflow reads from another (docs/workflows.md §13.3)."""
+    period, as a JSON list: what a workflow reads from another (docs/workflows.md §7.3)."""
     repo = _one_project(args)
     if not args.result or bool(args.schema) == bool(args.file):
         raise Refused(
@@ -2240,7 +2240,7 @@ def _run_due(args: argparse.Namespace) -> str:
 
 
 def _publish_due(names: Sequence[str], now: datetime, dry_run: bool) -> str:
-    """Publish the copies a target's schedule says are due (docs/workflows.md §13.4), after the
+    """Publish the copies a target's schedule says are due (docs/workflows.md §8.2), after the
     workflows have run, so a result is published once its period's last run has saved it. A copy
     that fails is reported, and the rest still go."""
     lines = []

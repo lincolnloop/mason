@@ -20,7 +20,7 @@ Fixes one Sentry finding a person approved, as one pull request. `sentry-errors`
 (`../sentry-errors/SKILL.md`) triages the errors and keeps the triage in mason; a person reads
 it, and approves each finding they want fixed (`mason approve sentry-errors/<key>#<id>`). This
 skill acts on those, and on nothing else: an error has no independent measure of how safe its
-fix is, so a person's approval, finding by finding, is the measure (`docs/workflows.md` §14).
+fix is, so a person's approval, finding by finding, is the measure (`docs/workflows.md` §1).
 
 **One run, one PR, one finding.** Fixes for different findings don't touch the same code, so
 several fix PRs may be open at once, up to `limits.open_agent_prs`.

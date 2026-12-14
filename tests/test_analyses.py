@@ -1,5 +1,5 @@
 """Analyses started by mason: the `brief` input, the `assessment` workflow, and a result kept as
-a note (docs/workflows.md §13.8)."""
+a note (docs/workflows.md §9.2)."""
 
 import json
 import os

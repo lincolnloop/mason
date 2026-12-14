@@ -446,11 +446,12 @@ lib/artifacts/cli.py        the `mason` command the skills call (`mason --help` 
                             `uv run mason` or `bin/artifact` runs it
 pyproject.toml, uv.lock     the Python environment uv runs every script in, and its lock
 tests/                      stdlib unittest; the schema pages' examples are tests too
-docs/design.md              principles, artifacts, steps and hand-offs, autonomy
+docs/design.md              mason as built: principles, artifacts, steps and hand-offs, autonomy
+docs/workflows.md           how workflows work: declaring, running, the store, publishing,
+                            approvals, schedules
+docs/packaging.md           how mason is installed, and where it keeps things
 docs/method.md              the checks each workflow makes, and why
-docs/packaging.md           how mason is installed and run per developer
-docs/workflows.md           proposed: installable workflows, results, schedules
-docs/roadmap.md             the releases, in order
+docs/roadmap.md             what is planned, and the open questions
 CHANGELOG.md                what changed in each release
 mason.toml.example          a project's settings file with every key set, to copy and edit
 ```

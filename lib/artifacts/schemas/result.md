@@ -1,7 +1,7 @@
 # `result/1`
 
 What a run leaves for mason to keep: `<run>/result.json`, beside `run.json`. A skill decides
-what its result says; saving it is mason's (`docs/workflows.md` §13.2). So a skill writes this
+what its result says; saving it is mason's (`docs/workflows.md` §6.2). So a skill writes this
 manifest instead of calling `mason save-result`, and `mason keep <run>`, or `mason run-end <run>
 --outcome done`, which every workflow skill calls on every path out, saves it as mason's copy
 and publishes it where the project's settings say: at once when the run is unattended, and,
@@ -31,7 +31,7 @@ interactively, only with `--publish`, once the person has confirmed.
 | `as` | Optional: `result` (the default), or `note`. |
 
 With `"as": "note"`, the result is saved as a note (`mason note`), with status `proposed`: an
-analysis started by mason, such as the `assessment` workflow's (`docs/workflows.md` §13.8). A
+analysis started by mason, such as the `assessment` workflow's (`docs/workflows.md` §9.2). A
 note has a title and a body only, and mason makes its key from the date and the title, so it
 takes no `key`, `files` or `comment`:
 

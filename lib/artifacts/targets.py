@@ -1,4 +1,4 @@
-"""Where a workflow's result is published, and when (docs/workflows.md §13.4).
+"""Where a workflow's result is published, and when (docs/workflows.md §8.2).
 
 A workflow's `publish` setting is a list of targets, each published when the run saves the
 result, or a table that says, for each target, when:
@@ -11,7 +11,7 @@ result, or a table that says, for each target, when:
 A target is `issue`, `discussion[:<category>]`, `file:<directory>` or `pdf:<directory>`, for any
 result; `review`, which posts a code review on its pull request, for a result holding `review/1`;
 or `pull-request`, which opens the pull request for a branch the run pushed, for a result holding
-`change/1` (docs/workflows.md §14.2).
+`change/1` (docs/workflows.md §8.1).
 """
 
 from datetime import datetime

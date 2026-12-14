@@ -1,5 +1,5 @@
 """Run whatever is due, across every project: `mason run-due`, the one command a scheduler
-starts (docs/workflows.md §9.5).
+starts (docs/workflows.md §11.5).
 
 A scheduler (cron, a systemd timer, a GitHub Actions schedule) only has to start this regularly;
 mason decides what to run from each workflow's schedule and the ledger. So changing a schedule

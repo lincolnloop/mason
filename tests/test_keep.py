@@ -1,4 +1,4 @@
-"""The engine keeps a run's result (docs/workflows.md §13.2): `result/1`, `mason keep`, run-end."""
+"""The engine keeps a run's result (docs/workflows.md §6.2): `result/1`, `mason keep`, run-end."""
 
 import json
 import os

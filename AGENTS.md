@@ -6,6 +6,17 @@ symlinks to this file.
 Skills here run against other repositories. A developer installs mason as a tool (`uv tool
 install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
 
+- **Each document has its own job:**
+  - **`docs/design.md`, `docs/workflows.md` and `docs/packaging.md` are mason as built,** by
+    topic, each with the decisions behind it. A change to how mason works updates them in the
+    same commit.
+  - **`docs/roadmap.md` is what's planned,** release by release, with the open questions. A
+    milestone's design is written there until it is built; then it moves into the design
+    documents and leaves the roadmap.
+  - **mason's `paper` journal is the work in progress:** what was done and decided, and what is
+    open. Record in it as the paper skill says. Don't edit the roadmap from the journal unless
+    asked: the developer decides what goes into a release.
+  - **`CHANGELOG.md` is what changed in each release,** for the developers who install it.
 - **Nothing project-specific in a skill.** Repository names, paths, commands and labels come
   from `mason config`: the developer's optional settings file for the project, over
   values detected from the repository and defaults (`docs/design.md` §5). If a skill needs a

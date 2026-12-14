@@ -47,7 +47,7 @@ from . import finding, paths, schedules, targets, version
 
 INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
-# A label results are listed under: never part of where they are kept (docs/workflows.md §13.6).
+# A label results are listed under: never part of where they are kept (docs/workflows.md §7.4).
 CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
 SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
 WORKFLOW_NAME = re.compile(r'^[a-z0-9][a-z0-9-]*$')

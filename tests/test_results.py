@@ -219,7 +219,7 @@ class IssueTests(Clean):
 
 
 class GetTests(Clean):
-    """How one workflow reads another's result (docs/workflows.md §13.3)."""
+    """How one workflow reads another's result (docs/workflows.md §7.3)."""
 
     def saved(self, key: str, run_id: str, now: datetime) -> None:
         run_dir = self.run_dir(run_id)

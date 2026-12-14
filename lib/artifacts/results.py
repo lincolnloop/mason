@@ -1,5 +1,5 @@
 """What workflows produce, kept by mason as the master copy, and published from there
-(docs/workflows.md §8).
+(docs/workflows.md §7).
 
 A result is a directory under the project's results directory (`paths.results`), named by the
 workflow and a key the workflow chooses (a month, a period):
@@ -238,7 +238,7 @@ def latest(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> Re
 
 def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
     """The artifacts of one schema a result holds, from its JSON files in name order: how one
-    workflow hands its result to another (docs/workflows.md §13.3). Refused, naming the schemas
+    workflow hands its result to another (docs/workflows.md §7.3). Refused, naming the schemas
     it does hold, when it has none of this one, so a reader never works from the wrong version
     of a contract."""
     found: list[dict[str, Any]] = []
@@ -369,7 +369,7 @@ def _held(folder: Path, schema: str) -> dict[str, Any] | None:
 
 def changes_since(result: Result, saved_at: str) -> str | None:
     """What changed between the version saved at `saved_at` and the master, rendered now
-    (docs/workflows.md §13.4): so a copy published later than the result was saved says what
+    (docs/workflows.md §8.2): so a copy published later than the result was saved says what
     changed since *that* copy. None when the result's data has no such renderer, or the version
     is no longer kept."""
     old = version(result, saved_at)

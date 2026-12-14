@@ -19,7 +19,7 @@ by default the project is named after it. So the same settings and state apply w
 checkout, machine or runner a workflow runs from, and survive the repository moving.
 
 The results, the store, can be kept elsewhere for every project, such as a folder that is
-backed up or synced (docs/workflows.md §13.9):
+backed up or synced (docs/workflows.md §7.2):
 
     # $XDG_CONFIG_HOME/mason/config.toml
     [store]

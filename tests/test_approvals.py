@@ -1,5 +1,5 @@
 """Findings a change workflow acts on: approved one by one, or safe by the measure of the
-workflow that found them (docs/workflows.md §14.3)."""
+workflow that found them (docs/workflows.md §10)."""
 
 import json
 import os

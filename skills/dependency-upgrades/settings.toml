@@ -5,7 +5,7 @@
 # (lib/artifacts/project.py, DETECTORS).
 #
 # Every workflow that keeps a result declares `publish`: where mason publishes it from its copy,
-# and when (docs/workflows.md §13.4, §14). A target is `issue` (in the project, with the
+# and when (docs/workflows.md §8.2, §14). A target is `issue` (in the project, with the
 # `automation` label), `discussion[:<category>]`, `file:<directory>` or `pdf:<directory>` (with
 # pandoc), for any result; `review` (posted on its pull request) for a code review; or
 # `pull-request` (opened from the branch the run pushed) for a change. A list publishes each

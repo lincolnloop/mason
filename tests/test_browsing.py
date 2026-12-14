@@ -1,5 +1,5 @@
 """Browsing the store: categories, what is missing, and reviewing a result
-(docs/workflows.md §13.6, §13.7)."""
+(docs/workflows.md §7.4, §13.7)."""
 
 import os
 import shutil
