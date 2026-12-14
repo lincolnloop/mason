@@ -248,7 +248,11 @@ later. paper's journals are the first source; any tool with a command line can b
   clients: they appear only as the services it reads from and the outlets it publishes to, and
   credentials are a means of access to those, not an identity. Each report names its source and
   its outlets, so a report built from one client's journal goes to that client's outlet, and
-  one built from the developer's own log goes to theirs.
+  one built from the developer's own log goes to theirs. mason doesn't check that pairing:
+  whoever runs it, in one organisation or as a consultant, is already trusted with
+  confidentiality, and mason is last in that chain. Labels on sources and outlets were
+  considered and left out: they would block legitimate uses, and managing them would be a
+  problem of its own.
 - **Published by hand by default** (`manual`): a journal is written for the developer, so they
   read the report before it goes out.
 - **The tool's version** is stated by the workflow and checked by `mason doctor`, as a skill's
