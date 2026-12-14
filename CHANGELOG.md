@@ -5,6 +5,10 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- `mason run-due` runs a workflow after the ones it reads when they are due in the same start,
+  so dependency-upgrades works from the assessment made minutes before. What a workflow reads
+  is what it acts on (`mason-acts-on`), consumes (`mason-consumes`), and the new
+  `mason-reads`; dependency-report declares `mason-reads: 'dependency-assessment'`.
 - dependency-upgrades no longer refuses when alerts have opened since the assessment: it applies
   the fixes already assessed, and the pull request lists the new alerts as awaiting assessment
   (`mason check-assessment --unassessed`, `mason render-change --unassessed`). The next

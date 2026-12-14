@@ -181,6 +181,17 @@ class Workflow:
     acts_on: tuple[str, ...] = ()
     acts_on_kinds: tuple[str, ...] = ()
     approval: str = 'each'
+    # Other workflows whose results it reads from the store without acting on them
+    # (`mason-reads`), such as a report reading the month's assessment.
+    reads_also: tuple[str, ...] = ()
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        """Every workflow whose results it reads: what it acts on, consumes, or declares it
+        reads. `mason run-due` runs it after them when they are due together. How many results
+        it reads (the latest, a period's) is the skill's `mason results get`."""
+        found = [*self.acts_on, *((self.consumes,) if self.consumes else ()), *self.reads_also]
+        return tuple(dict.fromkeys(found))
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -372,6 +383,9 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
     if category is not None and not CATEGORY.fullmatch(category):
         raise SkillError(f'mason-category: lowercase letters, digits and -, got {category!r}')
     acts_on, kinds = _acts_on(metadata.get('mason-acts-on', ''))
+    reads = _list(metadata.get('mason-reads'))
+    if bad := [n for n in reads if not WORKFLOW_NAME.fullmatch(n)]:
+        raise SkillError(f'mason-reads: {", ".join(bad)} is not a workflow name')
     approval = metadata.get('mason-approval', 'each')
     if approval not in APPROVALS:
         raise SkillError(f'mason-approval: each or none, got {approval!r}')
@@ -394,6 +408,7 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         acts_on=acts_on,
         acts_on_kinds=kinds,
         approval=approval,
+        reads_also=reads,
     )
 
 

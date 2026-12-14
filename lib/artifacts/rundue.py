@@ -56,6 +56,7 @@ def plan(
     a change workflow with nothing approved are recorded as skipped."""
     now = now or datetime.now()
     todo, notes = [], []
+    reads: dict[tuple[str, str], tuple[str, ...]] = {}
     for row in ledger.overview(repos, env, now):
         if not row.open:
             continue
@@ -95,6 +96,7 @@ def plan(
                     ledger.skip(row.repo, row.workflow, s.key, 'no finding approved to act on', env)
                 notes.append(f'{row.repo} {row.workflow}: no finding approved to act on')
                 continue
+        reads[(row.repo, row.workflow)] = spec.reads
         if spec.catch_up == 'latest':
             latest = open_slots[-1]
             todo.append(
@@ -102,7 +104,32 @@ def plan(
             )
         else:
             todo += [Planned(row.repo, row.workflow, s.key, []) for s in open_slots]
-    return todo, notes
+    return ordered(todo, reads), notes
+
+
+def ordered(
+    todo: Sequence[Planned], reads: Mapping[tuple[str, str], Sequence[str]]
+) -> list[Planned]:
+    """The plan with each workflow after the ones it reads that are due in the same project, so
+    the upgrades work from the assessment made in the same start. Otherwise in the order given.
+    A cycle (two workflows reading each other) keeps the given order for those."""
+    left = list(todo)
+    done: list[Planned] = []
+    while left:
+        waiting = {(t.repo, t.workflow) for t in left}
+        ready = [
+            t
+            for t in left
+            if not any(
+                (t.repo, source) in waiting and source != t.workflow
+                for source in reads.get((t.repo, t.workflow), ())
+            )
+        ]
+        if not ready:  # a cycle: take the rest as given
+            ready = left
+        done += ready
+        left = [t for t in left if t not in ready]
+    return done
 
 
 Run = Callable[[Planned], int]

@@ -104,12 +104,25 @@ class DeclarationTests(unittest.TestCase):
         self.assertEqual(skill.workflow, expected)
         self.assertIsNone(self.declare(mason_requires='>=0.1').workflow)
 
+    def test_what_it_reads(self) -> None:
+        skill = self.declare(
+            mason_task='Report',
+            mason_reads='dependency-assessment, sentry-errors',
+            mason_acts_on='sentry-errors: code_fix',
+            mason_consumes='weekly-report',
+        )
+        self.assertEqual(
+            skill.workflow.reads, ('sentry-errors', 'weekly-report', 'dependency-assessment')
+        )
+        self.assertEqual(self.declare(mason_task='Do').workflow.reads, ())
+
     def test_malformed(self) -> None:
         for metadata, message in (
             ({'mason_task': 'Review #{pr}'}, 'exactly when'),
             ({'mason_task': 'Review', 'mason_inputs': 'pr'}, 'exactly when'),
             ({'mason_task': 'Do', 'mason_inputs': 'month'}, 'unknown month'),
             ({'mason_task': 'Do', 'mason_github': 'issues'}, 'unknown issues'),
+            ({'mason_task': 'Do', 'mason_reads': 'Not A Workflow'}, 'mason-reads'),
         ):
             with (
                 self.subTest(metadata=metadata),

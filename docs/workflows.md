@@ -72,6 +72,7 @@ metadata:
 | `mason-github` | What the GitHub login must reach beyond pushing (`alerts`, `discussions`), which `mason project add` checks. |
 | `mason-schedule`, `mason-kind`, `mason-catch-up`, `mason-grace` | Its default schedule, whether it is a `report` or a `check`, how missed periods are run, and how long after a period is due it is overdue (§11). |
 | `mason-consumes` | The workflow whose results it consolidates (§11.6). |
+| `mason-reads` | Other workflows whose results it reads from the store without acting on them, such as a report reading the month's assessment. With what it acts on or consumes, these are what it reads: `mason run-due` runs it after them when they are due together (§11.5). It names workflows only: how many of their results it reads (the latest, a month's, a year's) is in its `mason results get`, which mason needn't know to order the runs. |
 | `mason-produces` | What its result holds (§6.2): the first schema must be there. |
 | `mason-category` | The label its results are listed under (§7.4). |
 | `mason-acts-on`, `mason-approval` | For a change workflow: the results, and the kinds of finding in them, it acts on, and how they are approved (§10). |
@@ -662,6 +663,9 @@ A scheduler only needs to start mason regularly. mason decides what is due:
   do`, with the run's id; `failed`, when the run recorded that it failed, ended without
   recording how, or never started. An agent can exit cleanly from a run that failed, or fail
   after keeping its result. Only a run that succeeded supersedes older periods.
+- **A workflow runs after the ones it reads** (`mason-reads`, `mason-acts-on`, `mason-consumes`)
+  when they are due in the same start, so the upgrades work from the assessment made minutes
+  before rather than the day before.
 - **Failures** are retried at the next heartbeat, up to twice a period, then left as `failed`
   for a person.
 - A run started by hand, `mason run <workflow> --project <p> [--period <key>]`, records its

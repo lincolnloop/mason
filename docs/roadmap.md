@@ -17,8 +17,6 @@ What a developer running the workflows every day needs: fixes out faster, and on
 says what needs them.
 
 - **Faster dependency fixes:**
-  - `mason run-due` runs a workflow after the one it reads, when both are due, so the upgrades
-    follow the assessment in the same heartbeat; a workflow declares what it reads;
   - a critical easy fix gets its own pull request while another upgrade pull request waits for
     review;
   - the upgrades notice an open upgrade pull request made by hand for the same packages, and
@@ -161,8 +159,6 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   a private remote is the developer's choice. That gives a history and a backup without a new
   dependency; syncing between machines stays the developer's tool's job (`workflows.md` §13,
   decision 11).
-- **Declaring what a workflow reads** (0.8). A hand-off isn't always one result to one
-  workflow: an annual report reads twelve monthly results. The declaration should cover both.
 - **Detectors from packs.** A skill's setting can name only a built-in detector. Should a pack add
   its own?
 - **Generic findings and changes.** `finding/1`'s kinds and `change/1`'s fields grew with mason's

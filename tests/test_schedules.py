@@ -370,6 +370,34 @@ class RunDueTests(Clean):
 
         return start
 
+    def test_a_workflow_runs_after_the_ones_it_reads(self) -> None:
+        def planned(workflow: str, repo: str = REPO) -> rundue.Planned:
+            return rundue.Planned(repo, workflow, '2026-11-25', [])
+
+        todo = [planned('dependency-upgrades'), planned('code-review'),
+                planned('dependency-assessment'), planned('dependency-upgrades', 'o/other')]  # fmt: skip
+        reads = {(REPO, 'dependency-upgrades'): ('dependency-assessment',)}
+        order = [(t.repo, t.workflow) for t in rundue.ordered(todo, reads)]
+        self.assertLess(
+            order.index((REPO, 'dependency-assessment')), order.index((REPO, 'dependency-upgrades'))
+        )
+        self.assertEqual(order[0], (REPO, 'code-review'))  # otherwise as given
+        cycle = {(REPO, 'a'): ('b',), (REPO, 'b'): ('a',)}
+        self.assertEqual(
+            [t.workflow for t in rundue.ordered([planned('a'), planned('b')], cycle)], ['a', 'b']
+        )
+
+    def test_the_skills_upgrades_follow_the_assessment(self) -> None:
+        self.settings(
+            '[project]\nadded = 2026-11-20\n'
+            "[workflows]\nenabled = ['dependency-upgrades', 'dependency-assessment']\n"
+            "[schedule]\ndependency-upgrades = 'daily'\ndependency-assessment = 'daily'\n"
+        )
+        todo, _ = rundue.plan([REPO], now=self.now)
+        self.assertEqual(
+            [t.workflow for t in todo], ['dependency-assessment', 'dependency-upgrades']
+        )
+
     def test_superseded_periods_are_skipped_when_the_latest_succeeds(self) -> None:
         todo, _ = rundue.plan([REPO], now=self.now)
         lines = rundue.run_all(todo, self.starting('done'))
