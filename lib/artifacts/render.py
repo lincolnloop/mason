@@ -168,8 +168,12 @@ def change_body(
     run: dict[str, Any],
     not_in_this_pr: list[dict[str, Any]] = (),  # type: ignore[assignment]
     issue: str | None = None,
+    unassessed: list[dict[str, Any]] = (),  # type: ignore[assignment]
 ) -> str:
-    """The pull request body for a change, with the change, its findings and its run embedded.
+    """The pull request body for a change.
+
+    `unassessed` are alerts that opened after the assessment the change was made from: listed
+    as awaiting assessment, so the fixes already assessed go out without waiting for them.
 
     `findings` are the ones this change addresses. `not_in_this_pr` are the pass's other
     findings, listed so the PR says what it deliberately leaves out. `run` is the run that
@@ -210,6 +214,23 @@ def change_body(
 
     if not_in_this_pr:
         lines += ['', '## Not in this PR', '', *_left_out(not_in_this_pr)]
+    if unassessed:
+        order = {severity: index for index, severity in enumerate(deps.SEVERITIES)}
+        rows = sorted(unassessed, key=lambda a: (order.get(a['severity'], 9), a['number']))
+        lines += [
+            '',
+            '## Awaiting assessment',
+            '',
+            f'{_count(len(rows), "alert")} opened after the assessment this PR was made from. The '
+            'next assessment classifies them, and a later upgrade PR picks up the easy ones.',
+            '',
+            '| Severity | Alert | Package |',
+            '|---|---:|---|',
+            *(
+                f'| {a["severity"].capitalize()} | #{a["number"]} | `{a["package"]}` |'
+                for a in rows
+            ),
+        ]
     if issue:
         lines += ['', f'Refs {issue}']
 

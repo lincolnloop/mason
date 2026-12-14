@@ -163,8 +163,9 @@ Two workflows, one result each. `docs/method.md` gives the reasons for their che
 `dependency-upgrades` acts on it:
 
 1. Resolve the project's configuration, check the open pull request limit, and make a worktree.
-2. Take its work list from `mason findings`, read the assessment from the store, and stop if an
-   alert has opened since it was made.
+2. Take its work list from `mason findings`, and read the assessment from the store. Alerts
+   that opened since it was made are listed in the pull request as awaiting assessment: the
+   fixes already assessed don't wait for them.
 3. Apply the easy upgrades, one commit per package, then build and test.
 4. Derive the package and alert tables, write the `change`, push the branch, and keep the
    change, which mason opens as one pull request. Never merge.

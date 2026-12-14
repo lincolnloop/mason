@@ -202,6 +202,23 @@ class CliTests(unittest.TestCase):
         self.assertIn('1 alert opened after the assessment', late.stderr)
         self.assertIn('#9', late.stderr)
 
+    def test_new_alerts_wait_for_the_next_assessment(self) -> None:
+        data = self.write('assessment.json', build())
+        listed = self.tmp / 'unassessed.json'
+        late = self.mason(
+            'check-assessment', data, '--alerts', self.write('b.json', [*ALERTS, alert(9, 'qs')]),
+            '--unassessed', str(listed),
+        )  # fmt: skip
+        self.assertEqual(late.returncode, 0, late.stderr)
+        self.assertIn('the PR lists them as awaiting assessment', late.stdout)
+        self.assertEqual([a['number'] for a in json.loads(listed.read_text())], [9])
+        ok = self.mason(
+            'check-assessment', data, '--alerts', self.write('a.json', ALERTS),
+            '--unassessed', str(listed),
+        )  # fmt: skip
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(json.loads(listed.read_text()), [])
+
     def test_render_refuses_missing_findings(self) -> None:
         data = self.write('assessment.json', build())
         run = self.write('run.json', RUN_RECORD)

@@ -3,7 +3,7 @@ name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as findings when the evidence warrants it, which a person approves one by one for skill-changes to make.'
 version: 1.8.3
 metadata:
-  mason-requires: '>=0.7,<0.8'
+  mason-requires: '>=0.7,<0.9'
   mason-task: 'Run the Sentry retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'

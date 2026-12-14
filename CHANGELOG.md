@@ -3,6 +3,13 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased (0.8)
+
+- dependency-upgrades no longer refuses when alerts have opened since the assessment: it applies
+  the fixes already assessed, and the pull request lists the new alerts as awaiting assessment
+  (`mason check-assessment --unassessed`, `mason render-change --unassessed`). The next
+  assessment classifies them.
+
 ## 0.7.0
 
 Upgrading from 0.6:

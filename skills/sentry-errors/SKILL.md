@@ -3,7 +3,7 @@ name: sentry-errors
 description: 'This skill should be used when asked to "triage Sentry for production", "run the Sentry triage", "run the Sentry pass", "look at the unresolved errors" or "what is Sentry reporting" in a project, interactively or unattended (from a scheduler or another agent). It reads one environment''s unresolved Sentry issues through the API (without personal data), groups them by root cause, checks each group''s releases and history, looks for groups that share a cause, and records every group as a finding, with a verdict: fixable, needs analysis, or not ours. It keeps the triage as mason''s copy and publishes it as an issue. It changes no code: sentry-fixes fixes the findings a person approves, one by one.'
 version: 2.0.0
 metadata:
-  mason-requires: '>=0.7,<0.8'
+  mason-requires: '>=0.7,<0.9'
   mason-task: 'Run the Sentry errors workflow for this project'
   mason-schedule: 'weekly mon 07:00'
   mason-kind: 'check'

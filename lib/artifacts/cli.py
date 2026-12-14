@@ -173,6 +173,11 @@ def main(argv: list[str] | None = None) -> int:
         '--not-in-this-pr', type=Path, nargs='*', default=[], help="the pass's other findings"
     )
     cmd.add_argument('--issue', help="the run's published issue, which the PR refers to (Refs)")
+    cmd.add_argument(
+        '--unassessed',
+        type=Path,
+        help='the alerts opened after the assessment (check-assessment --unassessed), to list',
+    )
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -382,6 +387,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     cmd.add_argument('assessment', type=Path)
     cmd.add_argument('--alerts', type=Path, required=True, help='mason alerts output, made now')
+    cmd.add_argument(
+        '--unassessed',
+        type=Path,
+        help='write the alerts opened since to this file, rather than refusing',
+    )
 
     for name, help_text in (
         ('deps-diff', 'the packages that changed between two revisions, for change.dependencies'),
@@ -998,8 +1008,20 @@ def _render_change(args: argparse.Namespace) -> str:
             + (f'; missing: {", ".join(missing)}' if missing else '')
             + (f'; not listed in the change: {", ".join(extra)}' if extra else '')
         )
+    unassessed: list[dict[str, Any]] = []
+    if args.unassessed is not None:
+        try:
+            unassessed = json.loads(_read(args.unassessed))
+        except json.JSONDecodeError as exc:
+            raise Refused(f'{args.unassessed}: is not valid JSON: {exc}') from exc
+        if not isinstance(unassessed, list) or not all(
+            isinstance(a, dict) and {'number', 'package', 'severity'} <= set(a) for a in unassessed
+        ):
+            raise Refused(
+                f'{args.unassessed}: not a list of alerts (check-assessment --unassessed)'
+            )
     try:
-        return render.change_body(change, findings, record, others, args.issue)
+        return render.change_body(change, findings, record, others, args.issue, unassessed)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
 
@@ -1331,7 +1353,20 @@ def _render_assessment_comment(args: argparse.Namespace) -> str:
 
 def _check_assessment(args: argparse.Namespace) -> str:
     (data,) = _load(args.assessment, schema=assessment.SCHEMA)
-    missing = assessment.uncovered(data, _open_alerts(args.alerts))
+    alerts = _open_alerts(args.alerts)
+    missing = assessment.uncovered(data, alerts)
+    if args.unassessed is not None:
+        # The assessed fixes go ahead; the new alerts wait for the next assessment.
+        rows = [deps.alert_summary(a) for a in alerts if a['number'] in set(missing)]
+        args.unassessed.parent.mkdir(parents=True, exist_ok=True)
+        args.unassessed.write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
+        if not missing:
+            return f'the assessment of {data["assessed_at"]} covers every open alert\n'
+        return (
+            f'{_count_alerts(len(missing))} opened after the assessment of '
+            f'{data["assessed_at"]}, listed in {args.unassessed}: the PR lists them as awaiting '
+            'assessment\n'
+        )
     if missing:
         numbers = ', '.join(f'#{n}' for n in missing)
         raise Refused(

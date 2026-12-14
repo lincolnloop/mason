@@ -17,8 +17,6 @@ What a developer running the workflows every day needs: fixes out faster, and on
 says what needs them.
 
 - **Faster dependency fixes:**
-  - the upgrades apply the assessed easy findings when alerts have opened since the assessment,
-    listing the new ones in the pull request as awaiting assessment, rather than refusing;
   - `mason run-due` runs a workflow after the one it reads, when both are due, so the upgrades
     follow the assessment in the same heartbeat; a workflow declares what it reads;
   - a critical easy fix gets its own pull request while another upgrade pull request waits for

@@ -142,6 +142,17 @@ class PayloadTests(unittest.TestCase):
 
 
 class ChangeBodyTests(unittest.TestCase):
+    def test_alerts_opened_after_the_assessment(self) -> None:
+        unassessed = [
+            {'number': 31, 'package': 'qs', 'severity': 'medium'},
+            {'number': 30, 'package': 'django', 'severity': 'critical'},
+        ]
+        body = render.change_body(CHANGE, [FINDING], RUN, unassessed=unassessed)
+        self.assertIn('## Awaiting assessment', body)
+        self.assertIn('2 alerts opened after the assessment this PR was made from', body)
+        self.assertLess(body.index('#30'), body.index('#31'))  # most severe first
+        self.assertNotIn('Awaiting assessment', render.change_body(CHANGE, [FINDING], RUN))
+
     def test_refers_to_the_runs_issue_without_closing_it(self) -> None:
         url = 'https://github.com/example/project/issues/12'
         body = render.change_body(CHANGE, [FINDING], RUN, issue=url)

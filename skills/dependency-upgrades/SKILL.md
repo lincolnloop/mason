@@ -1,9 +1,9 @@
 ---
 name: dependency-upgrades
-description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR is the hand-off to whoever does.'
-version: 3.6.1
+description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), lists any alerts opened since it was made as awaiting assessment, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR is the hand-off to whoever does.'
+version: 3.7.0
 metadata:
-  mason-requires: '>=0.7,<0.8'
+  mason-requires: '>=0.8,<0.9'
   mason-task: 'Run the dependency upgrades for this project'
   mason-schedule: 'daily 07:00'
   mason-kind: 'check'
@@ -192,12 +192,13 @@ covers every open alert:
 
 ```sh
 mason alerts $PROJECT -o $RUN/alerts.json
-mason check-assessment $RUN/assessment.json --alerts $RUN/alerts.json
+mason check-assessment $RUN/assessment.json --alerts $RUN/alerts.json --unassessed $RUN/unassessed.json
 ```
 
-If it refuses, alerts have opened since the assessment was made: stop, and say to run the
-assessment first. Never classify them here: one assessment, in one place, is what people and the
-report read.
+Alerts that opened since the assessment was made don't hold up the fixes it already assessed:
+`$RUN/unassessed.json` lists them, and the PR lists them as awaiting assessment (Step 6). Never
+classify them here: one assessment, in one place, is what people and the report read. The next
+assessment classifies them, and a later run picks up the easy ones.
 
 **The work list comes from mason, not from the assessment's findings directly:**
 
@@ -314,7 +315,7 @@ PR merges.
 
 ```sh
 mason render-change $RUN/change.json --run $RUN/run.json --findings <dependency findings> \
-  --not-in-this-pr <every other finding> -o $RUN/body.md
+  --not-in-this-pr <every other finding> --unassessed $RUN/unassessed.json -o $RUN/body.md
 git push -u origin HEAD
 ```
 
@@ -327,7 +328,7 @@ is the run's `id` without its `-dependency-upgrades` suffix:
   "key": "<the key>",
   "title": "<change.summary>",
   "body": "body.md",
-  "files": ["change.json", "findings/*.json", "deps.json", "alerts-closed.json"]
+  "files": ["change.json", "findings/*.json", "deps.json", "alerts-closed.json", "unassessed.json"]
 }
 ```
 

@@ -5,8 +5,9 @@ time it runs, with a `finding/1` per package, into the month's assessment issue
 (`Dependency assessment: <Month YYYY>`). The issue's body is always the latest assessment, so it
 can run as often as wanted; each run also comments on what changed.
 
-It is the hand-off to `dependency-upgrades`, which applies the `easy` findings, and which refuses to
-start from an assessment that doesn't cover every alert open now (`mason check-assessment`).
+It is the hand-off to `dependency-upgrades`, which applies the `easy` findings. Alerts open now
+that the assessment doesn't cover opened after it: the upgrades list them in the pull request as
+awaiting assessment, rather than waiting for them (`mason check-assessment --unassessed`).
 
 `mason build-assessment` builds it from the run's alerts and findings, and refuses unless every
 open alert is accounted for exactly once: by one finding (its `source.refs`), or as already fixed by

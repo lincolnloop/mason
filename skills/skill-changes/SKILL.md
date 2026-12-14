@@ -3,7 +3,7 @@ name: skill-changes
 description: 'This skill should be used when asked to "run the skill changes", "propose the approved skill changes", "make the skill change I approved" or "open the retrospective''s skill PR" for a project, interactively or unattended (from a scheduler or another agent). It takes the skill_change findings a person approved, one by one, from the project''s retrospectives (dependency, code review, Sentry), kept in mason, makes exactly the changes they describe in a clone of mason''s repository, runs its checks, and keeps the change for mason to open as a pull request there. It never changes anything nobody approved.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.7,<0.8'
+  mason-requires: '>=0.7,<0.9'
   mason-task: 'Run the skill changes for this project'
   mason-schedule: 'daily 09:00'
   mason-kind: 'check'
