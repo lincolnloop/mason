@@ -336,5 +336,27 @@ class StoppedCommentTests(unittest.TestCase):
         self.assertIn('Every open alert is covered', render.stopped_comment(RUN, 40, []))
 
 
+class PeriodNameTests(unittest.TestCase):
+    def test_as_people_say_it(self) -> None:
+        for since, until, name in (
+            ('2026-11-01T00:00:00Z', '2026-12-01T00:00:00Z', 'November 2026'),
+            ('2026-12-01T00:00:00Z', '2027-01-01T00:00:00Z', 'December 2026'),
+            ('2026-11-01T00:00:00Z', '2027-01-01T00:00:00Z', '1 November 2026 to 31 December 2026'),
+            (
+                '2026-11-17T00:00:00Z',
+                '2026-12-01T00:00:00Z',
+                '17 November 2026 to 30 November 2026',
+            ),
+            ('2026-11-17T00:00:00Z', '2026-11-18T00:00:00Z', '17 November 2026'),
+            (
+                '2026-11-17T00:00:00Z',
+                '2026-11-30T12:00:00Z',
+                '17 November 2026 to 30 November 2026',
+            ),
+        ):
+            with self.subTest(since=since, until=until):
+                self.assertEqual(render.period_name({'since': since, 'until': until}), name)
+
+
 if __name__ == '__main__':
     unittest.main()

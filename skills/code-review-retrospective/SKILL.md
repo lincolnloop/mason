@@ -1,7 +1,7 @@
 ---
 name: code-review-retrospective
 description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as findings when a pattern holds across PRs (a person approves each one for skill-changes to make), and proposes project rules where the project disagrees with the review.'
-version: 1.9.1
+version: 1.9.2
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the code review retrospective for this project'
@@ -150,13 +150,15 @@ mason render-review-retrospective $RUN/outcomes.json --run $RUN/run.json \
 ```
 
 Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
-the key is the run's period, or the `period.until` date if it has none:
+the key is the run's period, or the `period.until` date if it has none, and the title is the one
+that names the period as people say it ("Code review retrospective: November 2026"), printed by
+`mason render-review-retrospective $RUN/outcomes.json --run $RUN/run.json --title`:
 
 ```json
 {
   "schema": "result/1",
   "key": "<the key>",
-  "title": "Code review retrospective: <period.since date> to <period.until date>",
+  "title": "<the title>",
   "body": "report.md",
   "files": ["outcomes.json", "findings/*.json"]
 }

@@ -331,6 +331,21 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(set(output), expected)
         self.assertEqual(output['project'], 'owner/repo')
         self.assertEqual(output['sources']['limits.open_agent_prs'], 'default')
+        # A setting a skill reads from another workflow's section: ask for both.
+        both = subprocess.run(
+            [*command, '--section', 'dependency-report', '--section', 'dependency-retrospective'],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        self.assertEqual(both.returncode, 0, both.stderr)
+        targets = json.loads(both.stdout)['dependency-retrospective']
+        self.assertIn('fix_within_days_critical', targets)
+        self.assertIn('dependency-report', json.loads(both.stdout))
+        bad = subprocess.run(
+            [*command, '--section', 'dependency-report', '--section', 'nope'],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn('no such section [nope]', bad.stderr)
         self.assertEqual(
             output['settings'],
             {'path': str(paths.settings('owner/repo')), 'exists': False},

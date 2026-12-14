@@ -1,7 +1,7 @@
 ---
 name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as findings when the evidence warrants it, which a person approves one by one for skill-changes to make.'
-version: 1.8.1
+version: 1.8.3
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry retrospective for this project'
@@ -68,9 +68,8 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 ## Step 1: Set up the run
 
-1. `mason config $PROJECT --section sentry-retrospective`,
-   `mason config $PROJECT --section sentry-errors` and
-   `mason config $PROJECT --section sentry-fixes`; stop if one is refused.
+1. `mason config $PROJECT --section sentry-retrospective --section sentry-errors --section
+   sentry-fixes`; stop if it is refused.
 2. `mason lock acquire $PROJECT sentry-retrospective`, and stop if it is refused. Release it
    in Step 6 on every path out.
 3. `mason run-start $PROJECT sentry-retrospective`. `RUN` is the printed `dir`.
@@ -167,13 +166,15 @@ mason render-sentry-retrospective $RUN/outcomes.json --run $RUN/run.json \
 ```
 
 Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
-the key is the run's period, or the `period.until` date if it has none:
+the key is the run's period, or the `period.until` date if it has none, and the title is the one
+that names the period as people say it ("Sentry retrospective: November 2026"), printed by
+`mason render-sentry-retrospective $RUN/outcomes.json --run $RUN/run.json --title`:
 
 ```json
 {
   "schema": "result/1",
   "key": "<the key>",
-  "title": "Sentry retrospective: <period.since date> to <period.until date>",
+  "title": "<the title>",
   "body": "report.md",
   "files": ["outcomes.json", "findings/*.json"]
 }

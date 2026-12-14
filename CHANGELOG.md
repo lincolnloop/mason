@@ -32,6 +32,18 @@ Upgrading from 0.6:
   nothing, the periods stay due, and `mason inbox` lists the project's runs as waiting on
   authentication. What it reports for each run comes from the run's own record, not the agent's
   exit status, so a run that recorded a failure is reported as failed.
+- The retrospectives name their period as people say it ("Dependency retrospective: November
+  2026"), from `mason render-retrospective … --title` (and the review and Sentry ones), instead
+  of two dates the second of which wasn't in the period.
+- dependency-retrospective's package health counts the alerts open at the end of its period,
+  not today's, like the rest of `outcomes/2`.
+- `mason config --section` can be repeated, for a setting a skill reads from another
+  workflow's section: dependency-report asks for `dependency-retrospective` too, for the fix
+  targets it reports against.
+- `mason run <workflow> --here` prints the request for an agent session that is already open,
+  instead of starting a new one.
+- dependency-report dates work on a branch by its author date, since a rebase moves commit
+  dates, and its interactive publish step uses the command `mason keep` prints.
 - A reassessment that found nothing new refreshes the assessment issue's body without adding a
   "what changed" comment.
 - dependency-retrospective also counts an upgrade PR that isn't on a `dependency-upgrades-`

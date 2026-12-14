@@ -18,15 +18,6 @@ showed that the store isn't yet the only channel between workflows: an assessmen
 GitHub issue was never kept, so the upgrades had nothing to work from and two critical fixes
 waited. Before the tag:
 
-- **Smaller fixes from the same use:**
-  - a retrospective's package health as of the end of its period, not today;
-  - a retrospective's title naming the period plainly ("November 2026");
-  - author dates, not commit dates, for work as of a date, since branches get rebased;
-  - `mason config --section` including the settings a skill is told to read from another
-    workflow's section;
-  - the publish command `mason keep` prints matching the skill's;
-  - `mason run --here`: the request and paths for an agent session that is already open to
-    follow, instead of starting a new one.
 - The version set to `0.7.0`, and the changelog's heading.
 
 ## 0.8: running for real

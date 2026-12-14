@@ -292,7 +292,7 @@ class OutcomeTests(unittest.TestCase):
             evidence=[{'ref': '#7', 'note': 'F2 untouched', 'status': 'verified'}],
         )
         body = render.review_retrospective_body(result, [skill_change], RETRO_RUN)
-        self.assertTrue(body.startswith('**Code review retrospective: 2026-11-01 to 2026-12-01.**'))
+        self.assertTrue(body.startswith('**Code review retrospective: November 2026.**'))
         self.assertIn('1 review on 1 PR, with 2 findings.', body)
         self.assertIn('| correctness | 1 | 1 | 0 | 0 | 0 | 0 |', body)
         self.assertIn('| style | 1 | 0 | 0 | 0 | 1 | 0 |', body)

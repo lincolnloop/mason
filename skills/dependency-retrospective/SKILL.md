@@ -1,7 +1,7 @@
 ---
 name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as findings, which a person approves one by one for skill-changes to make.'
-version: 1.9.1
+version: 1.9.2
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
@@ -176,13 +176,15 @@ mason render-retrospective $RUN/outcomes.json --run $RUN/run.json \
 ```
 
 Then leave the report for mason to keep, as `$RUN/result.json` (`mason schema result`), where
-the key is the run's period, or the `period.until` date if it has none:
+the key is the run's period, or the `period.until` date if it has none, and the title is the one
+that names the period as people say it ("Dependency retrospective: November 2026"), printed by
+`mason render-retrospective $RUN/outcomes.json --run $RUN/run.json --title`:
 
 ```json
 {
   "schema": "result/1",
   "key": "<the key>",
-  "title": "Dependency retrospective: <period.since date> to <period.until date>",
+  "title": "<the title>",
   "body": "report.md",
   "files": ["outcomes.json", "findings/*.json"]
 }

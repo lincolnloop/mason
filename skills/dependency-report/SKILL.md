@@ -1,7 +1,7 @@
 ---
 name: dependency-report
 description: 'This skill should be used when asked to "run the dependency report", "write the monthly security report", "report the vulnerabilities fixed this month", "publish the dependency report for <month>" or "backfill the dependency reports", in a project, interactively or unattended (from a scheduler or another agent). A script counts one calendar month of the Dependabot alert history: vulnerabilities and alerts fixed, still open, and time to fix against targets, for the month and the year so far. This skill adds a plain-language account of what is still open and the plan for it, keeps the report as mason''s copy, and publishes it where the project''s settings say (by default a new post in its Discussions), for the people the project answers to.'
-version: 1.10.1
+version: 1.10.2
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency report for this project'
@@ -59,7 +59,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 
 1. Read the configuration and stop if it is refused:
    ```sh
-   mason config $PROJECT --section dependency-report
+   mason config $PROJECT --section dependency-report --section dependency-retrospective
    ```
    Note `[dependency-report] category` and the `[dependency-retrospective] fix_within_days_*`
    targets. Interactive, say in one line which of them are defaults (`sources`): a client will read
@@ -114,6 +114,10 @@ would make the month look better than it was. So:
    (`gh issue list --repo <repo.name> --search "<package> created:<<YYYY-MM-DD>" --state all`, and
    the same for `gh pr list`), and the PRs that left it out of an upgrade. A PR merged or an
    issue closed after `period.until` was still open at the month's end: describe it that way.
+   For work on a branch, date each commit by when it was written, its author date
+   (`git log --format='%h %aI %s' <branch>`), not its commit date: a rebase gives every commit
+   on a branch a new commit date, so work done before the month's end can look as if it came
+   after it.
 2. For each group, in two or three sentences:
    - what it is, in plain words (a build tool, a development tool, a library the site runs on);
    - where it is, from `open[].groups`, in words: in the code production runs, in build tools
@@ -172,10 +176,11 @@ It validates the report's data first, keeps an earlier version of the same month
 one, and saves only the months not saved yet. Unattended, it also publishes each one where the
 project's settings say (`[dependency-report] publish`, by default a new discussion in the
 `category`). Interactive, it doesn't: show the person the title, the headline and the notes,
-and publish once they confirm, with the command `keep` printed:
+and publish once they confirm, with the command `keep` printed, which names the targets the
+settings publish to when a report is kept, for example:
 
 ```sh
-mason publish dependency-report/<YYYY-MM> --project <project>
+mason publish dependency-report/<YYYY-MM> --project <project> --to 'discussion'
 ```
 
 It prints where each copy went. A discussion target refuses if the category doesn't exist (a
@@ -206,4 +211,4 @@ Then, on every path: `mason lock release $PROJECT dependency-report`.
 - Edit, replace or delete a published report, or post a second one for the same month.
 - Name people, or quote their comments.
 - Describe a plan that isn't written down in the project's issues or PRs.
-- Publish anywhere but where the project's settings say (`mason publish` with no `--to`).
+- Publish anywhere but where the project's settings say: the targets `keep` names.

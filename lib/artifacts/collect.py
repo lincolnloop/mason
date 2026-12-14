@@ -11,6 +11,7 @@ import subprocess
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -166,18 +167,22 @@ def reverts(project: Path, main_branch: str, since: str) -> list[dict[str, Any]]
 
 
 def packages_to_check(
-    alerts: list[dict[str, Any]], raw_prs: list[dict[str, Any]]
+    alerts: list[dict[str, Any]], raw_prs: list[dict[str, Any]], until: datetime | None = None
 ) -> list[tuple[str, str, int]]:
     """(ecosystem, package, open alerts) for every package with an open alert, or a finding in an
-    upgrade PR (an EOL line or major bump left out is exactly where abandonment shows)."""
+    upgrade PR (an EOL line or major bump left out is exactly where abandonment shows). With
+    `until`, as of then, like the rest of the outcomes: the alerts open at the period's end, and
+    the PRs opened before it."""
     counts: dict[tuple[str, str], int] = {}
     for alert in alerts:
-        if alert.get('state') != 'open':
+        if not (outcomes.open_at(alert, until) if until else alert.get('state') == 'open'):
             continue
         package = alert['dependency']['package']
         key = (package['ecosystem'], deps.normalise(package['ecosystem'], package['name']))
         counts[key] = counts.get(key, 0) + 1
     for raw in raw_prs:
+        if until and raw.get('createdAt') and outcomes.parse(raw['createdAt']) >= until:
+            continue
         for finding in posts.of(raw, 'finding/1'):
             dependency = finding.get('dependency')
             if dependency:

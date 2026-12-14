@@ -195,9 +195,9 @@ def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> d
     findings = [a for a in artifacts if a.get('schema') == 'finding/1']
     in_pr = set(change['findings']) if change else set()
     state = raw['state'].lower()
-    created = _parse(raw['createdAt'])
+    created = parse(raw['createdAt'])
     decided = raw.get('mergedAt') or raw.get('closedAt')
-    end = _parse(decided) if decided and state != 'open' else until
+    end = parse(decided) if decided and state != 'open' else until
     days_open = round((end - created) / timedelta(days=1), 1)
     opened_at = change.get('head_sha') if change else None
     return {
@@ -256,7 +256,7 @@ def _said(raw: dict[str, Any]) -> list[dict[str, Any]]:
 def in_period(pr: dict[str, Any], since: datetime) -> bool:
     if pr['state'] == 'open':
         return True
-    return _parse(pr['created_at']) >= since or _parse(pr['decided_at']) >= since
+    return parse(pr['created_at']) >= since or parse(pr['decided_at']) >= since
 
 
 def _ci(rollup: list[dict[str, Any]]) -> dict[str, list[str]]:
@@ -278,7 +278,7 @@ def _stopped_runs(
     for run in [*kept, *posted]:
         if run.get('schema') != 'run/1' or run.get('outcome') != 'stopped_pr_open':
             continue
-        if run['id'] in seen or not since <= _parse(run['started_at']) < until:
+        if run['id'] in seen or not since <= parse(run['started_at']) < until:
             continue
         seen.add(run['id'])
         stopped.append(
@@ -333,15 +333,15 @@ class Classified:
 
 def classify(alerts: list[dict[str, Any]], since: datetime, until: datetime) -> list[Classified]:
     """Every alert, classified as of `until` (see `alert_history` for the rules)."""
-    still_open = {_vulnerability(a) for a in alerts if _open_at(a, until)}
+    still_open = {_vulnerability(a) for a in alerts if open_at(a, until)}
     result = []
     for alert in alerts:
         severity = deps.alert_summary(alert)['severity']
         severity = severity if severity in deps.SEVERITIES else 'low'
-        created = _parse(alert['created_at'])
+        created = parse(alert['created_at'])
         status: Status | None = None
         days_to_fix = None
-        if _open_at(alert, until):
+        if open_at(alert, until):
             status = 'open'
         else:
             closed_at = _closed_at(alert)
@@ -441,12 +441,12 @@ def _closed_at(alert: dict[str, Any]) -> datetime | None:
         'dismissed': alert.get('dismissed_at'),
         'auto_dismissed': alert.get('auto_dismissed_at') or alert.get('dismissed_at'),
     }.get(alert.get('state') or '')
-    return _parse(when) if when else None
+    return parse(when) if when else None
 
 
-def _open_at(alert: dict[str, Any], moment: datetime) -> bool:
+def open_at(alert: dict[str, Any], moment: datetime) -> bool:
     """Whether the alert had been raised, and not yet fixed or dismissed, at `moment`."""
-    if _parse(alert['created_at']) >= moment:
+    if parse(alert['created_at']) >= moment:
         return False
     if alert.get('state') == 'open':
         return True
@@ -476,7 +476,7 @@ def _vulnerability(alert: dict[str, Any]) -> tuple[str, str, str]:
 def _flag(package: dict[str, Any], until: datetime, stale_after_months: int) -> dict[str, Any]:
     flags = []
     released = package.get('latest_released_at')
-    if released and until - _parse(released) > timedelta(days=round(stale_after_months * 30.44)):
+    if released and until - parse(released) > timedelta(days=round(stale_after_months * 30.44)):
         flags.append('stale')
     if package.get('deprecated'):
         flags.append('deprecated')
@@ -497,7 +497,7 @@ def revert_package(subject: str) -> str | None:
     return rest.split(' to ', 1)[0] if ' to ' in rest else None
 
 
-def _parse(value: str) -> datetime:
+def parse(value: str) -> datetime:
     return datetime.fromisoformat(value.replace('Z', '+00:00'))
 
 

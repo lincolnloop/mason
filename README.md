@@ -133,6 +133,10 @@ project's name runs in mason's own clone of its repository, under `~/.cache/maso
 the first time and fetched every time after, so you don't need the project checked out and a run never touches a checkout you're
 working in. With the skills installed `--global`, asking for a workflow in any session works too.
 
+**In a session that is already open,** `mason run <workflow> --here` starts nothing: it prints
+the request `mason run` would type, naming the skill's file, the project and the period, for
+that session to follow.
+
 A project's own skill with the same name as one of mason's (`code-review` is a likely one)
 replaces it or is replaced, whichever was installed last. To be sure which skill runs, name its
 file: "Read ~/.local/share/mason/.claude/skills/dependency-upgrades/SKILL.md and follow it for this

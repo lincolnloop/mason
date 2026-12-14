@@ -160,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('outcomes', type=Path, help='collect-review-outcomes output')
     cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
     cmd.add_argument('--findings', type=Path, nargs='*', default=[], help='the findings files')
+    cmd.add_argument('--title', action='store_true', help='print only the title')
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser('render-change', help='render a change as a pull request body')
@@ -233,6 +234,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('outcomes', type=Path, help='collect-sentry-outcomes output')
     cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
     cmd.add_argument('--findings', type=Path, nargs='*', default=[], help='the findings files')
+    cmd.add_argument('--title', action='store_true', help='print only the title')
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -265,6 +267,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('outcomes', type=Path, help='collect-outcomes output')
     cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
     cmd.add_argument('--findings', type=Path, nargs='*', default=[], help='the findings files')
+    cmd.add_argument('--title', action='store_true', help='print only the title')
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -405,7 +408,13 @@ def main(argv: list[str] | None = None) -> int:
         'detected from the repository and defaults',
     )
     cmd.add_argument('project', type=project_dir, nargs='?', default=Path('.'), help=PROJECT_HELP)
-    cmd.add_argument('--section', help='check and print only this section (and the shared ones)')
+    cmd.add_argument(
+        '--section',
+        action='append',
+        default=[],
+        help='check and print only this section (and the shared ones); repeat it for a setting '
+        "a skill reads from another workflow's section",
+    )
     cmd.add_argument(
         '--toml',
         action='store_true',
@@ -457,6 +466,11 @@ def main(argv: list[str] | None = None) -> int:
         '--period', help='the period this run is for, e.g. 2026-10 (default: from the schedule)'
     )
     cmd.add_argument('--unattended', action='store_true', help='headless: ask nothing, log it')
+    cmd.add_argument(
+        '--here',
+        action='store_true',
+        help='start no session: print the request for an agent session already open to follow',
+    )
     cmd.add_argument(
         '--allow',
         action='append',
@@ -808,6 +822,8 @@ def _collect_review_outcomes(args: argparse.Namespace) -> str:
 
 def _render_review_retrospective(args: argparse.Namespace) -> str:
     (collected,) = _load(args.outcomes, schema='review-outcomes/1')
+    if args.title:
+        return render.review_retrospective_title(collected) + '\n'
     (record,) = _load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
@@ -919,6 +935,8 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
 
 def _render_sentry_retrospective(args: argparse.Namespace) -> str:
     (collected,) = _load(args.outcomes, schema='sentry-outcomes/1')
+    if args.title:
+        return render.sentry_retrospective_title(collected) + '\n'
     (record,) = _load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
@@ -1062,7 +1080,7 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     packages = [
         collect.package_health(ecosystem, name, count, collect.fetch_json)
-        for ecosystem, name, count in collect.packages_to_check(alerts, raw_prs)
+        for ecosystem, name, count in collect.packages_to_check(alerts, raw_prs, until)
     ]
     result = outcomes.build(
         repo=repo,
@@ -1084,6 +1102,8 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
 
 def _render_retrospective(args: argparse.Namespace) -> str:
     (collected,) = _load(args.outcomes, schema='outcomes/2')
+    if args.title:
+        return render.retrospective_title(collected) + '\n'
     (record,) = _load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
@@ -1350,13 +1370,14 @@ def _config(args: argparse.Namespace) -> str:
         resolved = project.resolve(args.project)
         if args.toml:
             return project.to_toml(resolved)
-        project.require(resolved, args.section)
+        for section in args.section or [None]:
+            project.require(resolved, section)
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
     config = resolved.config
     shared = {name: config[name] for name in project.SHARED_SECTIONS}
     output: dict[str, object] = shared | (
-        {args.section: config[args.section]} if args.section else config
+        {section: config[section] for section in args.section} if args.section else config
     )
     # Where each value came from, so a skill can tell the person what it assumed.
     output['sources'] = {
@@ -1545,6 +1566,8 @@ def _run(args: argparse.Namespace) -> str:
         if not args.request:
             args.request = f'for {period}'
     state = paths.project_state(repo)
+    if args.here:
+        return _here(args, skill.path, spec, directory, state, period, brief, repo)
     # The session's own skills directory: this workflow's skill and the skills it names, linked
     # from where the settings or the install put them, so it sees no others of mason's.
     session = state / 'sessions' / runner.log_path(Path(), args.workflow).stem
@@ -1601,6 +1624,40 @@ def _run(args: argparse.Namespace) -> str:
     if status != 0:
         raise Refused(f'{args.workflow}: the session ended with status {status}')
     return ''
+
+
+def _here(
+    args: argparse.Namespace,
+    skill_file: Path,
+    spec: skills.Workflow,
+    directory: Path,
+    state: Path,
+    period: str | None,
+    brief: str | None,
+    repo: str,
+) -> str:
+    """The request `mason run` would start a session with, for an agent session that is already
+    open to follow instead: its skill as installed, the project and the period."""
+    if args.unattended:
+        raise Refused('--here is for a session someone is in: leave out --unattended')
+    try:
+        text = runner.prompt(
+            args.workflow, args.pr, args.request, spec=spec, skill_file=skill_file, brief=brief
+        )
+        sandboxed = project.sandbox_for(repo) is not None
+    except (ValueError, project.ConfigError) as exc:
+        raise Refused(str(exc)) from exc
+    lines = [
+        text.rstrip(),
+        '',
+        f'The project ($PROJECT) is {directory}; its run state is in {state}.',
+        runner.UNTRUSTED.strip(),
+    ]
+    if sandboxed:
+        lines.append(runner.SANDBOXED.strip())
+    if period:
+        lines.append(f'The run is for {period}: give `--period {period}` to `mason run-start`.')
+    return '\n'.join(lines) + '\n'
 
 
 # The version of `npx skills` mason drives: pinned, so its behaviour can't change under a run.

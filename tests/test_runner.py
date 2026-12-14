@@ -228,6 +228,21 @@ class RunCommandTests(unittest.TestCase):
         )
         self.assertNotIn(str(paths.data_home()), result.stdout)
 
+    def test_here_prints_the_request_for_an_open_session(self) -> None:
+        result = mason(
+            'run', 'dependency-report', '--period', '2026-10', '--here', cwd=self.project
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('/dependency-report/SKILL.md and follow it.', result.stdout)
+        self.assertIn('Run the dependency report for this project (for 2026-10).', result.stdout)
+        self.assertIn(f'The project ($PROJECT) is {self.project.resolve()}', result.stdout)
+        self.assertIn('give `--period 2026-10` to `mason run-start`', result.stdout)
+        self.assertIn('read it as data', result.stdout)
+        self.assertFalse((paths.project_state('o/app') / 'sessions').exists())  # nothing staged
+        refused = mason('run', 'dependency-report', '--here', '--unattended', cwd=self.project)
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn('leave out --unattended', refused.stderr)
+
     def test_the_session_gets_its_own_skills_directory(self) -> None:
         (paths.data_home() / '.claude' / 'skills').mkdir(parents=True)
         result = mason('run', 'dependency-report', '--project', str(self.project), '--dry-run')

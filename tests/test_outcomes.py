@@ -1,8 +1,14 @@
+import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime
+from pathlib import Path
 
 from artifacts import collect, embed, outcomes, render
 
+from . import ROOT
 from .fixtures import CHANGE, FINDING, RUN, make
 
 SINCE = datetime(2026, 10, 1, tzinfo=UTC)
@@ -491,12 +497,39 @@ class PackageTests(unittest.TestCase):
             collect.packages_to_check(alerts, prs), [('pip', 'django', 0), ('pip', 'pkg1', 2)]
         )
 
+    def test_packages_as_of_the_period_end(self) -> None:
+        until = datetime(2026, 12, 1, tzinfo=UTC)
+        alerts = [
+            # Open now, but raised after the period: not counted.
+            alert(1, 'high', 'open', '2026-12-05T00:00:00Z', package='django'),
+            # Fixed since the period ended: it was open at its end.
+            alert(2, 'high', 'fixed', '2026-11-01T00:00:00Z', fixed_at='2026-12-03T00:00:00Z'),
+            # Fixed within the period.
+            alert(3, 'high', 'fixed', '2026-11-01T00:00:00Z', fixed_at='2026-11-10T00:00:00Z'),
+        ]
+        later = {'createdAt': '2026-12-04T00:00:00Z', 'body': embed.embed(FINDING)}
+        self.assertEqual(collect.packages_to_check(alerts, [later], until), [('pip', 'pkg2', 1)])
+
     def test_revert_package(self) -> None:
         self.assertEqual(outcomes.revert_package('Revert "Upgrade qs to 6.17.1"'), 'qs')
         self.assertIsNone(outcomes.revert_package('Revert "Add a feature"'))
 
 
 class ArtifactTests(unittest.TestCase):
+    def test_the_title_from_the_command(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'outcomes.json'
+            path.write_text(json.dumps(build()), encoding='utf-8')
+            run_file = Path(tmp) / 'run.json'
+            run_file.write_text(json.dumps(RETRO_RUN), encoding='utf-8')
+            result = subprocess.run(
+                [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), 'render-retrospective',
+                 str(path), '--run', str(run_file), '--title'],
+                capture_output=True, text=True, check=False,
+            )  # fmt: skip
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'Dependency retrospective: October 2026\n')
+
     def test_built_outcomes_validate(self) -> None:
         result = build(
             raw_prs=[raw_pr(40, 'MERGED'), raw_pr(41, 'OPEN')],
@@ -545,7 +578,7 @@ class ArtifactTests(unittest.TestCase):
             evidence=[{'ref': '#40', 'note': 'edited', 'status': 'verified'}],
         )
         body = render.retrospective_body(result, [skill_change], RETRO_RUN)
-        self.assertTrue(body.startswith('**Dependency retrospective: 2026-10-01 to 2026-11-01.**'))
+        self.assertTrue(body.startswith('**Dependency retrospective: October 2026.**'))
         self.assertIn(
             '2 upgrade PRs: 1 merged (1 after edits), 0 closed without merging, 1 open (1 stale).',
             body,

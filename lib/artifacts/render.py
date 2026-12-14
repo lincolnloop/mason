@@ -7,6 +7,7 @@ before it renders.
 
 import re
 from collections import Counter
+from datetime import datetime, time, timedelta
 from typing import Any, Literal
 
 from . import deps, posts
@@ -415,7 +416,7 @@ FINDING_GROUPS = (
 
 def retrospective_title(outcomes: dict[str, Any]) -> str:
     period = outcomes['period']
-    return f'Dependency retrospective: {period["since"][:10]} to {period["until"][:10]}'
+    return f'Dependency retrospective: {period_name(period)}'
 
 
 def retrospective_body(
@@ -931,6 +932,24 @@ def _days(value: float | None, unit: bool = True) -> str:
     return f'{days} {"day" if days == 1 else "days"}' if unit else str(days)
 
 
+def period_name(period: dict[str, str]) -> str:
+    """A period as people say it: `November 2026` for a calendar month, otherwise its first
+    and last days (`until` is the moment after it ends)."""
+    since = datetime.fromisoformat(period['since'].replace('Z', '+00:00'))
+    until = datetime.fromisoformat(period['until'].replace('Z', '+00:00'))
+    midnight = since.time() == until.time() == time(0)
+    if midnight and since.day == until.day == 1 and _months(since, until) == 1:
+        return _month_name(f'{since:%Y-%m}')
+    last = until - timedelta(days=1) if until.time() == time(0) else until
+    if last.date() <= since.date():
+        return _day(since.isoformat())
+    return f'{_day(since.isoformat())} to {_day(last.isoformat())}'
+
+
+def _months(since: datetime, until: datetime) -> int:
+    return (until.year - since.year) * 12 + until.month - since.month
+
+
 def _day(stamp: str) -> str:
     year, month, day = stamp[:10].split('-')
     return f'{int(day)} {MONTH_NAMES[int(month) - 1]} {year}'
@@ -957,7 +976,7 @@ def _findings_section(findings: list[dict[str, Any]]) -> list[str]:
 
 def review_retrospective_title(outcomes: dict[str, Any]) -> str:
     period = outcomes['period']
-    return f'Code review retrospective: {period["since"][:10]} to {period["until"][:10]}'
+    return f'Code review retrospective: {period_name(period)}'
 
 
 def review_retrospective_body(
@@ -1054,7 +1073,7 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
 
 def sentry_retrospective_title(outcomes: dict[str, Any]) -> str:
     period = outcomes['period']
-    return f'Sentry retrospective: {period["since"][:10]} to {period["until"][:10]}'
+    return f'Sentry retrospective: {period_name(period)}'
 
 
 def sentry_retrospective_body(
