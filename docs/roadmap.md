@@ -17,8 +17,6 @@ What a developer running the workflows every day needs: fixes out faster, and on
 says what needs them.
 
 - **Faster dependency fixes:**
-  - a critical easy fix gets its own pull request while another upgrade pull request waits for
-    review;
   - the upgrades notice an open upgrade pull request made by hand for the same packages, and
     leave it alone unless asked.
 - **The harder dependency findings:** critical and high major bumps and end-of-life lines go to

@@ -14,7 +14,7 @@ from unittest import mock
 from artifacts import collect, embed, keep, paths, posts, results, run
 
 from . import ROOT
-from .fixtures import FINDING, RUN, SHA_A, make
+from .fixtures import CHANGE, FINDING, RUN, SHA_A, make
 
 REPO = FINDING['project']
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -136,6 +136,20 @@ class ReaderTests(Store):
             [pr['headRefName'] for pr in found], [p['headRefName'] for p in listed[:2]]
         )
         self.assertTrue(all('artifacts' in pr for pr in found))
+
+    def test_what_open_upgrade_prs_address(self) -> None:
+        other = make(FINDING, id='left-out', fingerprint='deps/pip/other')
+        change = make(CHANGE, findings=[FINDING['id']])
+        body = '\n'.join(embed.embed(a) for a in (change, FINDING, other))
+        listed = [
+            {'headRefName': 'dependency-upgrades-1', 'state': 'OPEN', 'body': body, 'comments': []},
+            {'headRefName': 'dependency-upgrades-0', 'state': 'MERGED', 'body': embed.embed(
+                make(CHANGE, findings=['old'])) + embed.embed(make(FINDING, id='old',
+                fingerprint='deps/pip/old')), 'comments': []},
+        ]  # fmt: skip
+        with mock.patch.object(collect, 'gh', lambda *args: json.dumps(listed)):
+            found = collect.in_open_prs(REPO, 'dependency-upgrades', env=self.env)
+        self.assertEqual(found, {FINDING['fingerprint']})  # not the one left out, nor merged
 
     def test_stopped_runs_are_kept_with_their_run(self) -> None:
         run_dir, record = run.start(paths.runs(REPO), 'dependency-upgrades', REPO, SHA_A, env={})

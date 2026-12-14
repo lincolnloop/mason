@@ -77,6 +77,20 @@ def upgrade_prs(
     return found
 
 
+def in_open_prs(
+    repo: str, workflow: str, store: str | None = None, env: Mapping[str, str] | None = None
+) -> set[str]:
+    """The fingerprints of the findings the workflow's open pull requests address, read from
+    the store: what is already in front of a reviewer."""
+    found: set[str] = set()
+    for pr in upgrade_prs(repo, workflow, store, env):
+        if (pr.get('state') or '').upper() != 'OPEN':
+            continue
+        addressed = {i for change in posts.of(pr, 'change/1') for i in change.get('findings', [])}
+        found |= {f['fingerprint'] for f in posts.of(pr, 'finding/1') if f.get('id') in addressed}
+    return found
+
+
 def stopped_runs(store: str, env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
     """The records of the runs that stopped because a PR was still open, kept with each run
     on this machine (`render-stopped`)."""

@@ -5,6 +5,9 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- A critical easy fix no longer waits for review of an open upgrade pull request:
+  dependency-upgrades opens one with only the critical fixes that no open pull request addresses
+  yet (`mason findings --urgent`), and still never adds to the open one.
 - `mason run-due` runs a workflow after the ones it reads when they are due in the same start,
   so dependency-upgrades works from the assessment made minutes before. What a workflow reads
   is what it acts on (`mason-acts-on`), consumes (`mason-consumes`), and the new

@@ -583,6 +583,11 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('--for', dest='workflow', required=True, help='the change workflow')
     _project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--waiting', action='store_true', help='those waiting for your decision')
+    cmd.add_argument(
+        '--urgent',
+        action='store_true',
+        help='only the critical ones no open pull request of the workflow addresses yet',
+    )
     cmd.add_argument('-o', '--output', type=Path, help='write them here, as JSON')
 
     cmd = commands.add_parser(
@@ -1929,7 +1934,17 @@ def _findings(args: argparse.Namespace) -> str:
             found = approvals.waiting(args.repo, args.workflow, spec)
         else:
             found = approvals.actionable(args.repo, args.workflow, spec)
-    except (approvals.ApprovalError, results.ResultError) as exc:
+        if args.urgent:
+            # A critical fix doesn't wait for review of an open pull request: it goes in one
+            # of its own, unless an open one already has it.
+            waiting = collect.in_open_prs(project.repo_of(args.repo), args.workflow, args.repo)
+            found = approvals.urgent(found, waiting)
+    except (
+        approvals.ApprovalError,
+        results.ResultError,
+        collect.CollectError,
+        project.ConfigError,
+    ) as exc:
         raise Refused(str(exc)) from exc
     if args.output is not None:
         print(f'{len(found)} finding(s) saved to {args.output}', file=sys.stderr)

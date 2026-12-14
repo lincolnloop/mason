@@ -545,7 +545,10 @@ latest assessment is its to act on, unless a person dismissed it.
   change of the workflow names them): an approval is for one change. With approval `none`, those
   in the latest result not dismissed, whether or not a kept change names them: the workflow's
   own run sees what is already open, and a stale pull request closed to be replaced mustn't take
-  its findings with it. `--waiting` gives those waiting for a decision instead.
+  its findings with it. `--waiting` gives those waiting for a decision instead. `--urgent` gives
+  only the critical ones that no open pull request of the workflow addresses yet, read from the
+  store by fingerprint: a run that finds its own pull request open puts those in one of their
+  own rather than wait for that review.
 - **`mason run-due` starts no agent to find nothing to do:** a change workflow that needs
   approvals, with none approved, has its period recorded as skipped.
 

@@ -190,6 +190,14 @@ class DecisionTests(Store):
         (still,) = approvals.actionable(REPO, 'x', measured)
         self.assertEqual(still.finding['id'], 'triage-1')
 
+    def test_urgent(self) -> None:
+        def candidate(severity: str, fingerprint: str) -> approvals.Candidate:
+            finding = {'id': fingerprint, 'severity': severity, 'fingerprint': fingerprint}
+            return approvals.Candidate(None, finding, None)  # type: ignore[arg-type]
+
+        found = [candidate('critical', 'a'), candidate('critical', 'b'), candidate('high', 'c')]
+        self.assertEqual([c.finding['fingerprint'] for c in approvals.urgent(found, {'b'})], ['a'])
+
     def test_malformed(self) -> None:
         triage = self.save('triage', 'production-2026-12-01', [bug(1)])
         for ref in ('triage#x', 'triage/key', 'triage/key#X Y'):

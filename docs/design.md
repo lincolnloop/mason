@@ -212,7 +212,9 @@ visible as recurring.
 - **One run, one pull request.** A run never adds to an open pull request of its own, because a
   reviewer part-way through it wouldn't notice a new commit. A run that finds one open stops,
   and comments on it with its run record and what that pull request doesn't cover.
-  `dependency-upgrades` replaces a stale one of its own with a fresh one instead.
+  `dependency-upgrades` replaces a stale one of its own with a fresh one instead, and doesn't
+  hold a critical fix back for review of the open one: critical findings no open pull request
+  addresses go in a pull request of their own (`mason findings --urgent`).
 - **The project's own code runs in a sandbox.** With `[sandbox]` naming a container image, the
   project's commands run as `mason sandbox -- <command>`, mounting only the worktree and a
   package cache, as the developer's user, with no tokens; an unattended run may run them no other

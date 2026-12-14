@@ -283,6 +283,17 @@ def deciders(
     ]
 
 
+def urgent(found: Sequence[Candidate], in_open_prs: set[str]) -> list[Candidate]:
+    """The critical findings among `found` that no open pull request addresses yet (by
+    fingerprint, so a later assessment's copy of the same finding counts as addressed)."""
+    return [
+        c
+        for c in found
+        if c.finding.get('severity') == 'critical'
+        and c.finding.get('fingerprint') not in in_open_prs
+    ]
+
+
 def to_json(found: Sequence[Candidate]) -> str:
     """For a change workflow's run: each finding, the result it is in, and where that result
     was published, so a pull request can refer to it."""

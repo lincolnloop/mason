@@ -116,8 +116,16 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
    gh pr list --repo <repo.name> --label automation --state open --json number,title,headRefName,isDraft
    ```
    If an open PR is already from this skill (head branch `dependency-upgrades-…`), this run
-   stops, and never adds to that PR: a reviewer part-way through it wouldn't notice a new
-   commit. Say so on the PR instead, with what is waiting:
+   never adds to that PR: a reviewer part-way through it wouldn't notice a new commit. **A
+   critical fix doesn't wait for that review, though.** List the critical findings no open
+   upgrade PR addresses yet:
+   ```sh
+   mason findings --for dependency-upgrades --project <project> --urgent -o $RUN/urgent.json
+   ```
+   If it lists any, carry on as an **urgent run**: its work list (Step 2) is `$RUN/urgent.json`
+   rather than every easy finding, and its PR says, in `change.effect`, that it carries only the
+   critical fixes, while PR #<N> waits for review. If it lists none, this run stops. Say so on
+   the PR instead, with what is waiting:
    ```sh
    mason alerts $PROJECT -o $RUN/alerts.json
    mason render-stopped $RUN/run.json --pr <N> --alerts $RUN/alerts.json -o $RUN/comment.md
@@ -205,6 +213,8 @@ assessment classifies them, and a later run picks up the easy ones.
 ```sh
 mason findings --for dependency-upgrades --project <project> -o $RUN/todo.json
 ```
+
+(An urgent run, Step 1 item 5, takes `$RUN/urgent.json` as its `todo.json` instead.)
 
 It lists the `dependency` findings of the latest assessment that nobody has dismissed (`mason
 dismiss <ref>` is how a person keeps a package out, for a reason the assessment can't see), most
