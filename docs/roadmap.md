@@ -1,6 +1,6 @@
 ---
 status: draft
-updated: 2026-12-05
+updated: 2026-12-14
 ---
 
 # Roadmap
@@ -201,6 +201,71 @@ person approved, or that an independent measure says are safe.
 - **Before the tag:** the dependency workflows tried end to end on several projects, from the
   assessment to the pull request; the version set to `0.7.0`, and the changelog's heading.
 
+## 0.8: packs, adopted skills and other tools' data (proposed)
+
+mason as the tool that manages skills: a developer installs and configures the packs they want,
+mason runs some of them on a schedule, keeps their results, and publishes them to the outlets
+chosen. mason's own workflows become packs like anyone else's, and anyone can write one.
+
+### Packs
+
+- **A pack is skills plus the code they need:** collectors, schemas and commands, versioned
+  together. A pack whose skills use only mason's generic commands is skills alone.
+- **The boundary first, in this repository.** The engine names no workflow: what it knows of
+  one today (the Sentry fix workflows, the report and outcome commands) moves into that
+  workflow's declarations or its pack. Each workflow's skill, collector and schema are grouped
+  as a pack, and a test keeps the engine from naming any.
+- **The pack format** (`workflows.md` §6.3): a Python package adding its commands and schemas
+  to `mason` (`uv tool install mason --with <pack>`), its skills installed with `mason skills
+  install`, one version range for both, which `mason doctor` checks.
+- **mason's own packs move to their own repositories** (dependencies, Sentry, code review,
+  assessment) once their commands and schemas stop changing every release. Until then they ship
+  with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's
+  repository.
+
+### Adopted skills
+
+A skill mason didn't write, run as a workflow without changing it.
+
+- **Declared in the developer's settings,** not in the skill: its task, schedule, kind,
+  category and publish targets, and the tools it needs unattended, MCP servers included.
+- **mason does the run's steps** the skill doesn't know about: it starts the run, takes the
+  lock, asks for the report in the run directory, writes the result manifest (a body only),
+  keeps the result and publishes it.
+- **Manual runs.** A skill that needs a person, such as one that reads a cloud account with
+  short-lived credentials from a single sign-on login, is run by hand: when it is due, `mason
+  run-due` puts a reminder in the inbox instead of starting it. mason stores no long-lived
+  credentials for it.
+
+### Reports from other tools' data
+
+A workflow that runs a command against another tool's data, keeps the result, and publishes it
+later. paper's journals are the first source; any tool with a command line can be another.
+
+- **No project and no repository:** no clone and no checkout. The source (for paper, a
+  journal) is named in the settings, and its results are kept under that name.
+- **What goes where is the developer's configuration.** mason orchestrates and knows nothing of
+  clients: they appear only as the services it reads from and the outlets it publishes to, and
+  credentials are a means of access to those, not an identity. Each report names its source and
+  its outlets, so a report built from one client's journal goes to that client's outlet, and
+  one built from the developer's own log goes to theirs.
+- **Published by hand by default** (`manual`): a journal is written for the developer, so they
+  read the report before it goes out.
+- **The tool's version** is stated by the workflow and checked by `mason doctor`, as a skill's
+  mason version is.
+
+### mason's journals
+
+- **Its development** is recorded in a journal of its own, by the sessions that work on mason,
+  as for any project.
+- **The developer's log of work** (`[journal] runs` in `config.toml`) records what mason did on
+  their behalf: each run as it ends, with the workflow, the project or source, its outcome, the
+  result kept and where it was published, with their links. The sessions mason starts record
+  there too (mason sets `PAPER_JOURNAL`). It belongs to the developer and spans every client by
+  nature, so it is a source like any other: a weekly report of their work is built from it and
+  published to their own outlet. A report's own run is recorded after the report is made, so
+  it appears in the next one, not in itself.
+
 ## Later
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
@@ -216,7 +281,6 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
 - **Testing skill changes.** Evaluations against recorded inputs (including prompt injection), and
   trying a change on one project before all of them.
 - **Event triggers:** a new critical alert, an opened PR, an error spike, alongside schedules.
-- **Plugin packages** for workflows that need their own code (`workflows.md` §6.3).
 - **Other agents:** unattended runs with Codex and others (`packaging.md` §10).
 - **Other platforms:** GitLab; Jira or Linear for tracked work. The GitHub calls kept behind one
   module, so a second platform is an addition rather than a rewrite.
