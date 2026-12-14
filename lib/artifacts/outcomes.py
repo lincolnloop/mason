@@ -23,7 +23,7 @@ from pathlib import PurePosixPath
 from statistics import median
 from typing import Any, Literal
 
-from . import deps, embed
+from . import deps, posts
 from ._check import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
@@ -162,8 +162,12 @@ def build(
     alerts: list[dict[str, Any]],
     reverts: list[dict[str, Any]],
     packages: list[dict[str, Any]],
+    stopped: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """The outcomes artifact, from what `collect` fetched. Pure: no network, no clock."""
+    """The outcomes artifact, from what `collect` fetched. Pure: no network, no clock.
+
+    `stopped` is the records of the runs that stopped for an open PR, kept on this machine; runs
+    from before 0.7 left theirs as a comment on the PR, which is read as well."""
     prs = [pr for pr in (pr_record(raw, until, policy) for raw in raw_prs) if in_period(pr, since)]
     merged_closes = {n for pr in prs if pr['state'] == 'merged' for n in pr['alerts_closed']}
     return {
@@ -177,7 +181,7 @@ def build(
         'period': {'since': _stamp(since), 'until': _stamp(until)},
         'policy': policy,
         'prs': sorted(prs, key=lambda pr: pr['number']),
-        'stopped_runs': _stopped_runs(raw_prs, since, until),
+        'stopped_runs': _stopped_runs(raw_prs, stopped or [], since, until),
         'reverts': reverts,
         'alerts': alert_history(alerts, since, until, policy['fix_within_days'], merged_closes),
         'packages': [_flag(p, until, policy['stale_after_months']) for p in packages],
@@ -185,7 +189,7 @@ def build(
 
 
 def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> dict[str, Any]:
-    artifacts = _embedded(raw.get('body') or '')
+    artifacts = posts.of(raw)
     change = next((a for a in artifacts if a.get('schema') == 'change/1'), None)
     run = next((a for a in artifacts if a.get('schema') == 'run/1'), None)
     findings = [a for a in artifacts if a.get('schema') == 'finding/1']
@@ -224,8 +228,8 @@ def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> d
 
 
 def _said(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """What people said on the PR, as comments or reviews, oldest first. A run's own record,
-    posted as a comment, is data (`stopped_runs`), not something a person said."""
+    """What people said on the PR, as comments or reviews, oldest first. What mason posted, a
+    run's record among it, is data (`stopped_runs`), not something a person said."""
     said = [
         {
             'kind': 'comment',
@@ -234,7 +238,7 @@ def _said(raw: dict[str, Any]) -> list[dict[str, Any]]:
             'body': comment['body'][:COMMENT_LIMIT],
         }
         for comment in raw.get('comments') or []
-        if not _embedded_runs(comment.get('body') or '')
+        if not posts.is_masons(comment.get('body') or '')
     ]
     said += [
         {
@@ -266,26 +270,27 @@ def _ci(rollup: list[dict[str, Any]]) -> dict[str, list[str]]:
 
 
 def _stopped_runs(
-    raw_prs: list[dict[str, Any]], since: datetime, until: datetime
+    raw_prs: list[dict[str, Any]], kept: list[dict[str, Any]], since: datetime, until: datetime
 ) -> list[dict[str, Any]]:
+    posted = [run for raw in raw_prs for c in raw.get('comments') or [] for run in posts.of(c)]
     stopped = []
-    for raw in raw_prs:
-        for comment in raw.get('comments') or []:
-            for run in _embedded_runs(comment.get('body') or ''):
-                if run.get('outcome') != 'stopped_pr_open':
-                    continue
-                if not since <= _parse(run['started_at']) < until:
-                    continue
-                stopped.append(
-                    {
-                        'id': run['id'],
-                        'trigger': run['trigger'],
-                        'started_by': run['started_by'],
-                        'started_at': run['started_at'],
-                        'pr': run['pr'],
-                        'alerts_not_covered': len(run['alerts_not_covered']),
-                    }
-                )
+    seen: set[str] = set()
+    for run in [*kept, *posted]:
+        if run.get('schema') != 'run/1' or run.get('outcome') != 'stopped_pr_open':
+            continue
+        if run['id'] in seen or not since <= _parse(run['started_at']) < until:
+            continue
+        seen.add(run['id'])
+        stopped.append(
+            {
+                'id': run['id'],
+                'trigger': run['trigger'],
+                'started_by': run['started_by'],
+                'started_at': run['started_at'],
+                'pr': run['pr'],
+                'alerts_not_covered': len(run['alerts_not_covered']),
+            }
+        )
     return sorted(stopped, key=lambda r: r['started_at'])
 
 
@@ -490,19 +495,6 @@ def revert_package(subject: str) -> str | None:
         return None
     rest = subject[len(prefix) :]
     return rest.split(' to ', 1)[0] if ' to ' in rest else None
-
-
-def _embedded(markdown: str) -> list[dict[str, Any]]:
-    # A damaged block in someone's PR shouldn't stop the whole collection; the PR then shows
-    # no run and no change, which the retrospective reports as such.
-    try:
-        return embed.extract(markdown)
-    except ValueError:
-        return []
-
-
-def _embedded_runs(markdown: str) -> list[dict[str, Any]]:
-    return [a for a in _embedded(markdown) if a.get('schema') == 'run/1']
 
 
 def _parse(value: str) -> datetime:

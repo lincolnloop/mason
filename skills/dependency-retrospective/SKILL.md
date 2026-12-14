@@ -1,7 +1,7 @@
 ---
 name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as findings, which a person approves one by one for skill-changes to make.'
-version: 1.9.0
+version: 1.9.1
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency retrospective for this project'
@@ -24,7 +24,7 @@ happened to them, and to the project's alerts, over a period, and asks three que
 
 The facts come from a script (`mason collect-outcomes`). This skill judges them; it never
 counts, dates or computes a duration itself. The report is a GitHub issue, so it is read where
-people already are, and its data is embedded so the next retrospective can build on it.
+people already are; its data is kept in mason's store, where the next retrospective builds on it.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. Other skills named here are installed

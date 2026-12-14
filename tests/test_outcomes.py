@@ -557,10 +557,7 @@ class ArtifactTests(unittest.TestCase):
         )
         self.assertIn('| `request` (npm) | stale, deprecated |', body)
         self.assertIn('### Proposed changes to the workflow', body)
-        embedded = {a['schema'] for a in embed.extract(body)}
-        self.assertEqual(embedded, {'outcomes/2', 'finding/1', 'run/1'})
-        (record,) = embed.extract(body, 'run/1')
-        self.assertEqual(record['outcome'], 'issue_opened')
+        self.assertEqual(embed.extract(body), [])  # the outcomes are kept in the store
 
     def test_report_with_no_prs(self) -> None:
         body = render.retrospective_body(build(), [], RETRO_RUN)

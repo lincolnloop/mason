@@ -1,7 +1,7 @@
 ---
 name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as findings when the evidence warrants it, which a person approves one by one for skill-changes to make.'
-version: 1.8.0
+version: 1.8.1
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the Sentry retrospective for this project'
@@ -30,8 +30,8 @@ four questions:
    evidence that would justify an exception for one class.
 
 The facts come from a script (`mason collect-sentry-outcomes`), which reads each fixed
-issue's last event from Sentry. This skill judges them. The report is a GitHub issue with the
-data embedded, so each retrospective continues from the last.
+issue's last event from Sentry. This skill judges them. The report is a GitHub issue; its data is
+kept in mason's store, so each retrospective continues from the last.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. Other skills named here are installed

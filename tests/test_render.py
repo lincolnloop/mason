@@ -1,6 +1,6 @@
 import unittest
 
-from artifacts import embed, render
+from artifacts import embed, posts, render, validate
 
 from .fixtures import (
     CHANGE,
@@ -55,7 +55,7 @@ class DispositionTests(unittest.TestCase):
 
 
 class CommentTests(unittest.TestCase):
-    def test_comment_groups_by_severity_and_embeds_the_review(self) -> None:
+    def test_comment_groups_by_severity(self) -> None:
         review = review_of(SUGGESTION, REVIEW_FINDING, OUTSIDE)
         comment = render.review_comment(review, REVIEW_RUN)
         self.assertIn('**Changes requested** (1 important, 1 suggestion, 1 nit)', comment)
@@ -63,7 +63,7 @@ class CommentTests(unittest.TestCase):
         self.assertLess(comment.index('### Suggestions'), comment.index('### Nits'))
         self.assertIn('**F3. Slug not unique** `app/models.py:171`', comment)
         self.assertIn('Suggested replacement:\n\n```\n    extra = False\n```', comment)
-        self.assertEqual(embed.extract(comment, 'review/1'), [{**review, 'inline': 'none'}])
+        self.assertEqual(embed.extract(comment), [])  # the review is read from the store
 
     def test_follow_up_lists_earlier_findings(self) -> None:
         review = review_of(
@@ -115,10 +115,9 @@ class PayloadTests(unittest.TestCase):
         self.assertEqual([c['line'] for c in payload['comments']], [13])
         self.assertIn('(still open from the last review)', payload['body'])
 
-    def test_the_setting_travels_with_the_review(self) -> None:
-        comment = render.review_comment(review_of(REVIEW_FINDING), REVIEW_RUN, 'all')
-        (embedded,) = embed.extract(comment, 'review/1')
-        self.assertEqual(embedded['inline'], 'all')
+    def test_the_setting_is_kept_with_the_payload(self) -> None:
+        payload = render.review_payload(review_of(REVIEW_FINDING), REVIEW_RUN, 'all')
+        self.assertEqual(payload['inline'], 'all')
 
     def test_all_inline_skips_out_of_diff_and_closed(self) -> None:
         closed = make(SUGGESTION, id='F4', fingerprint='app/closed', status='withdrawn')
@@ -152,7 +151,7 @@ class ChangeBodyTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'issue URL'):
                 render.change_body(CHANGE, [FINDING], RUN, issue=bad)
 
-    def test_body_sections_and_embedded_artifacts(self) -> None:
+    def test_body_sections(self) -> None:
         body = render.change_body(CHANGE, [FINDING], RUN)
         self.assertTrue(body.startswith('Closes 1 high alert by upgrading Pillow.'))
         self.assertIn(
@@ -171,8 +170,7 @@ class ChangeBodyTests(unittest.TestCase):
             '(unattended) at 2026-11-11T09:30:00Z, dependency-upgrades, mason aaaaaaaaaa.',
             body,
         )
-        published = {k: v for k, v in RUN.items() if k != 'host'} | {'outcome': 'pr_opened'}
-        self.assertEqual(embed.extract(body), [CHANGE, FINDING, published])
+        self.assertEqual(embed.extract(body), [])  # the change is read from the store
         self.assertNotIn('factory-1', body)  # the machine stays in the local record
 
     def test_check_left_to_ci(self) -> None:
@@ -292,7 +290,7 @@ class ChangeBodyTests(unittest.TestCase):
             '**Tracked in branch [`next-frontend`](https://github.com/o/r/tree/next-frontend)** (2 alerts):\n\n'
             '- **Vite 5 is EOL** (2 alerts, eol)\n\n\n',
         )
-        self.assertEqual(len(embed.extract(body, 'finding/1')), 4)
+        self.assertEqual(embed.extract(body), [])
 
     def test_the_skill_and_mason_versions_are_said(self) -> None:
         versions = {'skill_version': '3.0.0', 'mason_version': '0.2.0'}
@@ -327,9 +325,12 @@ class StoppedCommentTests(unittest.TestCase):
         self.assertIn('2 open alerts are not covered by this PR (1 critical, 1 medium)', comment)
         self.assertIn('<summary>The 2 alerts</summary>', comment)
         self.assertIn('| Critical | #12 | `django` |', comment)
-        (record,) = embed.extract(comment, 'run/1')
+        self.assertEqual(embed.extract(comment), [])  # the record is kept with the run
+        self.assertTrue(posts.is_masons(comment))
+        record = render.stopped_record(RUN, 40, missing)
         self.assertEqual(record['outcome'], 'stopped_pr_open')
         self.assertEqual((record['pr'], record['alerts_not_covered']), (40, [12, 9]))
+        self.assertEqual(validate(record), [])
 
     def test_nothing_missing(self) -> None:
         self.assertIn('Every open alert is covered', render.stopped_comment(RUN, 40, []))

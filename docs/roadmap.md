@@ -18,19 +18,6 @@ showed that the store isn't yet the only channel between workflows: an assessmen
 GitHub issue was never kept, so the upgrades had nothing to work from and two critical fixes
 waited. Before the tag:
 
-- **GitHub is a destination, not a channel between workflows.** Issues, pull requests,
-  discussions and reviews are written for people, as the public record of results and intent.
-  Workflows pass data to each other only through the store. Each post keeps one hidden
-  reference back to it (the result's address and run), and no schema is published for posts.
-  Delivering in a destination's own format is still fine, such as the review API's payload with
-  line comments. This reverses `packaging.md` principles 3 and 6 and `design.md` §3, which are
-  rewritten when it is built.
-- **One reference instead of embedded artifacts** in every rendered post, and posts short enough
-  to read. A daily assessment adds no "what changed" comment when nothing changed.
-- **Every reader of GitHub data reads the store:** the open findings, the packages to check,
-  the outcome collectors (which lose a pull request with no embedded change today), the comment
-  on an open pull request a run stops for, and the review context. "What did mason put in this
-  pull request?" is answered from the store's publish records, by its URL.
 - **`mason run-due` reports what happened,** from the run's record rather than the agent's exit
   status, and **checks sign-in before starting a run:** when `gh` or the agent can't
   authenticate, it starts nothing, keeps the period due, and says it is waiting on

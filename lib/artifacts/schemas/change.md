@@ -6,7 +6,7 @@ we know it worked? The full example is under the derived fields, below.
 
 | Field | Meaning |
 |---|---|
-| `run` | The id of the run that opened the PR. Its `run/1` record is embedded beside the change. |
+| `run` | The id of the run that opened the PR. Its `run/1` record is kept with the change. |
 | `findings` | The ids of the `dependency` findings this PR upgrades. |
 | `branch` | The PR's head branch. |
 | `head_sha` | The commit the PR was opened at. If the merged head differs, someone changed the PR before merging it, which a retrospective counts. |

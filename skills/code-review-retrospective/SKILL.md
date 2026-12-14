@@ -1,7 +1,7 @@
 ---
 name: code-review-retrospective
 description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as findings when a pattern holds across PRs (a person approves each one for skill-changes to make), and proposes project rules where the project disagrees with the review.'
-version: 1.9.0
+version: 1.9.1
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the code review retrospective for this project'
@@ -20,7 +20,7 @@ what that says about the review.
 
 The facts come from a script (`mason collect-review-outcomes`). This skill judges them; it
 never counts anything itself. The report is a GitHub issue, so it is read where people already
-are, and its data is embedded so the next retrospective can build on it.
+are; its data is kept in mason's store, where the next retrospective builds on it.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. Other skills named here are installed

@@ -1,7 +1,7 @@
 ---
 name: dependency-upgrades
-description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR, with its embedded artifacts, is the hand-off to whoever does.'
-version: 3.6.0
+description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), refuses if alerts have opened since it was made, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR is the hand-off to whoever does.'
+version: 3.6.1
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency upgrades for this project'
@@ -26,7 +26,7 @@ The PR is the whole record and the hand-off:
 - what it fixes, with tables derived from the lockfiles;
 - what was verified here, what is left to CI, and what wasn't verified;
 - what it deliberately leaves out, and why;
-- every finding, embedded as data.
+- every finding it addresses or leaves out; mason keeps them, with the change, in its store.
 
 This skill does one thing: it makes the change. The change is its result, which mason keeps and
 publishes as the PR (`[dependency-upgrades] publish`, `pull-request`), as it publishes every

@@ -74,10 +74,10 @@ mason is not:
 
 ## 3. Artifacts
 
-Each artifact is embedded in what it is published with (a pull request, review, issue or
-discussion), in a collapsed `<details>` block, so every copy carries its data. `mason extract`
-reads them back out. The master of each, with the result it belongs to, is in mason's store
-(`workflows.md` §7), which is what workflows read.
+Each artifact is kept in mason's store, with the result it belongs to (`workflows.md` §7), and
+workflows read it from there. What is published is written for people: a pull request, review,
+issue or discussion carries no artifacts, only one hidden line referring back to the result it
+was published from (`workflows.md` §8.3).
 
 ### 3.1 `finding` (`schemas/finding.md`)
 
@@ -112,8 +112,8 @@ One per pull request:
 
 One per run, written when it starts: its id, `interactive` or `unattended`, who or what started
 it, the host, the time, the period it is for, and the versions of the skill and of mason. It is
-kept with the result, and published with it: embedded in the pull request the run opened, or in
-a comment on the open pull request it stopped for.
+kept with the result the run saved, and in the run's own directory; a run that stopped for an
+open pull request keeps that record there too, and says so in a comment on the pull request.
 
 ### 3.4 The others
 
@@ -138,8 +138,8 @@ field means.
 | Improve | `skill-changes` | the `skill_change` findings a person approved | a `change`; a pull request to mason's repository making exactly those changes |
 | Assess | `assessment` | the developer's brief, or a finding to investigate; the project, read-only | a note, `proposed` |
 
-The pull request is the hand-off to whoever decides. Everything they need is in it, in a form a
-script can read:
+The pull request is the hand-off to whoever decides. Everything they need is in it, and the same
+facts are in the store, in a form a script can read:
 - the derived package table, with major version changes marked;
 - the alerts it closes;
 - each check's result: `pass` (ran here), `ci` (runs on the PR) or `skipped`;
@@ -225,8 +225,9 @@ visible as recurring.
 - **What needs a person is gathered in one place:** `mason inbox` lists, across every project,
   mason's pull requests waiting for review, failing CI or in conflict, stale or behind their
   base; deferred actions; findings waiting for a decision; failed and overdue runs; results kept
-  but not published because the publish failed; and broken configuration. Each item is derived from GitHub and the run records every time, so dealing
-  with it where it is clears it. `mason approve` and `mason dismiss` decide deferred actions and
+  but not published because the publish failed; and broken configuration. Each item is derived
+  from GitHub, the store and the run records every time, so dealing with it where it is clears
+  it. `mason approve` and `mason dismiss` decide deferred actions and
   findings.
 
 How often to run is a project's choice (`workflows.md` §11). The cost of a run with nothing to
@@ -359,3 +360,11 @@ project apart from the repository means none of those moves its settings, ledger
    configuration. Whoever runs mason, in one organisation or as a consultant, is already trusted
    with confidentiality, and mason is last in that chain; labels on sources and outlets would
    block legitimate uses and need managing in their own right.
+7. **GitHub is a destination, not a channel between workflows.** Workflows once passed their
+   data through GitHub, embedded in each post. It made posts long and noisy: an assessment of a
+   few hundred alerts no longer fit in an issue, so it wasn't kept, and the workflow that needed
+   it had nothing to work from. Now workflows read only mason's store, and a post is written
+   for people, with one hidden reference to its result. No schema is published for posts.
+   Delivering in a destination's own format is still fine, such as the review API's payload
+   with its line comments. Posts made before 0.7 still carry their data, which mason reads when
+   the store doesn't hold it.

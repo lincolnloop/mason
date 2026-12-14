@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from artifacts import cli, doctor, paths, project, results, run, schedules, skills, targets
+from artifacts import cli, doctor, paths, posts, project, results, run, schedules, skills, targets
 
 from . import ROOT
 from .fixtures import SHA_A
@@ -176,6 +176,33 @@ class ChangesTests(Store):
         self.assertIn('1 new alert', gh.comments[0])
         self.assertNotIn('saved comment', gh.comments[0])
         self.assertIn(('issue', 'edit'), [c[:2] for c in gh.calls])
+
+    def test_a_reassessment_that_found_nothing_new_adds_no_comment(self) -> None:
+        first = self.save(build(), at=datetime(2026, 11, 19, tzinfo=UTC))
+        results.publish(first, 'issue', FakeGh(existing=False))
+        same = self.save(build(), at=datetime(2026, 11, 20, tzinfo=UTC))
+        gh = FakeGh()
+        results.publish(same, 'issue', gh)
+        self.assertEqual(gh.comments, [])
+        (edit,) = [c for c in gh.calls if c[:2] == ('issue', 'edit')]  # the body is refreshed
+        self.assertEqual(results.changes_since(same, '2026-11-19T00:00:00Z'), '')
+
+    def test_posted_for_people_with_a_reference_to_the_store(self) -> None:
+        result = self.save(build())
+        sent: list[str] = []
+
+        class Recording(FakeGh):
+            def __call__(self, *args: str) -> str:
+                if args[:2] == ('issue', 'create'):
+                    sent.append(Path(args[args.index('--body-file') + 1]).read_text())
+                return super().__call__(*args)
+
+        results.publish(result, 'issue', Recording(existing=False))
+        (body,) = sent
+        self.assertTrue(body.startswith('# Assessment\n'))
+        self.assertEqual(posts.referenced(body), (self.workflow, '2026-11', result.meta['run']))
+        (held,) = posts.of({'body': body, 'artifacts': posts.artifacts(REPO, body)}, 'assessment/1')
+        self.assertEqual(held, build())
 
     def test_a_copy_already_of_this_version_is_left_alone(self) -> None:
         result = self.save(build())

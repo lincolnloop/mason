@@ -52,7 +52,7 @@ diff --git a/shop/views.py b/shop/views.py
 
 | Field | Meaning |
 |---|---|
-| `run` | The id of the run that wrote the review. Its `run/1` record is embedded beside it in the posted comment. |
+| `run` | The id of the run that wrote the review. Its `run/1` record is kept with it in mason's store. |
 | `pr`, `base_sha`, `head_sha` | The PR and the exact commits reviewed. A review is bound to `head_sha`. |
 | `followup_of` | The `head_sha` of the previous review of this PR, or `null`. |
 | `inline` | Optional, and never written by the author: the renderer adds the `[code-review] inline` setting (`none`, `suggestions`, `all`) when it posts the review, so the retrospective can compare settings. |

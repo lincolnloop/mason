@@ -1,7 +1,7 @@
 ---
 name: dependency-report
 description: 'This skill should be used when asked to "run the dependency report", "write the monthly security report", "report the vulnerabilities fixed this month", "publish the dependency report for <month>" or "backfill the dependency reports", in a project, interactively or unattended (from a scheduler or another agent). A script counts one calendar month of the Dependabot alert history: vulnerabilities and alerts fixed, still open, and time to fix against targets, for the month and the year so far. This skill adds a plain-language account of what is still open and the plan for it, keeps the report as mason''s copy, and publishes it where the project''s settings say (by default a new post in its Discussions), for the people the project answers to.'
-version: 1.10.0
+version: 1.10.1
 metadata:
   mason-requires: '>=0.7,<0.8'
   mason-task: 'Run the dependency report for this project'
@@ -24,8 +24,8 @@ anything itself. Its one piece of writing is the section on what's still open: w
 vulnerabilities are, whether anything is planned, and where that work is tracked.
 
 The report is a post in the project's GitHub Discussions, in the category the configuration
-names. It lives in the project's own repository, beside the code it describes, and its data is
-embedded so the figures stay as published.
+names. It lives in the project's own repository, beside the code it describes. Its data is kept
+in mason's store, so the figures stay as published.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. Other skills named here are installed

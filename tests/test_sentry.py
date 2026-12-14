@@ -292,8 +292,7 @@ class RenderTests(unittest.TestCase):
         self.assertLess(
             fixable.index('## Fixable, once approved'), fixable.index('## To archive or resolve')
         )
-        self.assertEqual(len(embed.extract(body, 'finding/1')), 2)
-        self.assertEqual(embed.extract(body, 'run/1')[0]['outcome'], 'issue_opened')
+        self.assertEqual(embed.extract(body), [])  # the findings are read from the store
 
 
 def raw_pr(number: int, state: str, merged: str | None) -> dict:
@@ -338,6 +337,8 @@ class OutcomeTests(unittest.TestCase):
                     'state': 'OPEN',
                     'createdAt': '2026-11-05T00:00:00Z',
                     'body': render.triage_body('production', [SENTRY_FINDING], RUN),
+                    # What `posts.attach` reads from the store for the issue.
+                    'artifacts': [SENTRY_FINDING, RUN],
                 }
             ],
             unresolved_now={'production': 41},
@@ -400,7 +401,7 @@ class OutcomeTests(unittest.TestCase):
         self.assertIn('| production | 41 |', body)
         self.assertIn('- #9 (open, 1 finding, opened 2026-11-05)', body)
         self.assertIn('| missing-guard | 2 | 1 | 1 | 0 | 1 | 0 |', body)
-        self.assertEqual({a['schema'] for a in embed.extract(body)}, {'sentry-outcomes/2', 'run/1'})
+        self.assertEqual(embed.extract(body), [])
 
     def test_a_fix_with_no_known_class_is_unclassified(self) -> None:
         old = raw_pr(40, 'MERGED', '2026-11-03T00:00:00Z')

@@ -1,4 +1,4 @@
-"""Render artifacts as the markdown people read, with the artifacts embedded in it.
+"""Render artifacts as the markdown people read.
 
 Everything a reader sees is derived from the artifacts: tables, counts and figures are computed
 here, so they can't disagree with the data. Inputs are assumed valid; the command line validates
@@ -9,8 +9,7 @@ import re
 from collections import Counter
 from typing import Any, Literal
 
-from . import deps
-from .embed import embed
+from . import deps, posts
 from .run import published
 
 ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
@@ -48,7 +47,7 @@ def counts(review: dict[str, Any]) -> str:
 
 
 def review_comment(review: dict[str, Any], run: dict[str, Any], inline: Inline = 'none') -> str:
-    """The single consolidated comment: every finding, plus the embedded review."""
+    """The single consolidated comment: every finding."""
     findings = review['findings']
     open_findings = [f for f in findings if f['status'] in OPEN]
     lines = [
@@ -77,11 +76,6 @@ def review_comment(review: dict[str, Any], run: dict[str, Any], inline: Inline =
     lines += [
         '',
         f'<sub>Reviewed {review["head_sha"][:10]} by {_run_line(run)}.</sub>',
-        '',
-        # The setting it was posted with travels with it, for the retrospective to compare.
-        embed({**review, 'inline': inline}),
-        '',
-        embed(published(run, 'review_posted'), 'run.json'),
     ]
     return '\n'.join(lines) + '\n'
 
@@ -114,6 +108,8 @@ def review_payload(
         'event': 'COMMENT',
         'body': review_comment(review, run, inline),
         'comments': comments,
+        # Kept with the result for the retrospective to compare; not sent (results._review).
+        'inline': inline,
     }
 
 
@@ -218,10 +214,6 @@ def change_body(
 
     lines += ['', '## Revert', '', change['revert'].strip(), '']
     lines += [f'<sub>Opened by {_run_line(run)}.</sub>', '']
-    for artifact in (change, *findings, *not_in_this_pr):
-        label = 'change.json' if artifact is change else f'finding {artifact["id"]}'
-        lines += [embed(artifact, label), '']
-    lines += [embed(published(run, 'pr_opened'), 'run.json'), '']
     return '\n'.join(lines)
 
 
@@ -547,12 +539,6 @@ def retrospective_body(
 
     lines += _findings_section(findings)
     lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
-    # People's comments are on the PRs already; leaving them out keeps the embedded data small.
-    compact = {**outcomes, 'prs': [{**pr, 'comments': len(pr['comments'])} for pr in prs]}
-    for artifact in (compact, *findings):
-        label = 'outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
-        lines += [embed(artifact, label), '']
-    lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
     return '\n'.join(lines)
 
 
@@ -645,15 +631,7 @@ def assessment_body(
             f'Installed versions already fix {numbers}; Dependabot closes them on its next scan.',
             '',
         ]
-    lines += [
-        f'<sub>Assessed by {_run_line(run)}.</sub>',
-        '',
-        embed(assessment, 'assessment.json'),
-        '',
-    ]
-    for item in sorted(findings, key=lambda f: f['id']):
-        lines += [embed(item, f'finding {item["id"]}'), '']
-    lines += [embed(published(run, 'assessed'), 'run.json'), '']
+    lines += [f'<sub>Assessed by {_run_line(run)}.</sub>', '']
     return '\n'.join(lines)
 
 
@@ -863,16 +841,11 @@ def dependency_report_body(report: dict[str, Any], run: dict[str, Any], notes: s
         ),
         '- **Time to fix** runs from when Dependabot raised the alert to when it closed. The '
         'targets are ' + ', '.join(f'{s} {policy[s]} days' for s in deps.SEVERITIES) + '.',
-        '- The figures are as they stood at the end of the month, whenever the report is '
-        'produced, and the data is embedded below.',
+        '- The figures are as they stood at the end of the month, whenever the report is produced.',
         '',
         '</details>',
         '',
         f'<sub>Reported by {_run_line(run)}.</sub>',
-        '',
-        embed(report, 'dependency-report.json'),
-        '',
-        embed(published(run, 'report_published'), 'run.json'),
         '',
     ]
     return '\n'.join(lines)
@@ -1031,15 +1004,6 @@ def review_retrospective_body(
                 )
     lines += _findings_section(findings)
     lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
-    # People's words are on the PRs already; leaving them out keeps the embedded data small.
-    compact = {
-        **outcomes,
-        'reviews': [{**r, 'said_after': len(r['said_after'])} for r in reviews],
-    }
-    for artifact in (compact, *findings):
-        label = 'review-outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
-        lines += [embed(artifact, label), '']
-    lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
     return '\n'.join(lines)
 
 
@@ -1085,9 +1049,6 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
                 f'{finding["claim"].strip()}'
             )
     lines += ['', f'<sub>Opened by {_run_line(run)}.</sub>', '']
-    for finding in findings:
-        lines += [embed(finding, f'finding {finding["id"]}'), '']
-    lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
     return '\n'.join(lines)
 
 
@@ -1155,11 +1116,6 @@ def sentry_retrospective_body(
             )
     lines += _findings_section(findings)
     lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
-    compact = {**outcomes, 'prs': [{**pr, 'comments': len(pr['comments'])} for pr in prs]}
-    for artifact in (compact, *findings):
-        label = 'sentry-outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
-        lines += [embed(artifact, label), '']
-    lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
     return '\n'.join(lines)
 
 
@@ -1201,11 +1157,22 @@ def _number(value: float | None) -> str:
 # --- Runs ------------------------------------------------------------------------------------
 
 
+def stopped_record(run: dict[str, Any], pr: int, missing: list[dict[str, Any]]) -> dict[str, Any]:
+    """The record of a run that stopped for an open upgrade PR, which the run keeps beside its
+    run.json for the retrospective (`collect.stopped_runs`)."""
+    return {
+        **published(run, 'stopped_pr_open'),
+        'pr': pr,
+        'alerts_not_covered': [a['number'] for a in missing],
+    }
+
+
 def stopped_comment(run: dict[str, Any], pr: int, missing: list[dict[str, Any]]) -> str:
     """The comment a run leaves on the open upgrade PR it stopped for.
 
     The PR itself is not changed: a reviewer part-way through it would not notice a new
-    commit, so the run says what it saw instead, where the reviewer will see it.
+    commit, so the run says what it saw instead, where the reviewer will see it. A hidden line
+    marks it as the run's record, not something a person said.
     """
     lines = [
         f'**Run `{run["id"]}` stopped without changing this PR.**',
@@ -1234,12 +1201,7 @@ def stopped_comment(run: dict[str, Any], pr: int, missing: list[dict[str, Any]])
         lines += ['', '</details>']
     else:
         lines.append('Every open alert is covered by this PR, or listed in it as left out.')
-    record = {
-        **published(run, 'stopped_pr_open'),
-        'pr': pr,
-        'alerts_not_covered': [a['number'] for a in missing],
-    }
-    lines += ['', embed(record, 'run.json'), '']
+    lines += ['', posts.record(run['id'], 'stopped_pr_open'), '']
     return '\n'.join(lines)
 
 

@@ -1,16 +1,18 @@
 # `run/1`
 
 Who or what started a workflow run, where, and when, and how it ended. Every run writes one,
-so every run is accountable. The record is published where people already look, not left on the
-machine that ran it:
+so every run is accountable. It is kept with the result the run saved, and what is published
+says, in a line people read, which run made it:
 
-- a run that opens a PR embeds it in the PR body, with a one-line summary at the end;
-- a run that stops because an earlier upgrade PR is still open posts it in a comment on that PR,
-  with the open alerts the PR doesn't cover. The PR itself is not changed, so a reviewer
-  part-way through it isn't surprised by new commits.
+- a run that opens a PR names itself at the end of the PR body;
+- a run that stops because an earlier upgrade PR is still open says so in a comment on that PR,
+  with the open alerts the PR doesn't cover, and keeps the record below, with `outcome`
+  `stopped_pr_open`, in its run directory (`stopped.json`), where the retrospective reads it.
+  The PR itself is not changed, so a reviewer part-way through it isn't surprised by new
+  commits.
 
-`mason run-start <project> <workflow>` writes it at the start of a run. The renderers set
-`outcome` when they publish it.
+`mason run-start <project> <workflow>` writes it at the start of a run; `mason run-end` records
+how it ended.
 
 ```json
 {
@@ -35,7 +37,7 @@ machine that ran it:
 | `host` | Optional, and only in the local record: the machine that ran it. It is left out of what is published, which names the tool (`produced_by`'s versions), not the machine. |
 | `mason_project` | Optional, and only in the local record: the project's name in mason, `<group>/<name>`, when it isn't its repository's (`docs/design.md` §8). `project` is always the GitHub repository. It is left out of what is published, since how a developer groups their projects is their own. |
 | `started_at` | When the run started, in UTC. |
-| `outcome` | Set when the record is published: `pr_opened`, `issue_opened`, `review_posted`, `assessed` or `report_published` (what carries it is the run's), or `stopped_pr_open`. Absent while the run is in progress. |
+| `outcome` | How the run ended, as `mason run-end` records it: `done`, `nothing_to_do` or `failed`; or `stopped_pr_open`, in the record a run that stopped for an open PR keeps. Records posted before 0.7 say what carried them: `pr_opened`, `issue_opened`, `review_posted`, `assessed` or `report_published`. Absent while the run is in progress. |
 | `pr`, `alerts_not_covered` | Only for `stopped_pr_open`: the open PR the run stopped for, and the open alerts that PR doesn't account for (not in its change, and not cited by its findings). |
 
 A run that finds nothing to do, or stops for another reason (another run holds the lock, the

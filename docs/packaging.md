@@ -20,18 +20,21 @@ work. What is planned is in `roadmap.md`.
    and they say what was done and why. They are copies: the master of each result is the one
    mason keeps for the developer, until they remove it (`workflows.md` §7). How the work was
    produced, by which tool on whose machine, stays with whoever produced it.
-3. **The published formats are the public contract.** Every published item embeds its data in a
-   versioned schema (`schemas/`). Anything that reads or writes those formats works with mason,
-   including tools that aren't mason.
+3. **The store's formats are the contract; what is published is for people.** Every result
+   mason keeps holds its data in a versioned schema (`schemas/`), which anything can read with
+   `mason results get`, including tools that aren't mason. A published item carries no data,
+   only a hidden reference to the result it came from, so no schema is published for posts
+   (`design.md` §9).
 4. **A workflow skill and the commands it calls are one unit.** They change together (a new
    field, a new command), so they are versioned and released together.
 5. **Extend before replacing.** A skill takes settings, reads the project's own documents, and
    offers defined extension points. Replacing a whole skill is for a different procedure, not a
    different preference.
-6. **Coordinate through GitHub where machines could collide.** Whether an upgrade pull request
-   is open, or an issue or discussion already has a result's title, is read from GitHub, not
-   this machine's records. So two machines, or two developers, running the same workflow on one
-   project don't publish twice.
+6. **Check GitHub for what is already posted where machines could collide.** Whether an upgrade
+   pull request is open, or an issue or discussion already has a result's title, is read from
+   GitHub, not this machine's records. So two machines, or two developers, running the same
+   workflow on one project don't publish twice. What a workflow reads about a post's content
+   comes from the store.
 
 ## 2. Three layers
 
@@ -39,7 +42,7 @@ work. What is planned is in `roadmap.md`.
 |---|---|---|
 | Engine | the `mason` command: config, collectors, renderers, validators, publishing, locks, the headless runner | installed per developer as a tool, from a release tag |
 | Developer state | settings per project, run records, logs, clones and worktrees, and the store of results | the developer's home directory (§5, §6) |
-| Published output | PRs, reviews, issues, discussions, files, each embedding its data | the project's GitHub repository, or wherever the settings send a result |
+| Published output | PRs, reviews, issues, discussions, files, written for people, each with a hidden reference to its result | the project's GitHub repository, or wherever the settings send a result |
 
 ## 3. Installing
 
@@ -193,7 +196,8 @@ mason run dependency-report --project acme/app --unattended # headless
 
 ## 8. Published output
 
-- Every published item embeds its data in a versioned schema.
+- Every published item is written for people, and carries one hidden line referring to the
+  result it was published from: `<!-- mason:result <workflow>/<key> run <run-id> -->`.
 - **Provenance is the tool, not the operator:** the skill, its source and version, and the
   engine version. The run record keeps who started a run, on which host, and where its files
   are, but only locally. A published `run` gives the run id, whether it was interactive or

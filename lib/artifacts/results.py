@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import assessment, discussions, paths, schedules, targets, validate
+from . import assessment, discussions, paths, posts, schedules, targets, validate
 from . import render as markdown
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
@@ -63,11 +63,15 @@ PAYLOAD = 'payload.json'
 def _assessment_changes(
     previous: dict[str, Any], current: dict[str, Any], run: dict[str, Any]
 ) -> str:
-    return markdown.assessment_comment(assessment.changes(previous, current), current, run)
+    changes = assessment.changes(previous, current)
+    if not any(changes.values()):
+        return ''  # a daily assessment that found nothing new adds no comment
+    return markdown.assessment_comment(changes, current, run)
 
 
 # A schema whose result says, when published again, what changed since the copy there: its
-# renderer, from the artifact in the version that copy was made from to the current one.
+# renderer, from the artifact in the version that copy was made from to the current one, or ''
+# when nothing did.
 CHANGES: dict[str, Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], str]] = {
     assessment.SCHEMA: _assessment_changes,
 }
@@ -90,6 +94,11 @@ def _json(path: Path) -> Any:
         return None
     except json.JSONDecodeError as exc:
         raise ResultError(f'{path}: is not valid JSON: {exc}') from exc
+
+
+def read_json(path: Path) -> Any:
+    """A JSON file in the store: None when it doesn't exist, refused when it isn't JSON."""
+    return _json(path)
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -389,8 +398,8 @@ def _held(folder: Path, schema: str) -> dict[str, Any] | None:
 def changes_since(result: Result, saved_at: str) -> str | None:
     """What changed between the version saved at `saved_at` and the master, rendered now
     (docs/workflows.md §8.2): so a copy published later than the result was saved says what
-    changed since *that* copy. None when the result's data has no such renderer, or the version
-    is no longer kept."""
+    changed since *that* copy. '' when nothing did; None when the result's data has no such
+    renderer, or the version is no longer kept."""
     old = version(result, saved_at)
     run_record = _json(result.path / RUN)
     if old is None or not isinstance(run_record, dict):
@@ -523,6 +532,13 @@ def _failed(result: Result, target: str, exc: Exception, now: datetime | None) -
     write_json(result.path / FAILED, [*kept, entry])
 
 
+def _posted(result: Result, body: str) -> str:
+    """The body as posted on GitHub: for people, with one hidden line referring back to the
+    result in the store, which is where a workflow reads what mason posted (`posts`)."""
+    reference = posts.reference(result.workflow, result.key, result.meta.get('run'))
+    return f'{body.rstrip()}\n\n{reference}\n'
+
+
 def _too_long(text: str, what: str) -> None:
     if len(text) > GITHUB_BODY_LIMIT:
         raise ResultError(
@@ -553,8 +569,9 @@ def _publish(
         raise ResultError(
             f'{target}: {result.workflow}/{result.key} holds data only, with no body to publish'
         )
+    posted = _posted(result, body or '')
     if kind in GITHUB_TARGETS and kind != 'review':
-        _too_long(body or '', f'{kind} body')
+        _too_long(posted, f'{kind} body')
     if kind == 'issue' and result.meta.get('comment'):
         _too_long(file(result, result.meta['comment']), 'issue comment')
     if kind == 'discussion':
@@ -562,15 +579,19 @@ def _publish(
         if not category:
             raise ResultError('discussion: name the category (discussion:<category>)')
         try:
-            where = discussions.post(gh, remote, category, result.meta['title'], body)
+            where = discussions.post(gh, remote, category, result.meta['title'], posted)
         except discussions.DiscussionError as exc:
             raise ResultError(str(exc)) from exc
-    elif kind == 'issue':
-        where = _issue(result, gh, remote, before)
-    elif kind == 'review':
-        where = _review(result, gh, remote, before)
-    elif kind == 'pull-request':
-        where = _pull_request(result, gh, remote, before)
+    elif kind in ('issue', 'review', 'pull-request'):
+        with tempfile.TemporaryDirectory() as tmp:
+            body_file = Path(tmp) / 'body.md'
+            body_file.write_text(posted, encoding='utf-8')
+            if kind == 'issue':
+                where = _issue(result, gh, remote, before, body_file)
+            elif kind == 'review':
+                where = _review(result, gh, remote, before, Path(tmp))
+            else:
+                where = _pull_request(result, gh, remote, before, body_file)
     else:
         folder = Path(argument).expanduser()
         name = f'{result.repo.replace("/", "-")}-{result.workflow}-{result.key}'
@@ -608,7 +629,7 @@ def _pdf(body: Path, out: Path) -> Path:
     return out
 
 
-def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> str:
+def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, body: Path) -> str:
     """Open the result's issue, or, when one is already open under its title, replace its body
     and add a comment on what changed: since the version this target's copy was made from, when
     the result's data says (`changes_since`), else the comment the run saved. A copy already of
@@ -640,22 +661,17 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> 
     if existing is not None and before is not None and before.get('version'):
         if (changed := changes_since(result, before['version'])) is not None:
             _too_long(changed, 'issue comment')
-            with tempfile.TemporaryDirectory() as tmp:
-                comment = Path(tmp) / 'comment.md'
-                comment.write_text(changed, encoding='utf-8')
-                gh(
-                    'issue',
-                    'edit',
-                    existing['url'],
-                    '--body-file',
-                    str(folder / result.meta['body']),
-                )
-                gh('issue', 'comment', existing['url'], '--body-file', str(comment))
+            gh('issue', 'edit', existing['url'], '--body-file', str(body))
+            if changed:  # nothing changed: the body says when it was last checked
+                with tempfile.TemporaryDirectory() as tmp:
+                    comment = Path(tmp) / 'comment.md'
+                    comment.write_text(changed, encoding='utf-8')
+                    gh('issue', 'comment', existing['url'], '--body-file', str(comment))
             return existing['url']
     if existing is None:
         url = gh(
             'issue', 'create', '--repo', repo, '--title', title, '--label', LABEL,
-            '--body-file', str(folder / result.meta['body']),
+            '--body-file', str(body),
         ).strip()  # fmt: skip
         if 'comment' in result.meta:
             gh('issue', 'comment', url, '--body-file', str(folder / result.meta['comment']))
@@ -665,12 +681,12 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> 
             f'{existing["url"]} is already "{title}". A published issue is not replaced: post a '
             'correction as a comment on it.'
         )
-    gh('issue', 'edit', existing['url'], '--body-file', str(folder / result.meta['body']))
+    gh('issue', 'edit', existing['url'], '--body-file', str(body))
     gh('issue', 'comment', existing['url'], '--body-file', str(folder / result.meta['comment']))
     return existing['url']
 
 
-def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> str:
+def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, tmp: Path) -> str:
     """Post the review the result holds on its pull request, once. GitHub refuses a payload
     bound to a head the pull request has moved on from, so a review of an old head is never
     posted."""
@@ -689,7 +705,13 @@ def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) ->
             '(`mason render-review --payload`), and the result has none'
         )
     sent = _json(payload)
-    _too_long(str(sent.get('body', '')) if isinstance(sent, dict) else '', 'review comment')
+    if not isinstance(sent, dict):
+        raise ResultError(f'{payload}: is not a review payload')
+    sent.pop('inline', None)  # kept for the retrospective, not GitHub's
+    sent['body'] = _posted(result, str(sent.get('body', '')))
+    _too_long(sent['body'], 'review comment')
+    payload = tmp / PAYLOAD
+    write_json(payload, sent)
     posted = gh(
         'api', '--method', 'POST', f'repos/{repo}/pulls/{review["pr"]}/reviews',
         '--input', str(payload),
@@ -700,7 +722,9 @@ def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) ->
         return f'https://github.com/{repo}/pull/{review["pr"]}'
 
 
-def _pull_request(result: Result, gh: Gh, project: str, before: dict[str, Any] | None) -> str:
+def _pull_request(
+    result: Result, gh: Gh, project: str, before: dict[str, Any] | None, body: Path
+) -> str:
     """Open the pull request for the branch the change names, in the repository it names (the
     project's, or mason's for a skill change), or, when one is already open from that branch,
     replace its body. The run pushed the branch; this never pushes. A change with a check that
@@ -708,7 +732,6 @@ def _pull_request(result: Result, gh: Gh, project: str, before: dict[str, Any] |
     pull requests carry the `automation` label, which other repositories may not have."""
     change = artifacts(result, targets.NEEDS['pull-request'])[0]
     repo, branch = change['project'], change['branch']
-    body = result.path / result.meta['body']
     found = json.loads(
         gh(
             'pr',

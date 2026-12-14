@@ -11,7 +11,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from artifacts import keep, paths, results, run, skills, targets
+from artifacts import embed, keep, paths, posts, results, run, skills, targets
 
 from . import ROOT
 from .fixtures import CHANGE, DIFF, REVIEW, SHA_A, make
@@ -33,9 +33,13 @@ class FakeGh:
     def __init__(self, open_prs: list[dict] | None = None) -> None:
         self.calls: list[tuple[str, ...]] = []
         self.open_prs = open_prs or []
+        self.sent: list[str] = []  # the files given as a body or input, as they were sent
 
     def __call__(self, *args: str) -> str:
         self.calls.append(args)
+        for flag in ('--body-file', '--input'):
+            if flag in args:
+                self.sent.append(Path(args[args.index(flag) + 1]).read_text(encoding='utf-8'))
         if args[:2] == ('pr', 'list'):
             return json.dumps(self.open_prs)
         if args[:2] == ('pr', 'create'):
@@ -151,7 +155,13 @@ class ReviewTests(Store):
         self.assertEqual(where, 'https://github.com/example/project/pull/7#review-1')
         (call,) = gh.made('api')
         self.assertIn('repos/example/project/pulls/7/reviews', call)
-        self.assertEqual(call[call.index('--input') + 1], str(saved.path / 'payload.json'))
+        (sent,) = gh.sent
+        body = json.loads(sent)['body']
+        # Posted for people, with one reference back to the store, where the review is read.
+        self.assertEqual(embed.extract(body), [])
+        self.assertEqual(posts.referenced(body), ('code-review', saved.key, saved.meta['run']))
+        (review,) = posts.of({'body': body, 'artifacts': posts.artifacts(REPO, body)}, 'review/1')
+        self.assertEqual(review['pr'], 7)
         again = results.load(REPO, 'code-review', saved.key)
         self.assertEqual(results.publish(again, 'review', gh, repo=REPO), where)
         self.assertEqual(len(gh.made('api')), 1)  # this version is already posted

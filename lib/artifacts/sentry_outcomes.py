@@ -17,11 +17,12 @@ period for the deploy) and `quiet_after_days` have passed; `not_met` as soon as 
 """
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import collect as fetch
-from . import embed, outcomes, sentry
+from . import outcomes, posts, sentry
 from ._check import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
@@ -172,11 +173,8 @@ def _issue(
 def fix_class(raw: dict[str, Any]) -> str:
     """The class of error a fix PR is for: the first part of the fingerprint of the finding its
     change fixes, when that is one the triage names."""
-    try:
-        changes = embed.extract(raw.get('body') or '', 'change/1')
-        found = embed.extract(raw.get('body') or '', 'finding/1')
-    except ValueError:
-        return UNCLASSIFIED
+    changes = posts.of(raw, 'change/1')
+    found = posts.of(raw, 'finding/1')
     fixed = {i for change in changes for i in change.get('findings', [])}
     for item in found:
         name = item.get('fingerprint', '').split('/')[0]
@@ -202,21 +200,14 @@ def by_class(prs: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
 
 def _refs(raw: dict[str, Any]) -> list[str]:
     """The Sentry issues the PR's change said it would quiet."""
-    try:
-        changes = embed.extract(raw.get('body') or '', 'change/1')
-    except ValueError:
-        return []
-    for change in changes:
+    for change in posts.of(raw, 'change/1'):
         if change['success_signal']['kind'] == 'sentry_quiet':
             return list(change['success_signal']['refs'])
     return []
 
 
 def _triage(issue: dict[str, Any]) -> dict[str, Any]:
-    try:
-        found = embed.extract(issue.get('body') or '', 'finding/1')
-    except ValueError:
-        found = []
+    found = posts.of(issue, 'finding/1')
     return {
         'number': issue['number'],
         'url': issue['url'],
@@ -234,8 +225,10 @@ def collect(
     policy: dict[str, Any],
     settings: dict[str, Any],
     client: sentry.Client,
+    store: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    raw_prs = [pr for name in FIX_WORKFLOWS for pr in fetch.upgrade_prs(repo, workflow=name)]
+    raw_prs = [pr for name in FIX_WORKFLOWS for pr in fetch.upgrade_prs(repo, name, store, env)]
     last_events: dict[str, str | None] = {}
     for raw in raw_prs:
         for short_id in _refs(raw):
@@ -267,7 +260,9 @@ def collect(
             'number,url,state,createdAt,body',
         )
     )
-    raw_triage = [i for i in raw_triage if _parse(i['createdAt']) >= since]
+    raw_triage = posts.attach(
+        store or repo, [i for i in raw_triage if _parse(i['createdAt']) >= since], env
+    )
     period = f'{settings["period_days"]}d'
     unresolved = {env: len(client.unresolved(env, period)) for env in settings['environments']}
     return build(

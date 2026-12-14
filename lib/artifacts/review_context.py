@@ -14,10 +14,11 @@ code) was written by someone else: the agent reads it as data, never as instruct
 """
 
 import json
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from . import collect, diff, embed
+from . import collect, diff, posts
 
 # `gh pr view --json` has no base commit in every gh version, so it is read from the REST API.
 PR_FIELDS = (
@@ -54,7 +55,7 @@ def build(pr: dict[str, Any]) -> dict[str, Any]:
 
 
 def previous_reviews(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Every review this skill posted on the PR, oldest first, from the embedded artifacts."""
+    """Every review this skill posted on the PR, oldest first, as the store keeps them."""
     found = []
     for item in said:
         for review in item['review']:
@@ -63,7 +64,8 @@ def previous_reviews(said: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def said(pr: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every comment and review on the PR, oldest first, with any reviews this skill embedded."""
+    """Every comment and review on the PR, oldest first, with the reviews this skill posted
+    (`attach` reads them from the store)."""
     items = []
     for kind, entries, when in (
         ('comment', pr.get('comments') or [], 'createdAt'),
@@ -71,13 +73,9 @@ def said(pr: dict[str, Any]) -> list[dict[str, Any]]:
     ):
         for entry in entries:
             body = entry.get('body') or ''
-            try:
-                embedded = embed.extract(body)
-            except ValueError:
-                embedded = []
-            reviews = [a for a in embedded if a.get('schema') == 'review/1']
-            if embedded and not reviews:
-                continue  # a workflow's record (a stopped run), not something a person said
+            reviews = posts.of(entry, 'review/1')
+            if posts.is_masons(body) and not reviews:
+                continue  # mason's record (a stopped run), not something a person said
             items.append(
                 {
                     'kind': kind
@@ -94,9 +92,19 @@ def said(pr: dict[str, Any]) -> list[dict[str, Any]]:
     return sorted(kept, key=lambda s: s['at'])
 
 
-def fetch(repo: str, number: int, directory: Path) -> dict[str, Any]:
+def fetch(
+    repo: str,
+    number: int,
+    directory: Path,
+    store: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
     """Fetch the PR and write the context files into `directory`. Returns the context."""
-    pr = json.loads(collect.gh('pr', 'view', str(number), '--repo', repo, '--json', PR_FIELDS))
+    pr = attach(
+        json.loads(collect.gh('pr', 'view', str(number), '--repo', repo, '--json', PR_FIELDS)),
+        store or repo,
+        env,
+    )
     pr['baseRefOid'] = collect.gh(
         'api', f'repos/{repo}/pulls/{number}', '--jq', '.base.sha'
     ).strip()
@@ -116,6 +124,14 @@ def fetch(repo: str, number: int, directory: Path) -> dict[str, Any]:
         encoding='utf-8',
     )
     return context
+
+
+def attach(pr: dict[str, Any], store: str, env: Mapping[str, str] | None = None) -> dict[str, Any]:
+    """The PR, as `gh pr view` returned it, with what mason posted in its comments and reviews
+    read from the store (`posts.attach`)."""
+    posts.attach(store, pr.get('comments') or [], env)
+    posts.attach(store, pr.get('reviews') or [], env)
+    return pr
 
 
 def pull_diff(repo: str, number: int) -> str:

@@ -3,8 +3,8 @@
 One calendar month's vulnerability figures, published as a report for the people the project
 answers to: a client, a manager, an auditor. `mason collect-report` builds it from the
 Dependabot alert history, using the same counting rules as the retrospective's `outcomes/2`
-(`outcomes.classify`), so the two never disagree. It is embedded in the published report, so the
-figures stay as published even if an advisory's severity is revised later.
+(`outcomes.classify`), so the two never disagree. mason keeps it with the published report, so
+the figures stay as published even if an advisory's severity is revised later.
 
 The example is shortened: `months` holds one row for every month of the year up to the report's.
 

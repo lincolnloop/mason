@@ -160,8 +160,7 @@ class RenderTests(unittest.TestCase):
         self.assertLess(body.index('## Major upgrades'), body.index('## Easy upgrades'))
         self.assertIn('| `pillow` (pip) | 1.0.0 | 2.0.0 | 2 | Critical | not tracked |', body)
         self.assertIn('Installed versions already fix #4', body)
-        self.assertEqual(embed.extract(body, assessment.SCHEMA), [data])
-        self.assertEqual(len(embed.extract(body, 'finding/1')), 2)
+        self.assertEqual(embed.extract(body), [])  # the data is read from the store
 
     def test_comment(self) -> None:
         before = build()

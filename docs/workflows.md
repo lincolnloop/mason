@@ -190,7 +190,7 @@ on, and how those findings are approved.
 
 - **With mason's generic commands only.** Most new workflows need only `gh` and commands that
   aren't tied to one workflow: `config`, `lock`, the run record, `validate`, `keep`,
-  `render-change`, `embed`/`extract`, `results get`, `findings`. Such a workflow is just a
+  `render-change`, `results get`, `findings`. Such a workflow is just a
   SKILL.md with `mason-task` in its metadata (and `settings.toml` if it keeps a result),
   installed from any source:
 
@@ -340,6 +340,8 @@ mason results get sentry-errors/production-2026-12-01 --file EXAMPLE-1A2.json -o
   them.
 - **The store must be where the run is.** A run on a machine whose store lacks the result
   refuses rather than falling back to GitHub.
+- **What mason posted is read from the store too** (§8.3): the findings an open issue already
+  reports, the change a pull request made, the reviews posted on one.
 
 ### 7.4 Categories, and what is missing
 
@@ -419,9 +421,33 @@ length is its target's limit, so a result too long for an issue is still kept, a
   `keep` and `run-end` don't, since the result is kept.
 - **"What changed" is worked out at publish time,** from the version the target's copy was made
   from to this one, when that version is still kept and the result's data has a renderer
-  (`results.CHANGES`: so far `assessment/1`). Otherwise the comment the run kept is used.
+  (`results.CHANGES`: so far `assessment/1`). Otherwise the comment the run kept is used. When
+  nothing changed, as on most days for a daily assessment, the issue's body is refreshed and no
+  comment is added.
 - **Publishing never runs an agent,** and never rewrites a post people can reply to: a correction
   to a discussion or issue is a comment.
+
+### 8.3 What a post carries
+
+A post is written for people. It carries no artifacts, only one hidden line, added when it is
+published, that refers to the result and the version it came from:
+
+```markdown
+<!-- mason:result dependency-upgrades/20261214-090000 run 20261214-090000-dependency-upgrades -->
+```
+
+- **"What did mason put in this pull request?"** is answered from the store by that reference
+  (`posts.py`): the open findings a workflow skips, the change and findings of an upgrade or fix
+  pull request a retrospective judges, the reviews a follow-up review builds on. A post whose
+  result this machine doesn't hold reads as having none, as the store does (§7.3).
+- **A run's record that isn't a result,** such as the comment on an open pull request a run
+  stopped for, carries `<!-- mason:run <id> stopped_pr_open -->` instead, and the record is kept
+  in the run's directory (`stopped.json`). Either line says the post is mason's, not something a
+  person said.
+- **A review's payload** is delivered in GitHub's own format, with its line comments; the
+  `inline` setting it was posted with is kept in the payload for the retrospective, and not sent.
+- **Posts made before 0.7** carried their artifacts, embedded in collapsed blocks. They are
+  still read when a post has no reference, and `mason extract` reads them out.
 
 ## 9. Notes, assessments and investigations
 

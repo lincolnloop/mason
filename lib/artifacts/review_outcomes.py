@@ -15,6 +15,7 @@ skill. For each review this skill posted, and each of its findings:
 """
 
 import json
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
@@ -227,7 +228,13 @@ def _thread(
 
 
 def collect(
-    repo: str, run: dict[str, Any], since: datetime, until: datetime, limit: int = 300
+    repo: str,
+    run: dict[str, Any],
+    since: datetime,
+    until: datetime,
+    limit: int = 300,
+    store: str | None = None,
+    env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Fetch every PR updated in the period, and the diffs after each review on it."""
     listed = json.loads(
@@ -249,8 +256,12 @@ def collect(
     prs, diffs, threads = [], {}, {}
     owner, name = repo.split('/')
     for entry in listed:
-        pr = json.loads(
-            fetch.gh('pr', 'view', str(entry['number']), '--repo', repo, '--json', PR_FIELDS)
+        pr = review_context.attach(
+            json.loads(
+                fetch.gh('pr', 'view', str(entry['number']), '--repo', repo, '--json', PR_FIELDS)
+            ),
+            store or repo,
+            env,
         )
         posted = review_context.previous_reviews(review_context.said(pr))
         if not posted:

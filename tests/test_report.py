@@ -296,8 +296,7 @@ class RenderTests(unittest.TestCase):
         )
         self.assertIn('Vite 5 goes with the new build.', body)
         self.assertIn('| `virtualenv` (pip) | High | 1 | 1 | 183 days | Not classified |', body)
-        (data,) = embed.extract(body, report.SCHEMA)
-        self.assertEqual(data, build())
+        self.assertEqual(embed.extract(body), [])  # the data is kept in the store
 
     def test_an_incomplete_month_says_so(self) -> None:
         body = render.dependency_report_body(build(12), REPORT_RUN)

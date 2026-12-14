@@ -5,8 +5,9 @@ What happened to each finding `code-review` posted, over a period. It is collect
 gather itself. Warp's factory works the same way: a daily job collects people's reactions to
 automated reviews, and an agent decides what the review skill should learn from them.
 
-It reads every PR updated in the period, finds the reviews this skill posted from the artifacts
-embedded in them, and for each review compares the reviewed head with the PR's final head.
+It reads every PR updated in the period, finds the reviews this skill posted, reading each from
+mason's store by the reference it was posted with, and for each review compares the reviewed
+head with the PR's final head.
 
 ```json
 {

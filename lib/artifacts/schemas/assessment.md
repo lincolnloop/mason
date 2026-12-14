@@ -73,4 +73,4 @@ what is installed.
 | `assessed_at` | When the alerts were read. |
 | `commit` | The commit of the main branch the installed versions were read from. |
 | `alerts[]` | Every alert open when it was made, by number: its package, manifest and severity, the `classification` decided for it (as in `finding/1`), and the `finding` that covers it, or null when installed versions already fix it (`already_fixed`). |
-| `findings` | The ids of the findings embedded beside it. |
+| `findings` | The ids of the findings kept beside it. |

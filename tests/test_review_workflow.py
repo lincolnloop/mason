@@ -3,7 +3,7 @@
 import unittest
 from datetime import UTC, datetime
 
-from artifacts import embed, render, review_context, review_outcomes
+from artifacts import embed, posts, render, review_context, review_outcomes
 
 from .fixtures import (
     DIFF,
@@ -22,12 +22,16 @@ UNTIL = datetime(2026, 12, 1, tzinfo=UTC)
 RETRO_RUN = make(RUN, id='20261201-000000-code-review-retrospective')
 
 
-def posted(review: dict, at: str, state: str = 'COMMENTED') -> dict:
+def posted(review: dict, at: str, state: str = 'COMMENTED', inline: str = 'none') -> dict:
+    """A review as GitHub returns it, posted with its reference to the store, and with what
+    `posts.attach` reads from there (tests/test_posts.py covers the reading)."""
+    body = render.review_comment(review, make(REVIEW_RUN, id=review['run']), inline)
     return {
         'author': {'login': 'bot'},
         'state': state,
         'submittedAt': at,
-        'body': render.review_comment(review, make(REVIEW_RUN, id=review['run'])),
+        'body': f'{body}\n{posts.reference("code-review", "pr-7-x", review["run"])}\n',
+        'artifacts': [{**review, 'inline': inline}, make(REVIEW_RUN, id=review['run'])],
     }
 
 
@@ -51,13 +55,14 @@ def pr(**fields: object) -> dict:
 
 
 class ReviewCommentTests(unittest.TestCase):
-    def test_comment_carries_the_review_and_the_run(self) -> None:
+    def test_comment_is_for_people(self) -> None:
         comment = render.review_comment(REVIEW, REVIEW_RUN)
         self.assertIn('**Changes requested** (1 important)', comment)
         self.assertIn('Reviewed cccccccccc by run `20261111-093000-code-review`', comment)
-        review, run = embed.extract(comment)
-        self.assertEqual(review, {**REVIEW, 'inline': 'none'})
-        self.assertEqual(run['outcome'], 'review_posted')
+        self.assertEqual(embed.extract(comment), [])  # the review is read from the store
+
+    def test_payload_keeps_its_setting_for_the_store(self) -> None:
+        self.assertEqual(render.review_payload(REVIEW, REVIEW_RUN, 'new')['inline'], 'new')
 
     def test_payload_is_a_comment_bound_to_the_head(self) -> None:
         payload = render.review_payload(REVIEW, REVIEW_RUN, 'all')
@@ -202,8 +207,7 @@ class OutcomeTests(unittest.TestCase):
 
     def test_inline_findings_are_matched_to_their_threads(self) -> None:
         reviewed = make(REVIEW, head_sha=SHA_A)
-        comment = posted(reviewed, '2026-11-03T00:00:00Z')
-        comment['body'] = render.review_comment(reviewed, REVIEW_RUN, 'all')
+        comment = posted(reviewed, '2026-11-03T00:00:00Z', inline='all')
         thread = {
             'isResolved': True,
             'isOutdated': True,
@@ -295,8 +299,7 @@ class OutcomeTests(unittest.TestCase):
         self.assertIn('| none | 2 | 1 | 0 | 0 | 1 | 0 |', body)
         self.assertLess(body.index('| important |'), body.index('| nit |'))
         self.assertIn('### Proposed changes to the workflow', body)
-        schemas = {a['schema'] for a in embed.extract(body)}
-        self.assertEqual(schemas, {'review-outcomes/1', 'finding/1', 'run/1'})
+        self.assertEqual(embed.extract(body), [])  # the outcomes are kept in the store
 
 
 if __name__ == '__main__':

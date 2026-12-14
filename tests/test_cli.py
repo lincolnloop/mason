@@ -73,7 +73,7 @@ class CliTests(unittest.TestCase):
         result = run('validate', str(self.write('f.json', FINDING)), cwd=self.tmp)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_render_change_and_extract_round_trip(self) -> None:
+    def test_render_change_and_extract_from_an_older_post(self) -> None:
         body = self.tmp / 'body.md'
         result = run(
             'render-change',
@@ -87,6 +87,9 @@ class CliTests(unittest.TestCase):
             cwd=self.tmp,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('automation:artifact', body.read_text())  # read from the store
+        # A post from before 0.7 carried its artifacts, which `extract` still reads.
+        body.write_text(f'Older post\n\n{embed_text(CHANGE)}\n')
         result = run('extract', str(body), '--schema', 'change/1', cwd=self.tmp)
         self.assertEqual(json.loads(result.stdout), [CHANGE])
 

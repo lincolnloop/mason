@@ -34,6 +34,7 @@ from . import (
     notes,
     outcomes,
     paths,
+    posts,
     project,
     projects,
     render,
@@ -759,7 +760,7 @@ def _review_context(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     args.dir.mkdir(parents=True, exist_ok=True)
     try:
-        context = review_context.fetch(repo, args.pr, args.dir)
+        context = review_context.fetch(repo, args.pr, args.dir, _store_name(args.project, repo))
     except (collect.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     summary = {
@@ -793,7 +794,10 @@ def _collect_review_outcomes(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     since, until = _period(args, config['code-review-retrospective']['period_days'])
     try:
-        result = review_outcomes.collect(config['repo']['name'], record, since, until)
+        repo = config['repo']['name']
+        result = review_outcomes.collect(
+            repo, record, since, until, store=_store_name(args.project, repo)
+        )
     except (collect.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     errors = validate(result)
@@ -825,7 +829,8 @@ def _sentry_settings(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]
 def _open_findings(args: argparse.Namespace) -> str:
     try:
         repo = project.load(args.project)['repo']['name']
-        return json.dumps(collect.open_findings(repo), indent=2) + '\n'
+        found = collect.open_findings(repo, _store_name(args.project, repo))
+        return json.dumps(found, indent=2) + '\n'
     except (project.ConfigError, collect.CollectError, ValueError) as exc:
         raise Refused(str(exc)) from exc
 
@@ -902,6 +907,7 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
             policy,
             settings,
             sentry.client_from_config(settings),
+            store=_store_name(args.project, config['repo']['name']),
         )
     except (collect.CollectError, sentry.SentryError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
@@ -998,8 +1004,15 @@ def _render_stopped(args: argparse.Namespace) -> str:
                 '--jq',
                 '.body',
             )
-        embedded = embed.extract(body)
-        missing = run.not_covered(alerts, embedded)
+        store = record.get('mason_project') or record['project']
+        missing = run.not_covered(alerts, posts.artifacts(store, body))
+        stopped = render.stopped_record(record, args.pr, missing)
+        if errors := validate(stopped):
+            raise Refused(f'the stopped run record is invalid: {errors[0]}')
+        # Kept with the run, where the retrospective reads it (`collect.stopped_runs`).
+        (args.run.parent / collect.STOPPED).write_text(
+            json.dumps(stopped, indent=2) + '\n', encoding='utf-8'
+        )
         return render.stopped_comment(record, args.pr, missing)
     except (ValueError, KeyError, collect.CollectError) as exc:
         raise Refused(str(exc)) from exc
@@ -1040,7 +1053,9 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
     since, until = _period(args, settings['period_days'])
     repo = config['repo']['name']
     try:
-        raw_prs = collect.upgrade_prs(repo)
+        store = _store_name(args.project, repo)
+        raw_prs = collect.upgrade_prs(repo, store=store)
+        stopped = collect.stopped_runs(store)
         alerts = collect.all_alerts(repo)
         reverted = collect.reverts(args.project, config['repo']['main_branch'], since.isoformat())
     except (collect.CollectError, ValueError) as exc:
@@ -1059,6 +1074,7 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
         alerts=alerts,
         reverts=reverted,
         packages=packages,
+        stopped=stopped,
     )
     errors = validate(result)
     if errors:  # a bug here, not bad input: say so rather than write a broken artifact
@@ -1168,6 +1184,15 @@ def _post_discussion(args: argparse.Namespace) -> str:
         return discussions.post(collect.gh, repo, args.category, args.title, body) + '\n'
     except (discussions.DiscussionError, collect.CollectError) as exc:
         raise Refused(str(exc)) from exc
+
+
+def _store_name(directory: Path, repo: str) -> str:
+    """The project's name in mason's store, for a checkout: its repository's unless the
+    project is named otherwise (`project.named`)."""
+    try:
+        return project.named(directory) or repo
+    except project.ConfigError:
+        return repo
 
 
 def _project_of(directory: Path) -> str:

@@ -17,6 +17,20 @@ Upgrading from 0.6:
 - A workflow skill of your own that keeps a result (`mason-produces`) must declare a `publish`
   setting of type `targets` in its `settings.toml`.
 
+- GitHub is a destination, not a channel between workflows. Pull requests, issues,
+  discussions and reviews are written for people and carry no artifacts: each has one hidden
+  line referring to the result it was published from, and every workflow that read data back
+  from GitHub (open findings, the outcome collectors, the review context, the comment on an
+  open upgrade PR) reads it from the store by that reference. Posts are much shorter; the
+  assessment's embedded data alone could exceed GitHub's limit. A run that stops for an open
+  upgrade PR keeps its record in its run directory (`stopped.json`). Posts made before 0.7
+  still carry their data, which is read when a post has no reference; `mason extract` still
+  reads them. The retrospectives read what was posted from the store, so run them on the
+  machine whose store kept the results.
+- A reassessment that found nothing new refreshes the assessment issue's body without adding a
+  "what changed" comment.
+- dependency-retrospective also counts an upgrade PR that isn't on a `dependency-upgrades-`
+  branch when it was published from the workflow's result.
 - Keeping a result never depends on publishing it. A result can be kept with data and no body
   (`body` is optional in `result.json` and on `mason save-result`). GitHub's 65,536-character
   limit is checked by the GitHub targets when publishing, no longer when rendering, so a body

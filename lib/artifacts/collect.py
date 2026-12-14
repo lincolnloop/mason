@@ -10,11 +10,11 @@ import json
 import subprocess
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import deps, embed, outcomes
+from . import deps, outcomes, paths, posts
 
 USER_AGENT = 'mason-retrospective'
 PR_FIELDS = (
@@ -27,6 +27,8 @@ SOURCE_LABELS = ('source', 'repository', 'code', 'github', 'homepage')
 NOT_OWNERS = {'sponsors', 'orgs', 'users', 'marketplace', 'apps', 'topics', 'features'}
 
 Fetch = Callable[[str], Any]
+# A run's record, beside its run.json, when it stopped for an open PR (`render-stopped`).
+STOPPED = 'stopped.json'
 
 
 class CollectError(Exception):
@@ -40,8 +42,15 @@ def gh(*args: str) -> str:
     return result.stdout
 
 
-def upgrade_prs(repo: str, workflow: str = 'dependency-upgrades') -> list[dict[str, Any]]:
-    """Every PR the workflow opened, in any state. They carry the `automation` label."""
+def upgrade_prs(
+    repo: str,
+    workflow: str = 'dependency-upgrades',
+    store: str | None = None,
+    env: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    """Every PR the workflow opened, in any state, with what mason put in it and in its
+    comments (`posts.attach`). They carry the `automation` label, and are the workflow's by their
+    branch or by the result they were published from."""
     text = gh(
         'pr',
         'list',
@@ -57,11 +66,36 @@ def upgrade_prs(repo: str, workflow: str = 'dependency-upgrades') -> list[dict[s
         PR_FIELDS,
     )
     prefix = f'{workflow}-'
-    return [pr for pr in json.loads(text) if pr['headRefName'].startswith(prefix)]
+    found = []
+    for pr in json.loads(text):
+        reference = posts.referenced(pr.get('body') or '')
+        if pr['headRefName'].startswith(prefix) or (reference and reference[0] == workflow):
+            posts.attach(store or repo, [pr], env)
+            posts.attach(store or repo, pr.get('comments') or [], env)
+            found.append(pr)
+    return found
 
 
-def open_findings(repo: str) -> dict[str, str]:
-    """fingerprint -> URL, for every finding embedded in an open automation PR or issue.
+def stopped_runs(store: str, env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
+    """The records of the runs that stopped because a PR was still open, kept with each run
+    on this machine (`render-stopped`)."""
+    found = []
+    for path in sorted(paths.runs(store, env).glob(f'*/{STOPPED}')):
+        try:
+            record = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict) and record.get('outcome') == 'stopped_pr_open':
+            found.append(record)
+    return found
+
+
+def open_findings(
+    repo: str, store: str | None = None, env: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """fingerprint -> URL, for every finding mason put in an open automation PR or issue,
+    read from the store (`posts`). `store` is the project's name in mason, when it isn't its
+    repository's.
 
     A workflow skips what is already in front of someone, so it doesn't report it twice.
     """
@@ -83,12 +117,8 @@ def open_findings(repo: str) -> dict[str, str]:
                 'url,body',
             )
         )
-        for item in items:
-            try:
-                findings = embed.extract(item.get('body') or '', 'finding/1')
-            except ValueError:
-                continue
-            for finding in findings:
+        for item in posts.attach(store or repo, items, env):
+            for finding in posts.of(item, 'finding/1'):
                 found.setdefault(finding['fingerprint'], item['url'])
     return dict(sorted(found.items()))
 
@@ -148,11 +178,7 @@ def packages_to_check(
         key = (package['ecosystem'], deps.normalise(package['ecosystem'], package['name']))
         counts[key] = counts.get(key, 0) + 1
     for raw in raw_prs:
-        try:
-            found = embed.extract(raw.get('body') or '', 'finding/1')
-        except ValueError:
-            continue
-        for finding in found:
+        for finding in posts.of(raw, 'finding/1'):
             dependency = finding.get('dependency')
             if dependency:
                 counts.setdefault((dependency['ecosystem'], dependency['package']), 0)
