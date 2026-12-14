@@ -17,6 +17,13 @@ Upgrading from 0.6:
 - A workflow skill of your own that keeps a result (`mason-produces`) must declare a `publish`
   setting of type `targets` in its `settings.toml`.
 
+- Keeping a result never depends on publishing it. A result can be kept with data and no body
+  (`body` is optional in `result.json` and on `mason save-result`). GitHub's 65,536-character
+  limit is checked by the GitHub targets when publishing, no longer when rendering, so a body
+  too long for an issue is kept and can go to a `file:` target. A publish that fails during
+  `mason keep` or `run-end` leaves the result kept, is recorded with it (`failed.json`), and is
+  listed in `mason inbox`, with the command that retries it, until a publish to that target
+  succeeds.
 - Projects are named `<group>/<name>` in your own terms, and their GitHub repository is a
   setting (`[repo] name`), as is your own checkout of it (`[repo] path`). `mason project add
   <owner>/<repo> --as <group>/<name>` names one otherwise; by default a project is still named

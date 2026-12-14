@@ -15,7 +15,6 @@ from .run import published
 
 ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
 
-GITHUB_BODY_LIMIT = 65_536
 
 SEVERITY_ORDER = ('critical', 'important', 'suggestion', 'nit')
 SEVERITY_HEADINGS = {
@@ -84,7 +83,7 @@ def review_comment(review: dict[str, Any], run: dict[str, Any], inline: Inline =
         '',
         embed(published(run, 'review_posted'), 'run.json'),
     ]
-    return _within_limit('\n'.join(lines) + '\n', 'review comment')
+    return '\n'.join(lines) + '\n'
 
 
 def review_payload(
@@ -223,7 +222,7 @@ def change_body(
         label = 'change.json' if artifact is change else f'finding {artifact["id"]}'
         lines += [embed(artifact, label), '']
     lines += [embed(published(run, 'pr_opened'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'pull request body')
+    return '\n'.join(lines)
 
 
 def _dependency_table(dependencies: list[dict[str, Any]]) -> list[str]:
@@ -554,7 +553,7 @@ def retrospective_body(
         label = 'outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
         lines += [embed(artifact, label), '']
     lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'issue body')
+    return '\n'.join(lines)
 
 
 # --- Dependency assessments ---------------------------------------------------------------------
@@ -655,7 +654,7 @@ def assessment_body(
     for item in sorted(findings, key=lambda f: f['id']):
         lines += [embed(item, f'finding {item["id"]}'), '']
     lines += [embed(published(run, 'assessed'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'issue body')
+    return '\n'.join(lines)
 
 
 def assessment_comment(
@@ -698,7 +697,7 @@ def assessment_comment(
             '',
         ]
     lines += [f'<sub>{_run_line(run)}.</sub>', '']
-    return _within_limit('\n'.join(lines), 'comment')
+    return '\n'.join(lines)
 
 
 def _worst(rows: list[dict[str, Any]]) -> int:
@@ -876,7 +875,7 @@ def dependency_report_body(report: dict[str, Any], run: dict[str, Any], notes: s
         embed(published(run, 'report_published'), 'run.json'),
         '',
     ]
-    return _within_limit('\n'.join(lines), 'report body')
+    return '\n'.join(lines)
 
 
 def _production_sentence(groups: dict[str, Any], open_vulns: int) -> str:
@@ -1041,7 +1040,7 @@ def review_retrospective_body(
         label = 'review-outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
         lines += [embed(artifact, label), '']
     lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'issue body')
+    return '\n'.join(lines)
 
 
 TRIAGE_GROUPS = (
@@ -1089,7 +1088,7 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
     for finding in findings:
         lines += [embed(finding, f'finding {finding["id"]}'), '']
     lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'issue body')
+    return '\n'.join(lines)
 
 
 def sentry_retrospective_title(outcomes: dict[str, Any]) -> str:
@@ -1161,7 +1160,7 @@ def sentry_retrospective_body(
         label = 'sentry-outcomes.json' if artifact is compact else f'finding {artifact["id"]}'
         lines += [embed(artifact, label), '']
     lines += [embed(published(run, 'issue_opened'), 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'issue body')
+    return '\n'.join(lines)
 
 
 def _reaction(finding: dict[str, Any]) -> str:
@@ -1241,7 +1240,7 @@ def stopped_comment(run: dict[str, Any], pr: int, missing: list[dict[str, Any]])
         'alerts_not_covered': [a['number'] for a in missing],
     }
     lines += ['', embed(record, 'run.json'), '']
-    return _within_limit('\n'.join(lines), 'comment')
+    return '\n'.join(lines)
 
 
 def _run_line(run: dict[str, Any]) -> str:
@@ -1274,12 +1273,3 @@ def _plural(severity: str, number: int) -> str:
 
 def _cell(text: str) -> str:
     return text.replace('|', '\\|').replace('\n', ' ')
-
-
-def _within_limit(text: str, what: str) -> str:
-    if len(text) > GITHUB_BODY_LIMIT:
-        raise ValueError(
-            f'the {what} is {len(text)} characters; GitHub allows {GITHUB_BODY_LIMIT}. '
-            'Shorten the longest bodies or split the work.'
-        )
-    return text

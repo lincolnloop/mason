@@ -25,9 +25,6 @@ waited. Before the tag:
   Delivering in a destination's own format is still fine, such as the review API's payload with
   line comments. This reverses `packaging.md` principles 3 and 6 and `design.md` §3, which are
   rewritten when it is built.
-- **Keeping doesn't depend on publishing.** A result can be kept with data and no body; a
-  body's length is the target's limit, checked when publishing, not when rendering; a publish
-  that fails leaves the result kept, and is listed in `mason inbox` until it succeeds.
 - **One reference instead of embedded artifacts** in every rendered post, and posts short enough
   to read. A daily assessment adds no "what changed" comment when nothing changed.
 - **Every reader of GitHub data reads the store:** the open findings, the packages to check,

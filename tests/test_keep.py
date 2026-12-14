@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from artifacts import keep, paths, results, run, skills
+from artifacts import inbox, keep, paths, results, run, skills
 
 from . import ROOT
 from .fixtures import FINDING, SHA_A
@@ -143,6 +143,86 @@ class DeclarationTests(unittest.TestCase):
                 skills.read(path)
 
 
+def data_only() -> dict:
+    return {k: v for k, v in manifest().items() if k != 'body'}
+
+
+class FakeGh:
+    """GitHub, for an issue target: no issue open yet, and a new one opened."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, *args: str) -> str:
+        self.calls.append(args)
+        if args[:2] == ('issue', 'list'):
+            return '[]'
+        return 'https://github.com/example/project/issues/9\n'
+
+
+class SeparateTests(Clean):
+    """Keeping never depends on publishing (docs/workflows.md §6.2)."""
+
+    def test_data_without_a_body_is_kept(self) -> None:
+        self.leave(data_only())
+        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        self.assertIsNone(saved.body())
+        self.assertNotIn('body', saved.meta)
+        self.assertIn('holds data only (one.json)', results.show(saved))
+        with self.assertRaisesRegex(results.ResultError, 'no body to publish'):
+            results.publish(saved, f'file:{self.tmp / "out"}', FakeGh())
+        (failed,) = results.failures(saved)
+        self.assertEqual(failed['target'], f'file:{self.tmp / "out"}')
+        (item,) = inbox.publish_items(REPO, dict(os.environ))
+        self.assertEqual(item.kind, inbox.BROKEN)
+        self.assertIn('kept but not published', item.text)
+        self.assertIn(f'mason publish sentry-errors/2026-11 --project {REPO} --to', item.where)
+        for text in ('{', '{}', '[1]'):
+            with self.subTest(text=text):
+                (saved.path / results.FAILED).write_text(text, encoding='utf-8')
+                (broken,) = inbox.publish_items(REPO, dict(os.environ))
+                self.assertIn("can't read its failed publishes", broken.text)
+        # The next failed publish replaces a file that can't be read.
+        with self.assertRaises(results.ResultError):
+            results.publish(saved, 'issue', FakeGh(), repo=REPO)
+        self.assertEqual([f['target'] for f in results.failures(saved)], ['issue'])
+
+    def test_neither_body_nor_data_is_refused(self) -> None:
+        self.leave({**data_only(), 'files': ['none/*.json']})
+        with self.assertRaisesRegex(keep.KeepError, 'a body, data files, or both'):
+            keep.keep(self.run_dir)
+
+    def test_too_long_for_github_is_kept_and_goes_elsewhere(self) -> None:
+        (self.run_dir / 'body.md').write_text('x' * 70_000, encoding='utf-8')
+        self.leave(manifest())
+        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        gh = FakeGh()
+        with self.assertRaisesRegex(results.ResultError, 'GitHub allows 65536. The result is kept'):
+            results.publish(saved, 'issue', gh, repo=REPO)
+        self.assertEqual(gh.calls, [])  # refused before anything was sent
+        where = results.publish(saved, f'file:{self.tmp / "out"}', gh)
+        self.assertTrue(Path(where).is_file())
+        self.assertEqual([f['target'] for f in results.failures(saved)], ['issue'])
+
+    def test_a_publish_that_succeeds_clears_its_failure(self) -> None:
+        (self.run_dir / 'body.md').write_text('x' * 70_000, encoding='utf-8')
+        self.leave(manifest())
+        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        with self.assertRaises(results.ResultError):
+            results.publish(saved, 'issue', FakeGh(), repo=REPO)
+        # A shorter version of the same result: the failure is kept with it until it publishes.
+        again, _ = run.start(self.tmp / 'again', self.workflow, REPO, SHA_A, env={})
+        (again / 'body.md').write_text('# Triage\n', encoding='utf-8')
+        (again / keep.MANIFEST).write_text(json.dumps({**manifest(), 'files': []}))
+        (later,) = keep.keep(again)
+        self.assertEqual(len(results.failures(later)), 1)
+        self.assertEqual(len(inbox.publish_items(REPO, dict(os.environ))), 1)
+        self.assertIn('issues/9', results.publish(later, 'issue', FakeGh(), repo=REPO))
+        self.assertEqual(results.failures(later), [])
+        self.assertFalse((later.path / results.FAILED).exists())
+        self.assertEqual(inbox.publish_items(REPO, dict(os.environ)), [])
+
+
 class CliTests(Clean):
     def mason(self, *args: str, unattended: bool = False) -> subprocess.CompletedProcess[str]:
         env = dict(os.environ)
@@ -192,6 +272,25 @@ class CliTests(Clean):
         self.assertIn('saved sentry-errors/2026-10', result.stdout)
         self.assertNotIn('saved sentry-errors/2026-11', result.stdout)
         self.assertEqual(len(list(folder.iterdir())), 1)
+
+    def test_a_failed_publish_leaves_the_result_kept(self) -> None:
+        blocked = self.tmp / 'a-file'
+        blocked.write_text('not a directory')
+        settings = paths.settings(REPO)
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(f"version = 1\n[sentry-errors]\npublish = ['file:{blocked}/x']\n")
+        self.leave(manifest())
+        result = self.mason('run-end', str(self.run_dir), '--outcome', 'done', unattended=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('saved sentry-errors/2026-11', result.stdout)
+        self.assertIn('not published', result.stdout)
+        self.assertIn('`mason inbox` lists it', result.stdout)
+        self.assertEqual(json.loads((self.run_dir / 'run.json').read_text())['outcome'], 'done')
+        (item,) = inbox.publish_items(REPO, dict(os.environ))
+        self.assertIn(f'file:{blocked}/x', item.text)
+        # `mason publish`, asked for by name, still fails as it did.
+        again = self.mason('publish', 'sentry-errors/2026-11', '--project', REPO)
+        self.assertEqual(again.returncode, 1)
 
     def test_a_bad_result_stops_run_end(self) -> None:
         self.leave(manifest(files=['missing.json']))

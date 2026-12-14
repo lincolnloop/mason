@@ -37,8 +37,16 @@ META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'pre
 # What a person decided about the result's findings (approvals.py): kept across versions, since
 # each decision says which version of a finding it was about.
 DECISIONS = 'decisions.json'
+# Publishes that failed, by target, until one to the same target succeeds: `mason inbox` lists
+# them. Kept across versions, as `published.json` is.
+FAILED = 'failed.json'
 # The files a result keeps for itself, beside the ones its run saved.
-OWN = (META, PUBLISHED, RUN, DECISIONS)
+OWN = (META, PUBLISHED, RUN, DECISIONS, FAILED)
+# The longest body (or comment) GitHub takes for an issue, a pull request, a discussion or a
+# review. A body's length is its target's limit, checked when publishing: a result too long for
+# one target is still kept, and can go to another.
+GITHUB_BODY_LIMIT = 65_536
+GITHUB_TARGETS = ('issue', 'discussion', 'pull-request', 'review')
 # Targets: `discussion[:<category>]` (the workflow's `category` setting when none is given),
 # `issue` (in the project, with the `automation` label), `file:<directory>`, `pdf:<directory>`,
 # `review` and `pull-request` (targets.py).
@@ -101,7 +109,7 @@ def save(
     run_file: Path,
     key: str,
     files: Sequence[Path],
-    body: Path,
+    body: Path | None,
     title: str,
     env: Mapping[str, str] | None = None,
     now: datetime | None = None,
@@ -110,7 +118,8 @@ def save(
 ) -> Path:
     """Save a run's output as the result for `key`, keeping any earlier version. Every JSON file
     that is an artifact is validated first; nothing is saved if one is invalid. `category` is
-    this result's own label, over its workflow's."""
+    this result's own label, over its workflow's. A result with no `body` holds data only: it is
+    kept, and a target that publishes a body refuses it."""
     record = _json(run_file)
     if not isinstance(record, dict) or record.get('schema') != 'run/1':
         raise ResultError(f'{run_file}: is not a run record (run.json)')
@@ -118,7 +127,9 @@ def save(
         raise ResultError(f'{run_file}: {errors[0]}')
     if not title.strip():
         raise ResultError('--title is empty')
-    if body not in files:
+    if body is None and not files:
+        raise ResultError('a result holds a body, data files, or both: it was given neither')
+    if body is not None and body not in files:
         files = [*files, body]
     if comment is not None and comment not in files:
         files = [*files, comment]
@@ -156,7 +167,7 @@ def save(
             kept = kept.with_name(f'{str(old.get("run", "unknown"))}-{number}')
         kept.mkdir(parents=True)
         for item in target.iterdir():
-            if item.name not in (PREVIOUS, PUBLISHED, DECISIONS):
+            if item.name not in (PREVIOUS, PUBLISHED, DECISIONS, FAILED):
                 shutil.move(str(item), kept / item.name)
     target.mkdir(parents=True, exist_ok=True)
     for path in files:
@@ -168,7 +179,7 @@ def save(
             'workflow': workflow,
             'key': key,
             'title': title.strip(),
-            'body': body.name,
+            **({'body': body.name} if body is not None else {}),
             **({'comment': comment.name} if comment is not None else {}),
             **({'category': category} if category is not None else {}),
             'saved_at': _now(now),
@@ -190,6 +201,11 @@ class Result:
     def stale(self) -> list[dict[str, Any]]:
         """Copies made from an earlier version than the master."""
         return [p for p in self.published if p.get('version') != self.meta.get('saved_at')]
+
+    def body(self) -> str | None:
+        """The body to publish, or None for a result that holds data only."""
+        name = self.meta.get('body')
+        return None if name is None else (self.path / name).read_text(encoding='utf-8')
 
 
 def load(repo: str, workflow: str, key: str, env: Mapping[str, str] | None = None) -> Result:
@@ -306,7 +322,10 @@ def show(result: Result, category: str | None = None) -> str:
         header.append(f'Earlier versions: {earlier} (`mason results diff`)')
     for copy in result.published:
         header.append(f'Published: {copy["target"]}: {copy["where"]} ({copy["at"]})')
-    body = (result.path / meta['body']).read_text(encoding='utf-8')
+    body = result.body()
+    if body is None:
+        kept = sorted(p.name for p in result.path.iterdir() if p.is_file() and p.name not in OWN)
+        body = f'No body: this result holds data only ({", ".join(kept)}).\n'
     return '\n'.join(header) + '\n\n---\n\n' + body
 
 
@@ -324,8 +343,8 @@ def diff(result: Result, since: str | None = None) -> str:
             have = ', '.join(s for s, _ in kept)
             raise ResultError(f'no version saved at {since}: there are {have}')
     old_meta = _json(old / META) or {}
-    before = (old / str(old_meta.get('body', result.meta['body']))).read_text(encoding='utf-8')
-    after = (result.path / result.meta['body']).read_text(encoding='utf-8')
+    before = (old / old_meta['body']).read_text(encoding='utf-8') if old_meta.get('body') else ''
+    after = result.body() or ''
     lines = difflib.unified_diff(
         before.splitlines(keepends=True), after.splitlines(keepends=True),
         fromfile=f'{result.workflow}/{result.key} {since}',
@@ -461,7 +480,65 @@ def publish(
 ) -> str:
     """Make a copy of the result at `target`, and record it. Returns where it went. A GitHub
     target goes to `repo`, the project's repository (`project.repo_of`): by default the one its
-    run was for, else the project's own name."""
+    run was for, else the project's own name. A publish that fails is recorded with the result
+    (`failed.json`), for `mason inbox`, and raised; the result stays kept. One that succeeds
+    clears the target's failures."""
+    try:
+        where = _publish(result, target, gh, category, now, repo)
+    except Exception as exc:
+        _failed(result, target, exc, now)
+        raise
+    failed = [f for f in _failures_or_none(result) if f['target'] != target]
+    if failed:
+        write_json(result.path / FAILED, failed)
+    else:
+        (result.path / FAILED).unlink(missing_ok=True)
+    return where
+
+
+def failures(result: Result) -> list[dict[str, Any]]:
+    """The targets the result's latest publish to failed, with when and why."""
+    found = _json(result.path / FAILED)
+    if found is None:
+        return []
+    if not isinstance(found, list) or not all(
+        isinstance(f, dict) and isinstance(f.get('target'), str) for f in found
+    ):
+        raise ResultError(f'{result.path / FAILED}: must be a list of failed publishes')
+    return found
+
+
+def _failures_or_none(result: Result) -> list[dict[str, Any]]:
+    """As `failures`, for rewriting the file: one that can't be read is replaced."""
+    try:
+        return failures(result)
+    except ResultError:
+        return []
+
+
+def _failed(result: Result, target: str, exc: Exception, now: datetime | None) -> None:
+    why = (str(exc).strip() or type(exc).__name__).splitlines()[0][:500]
+    entry = {'target': target, 'at': _now(now), 'version': result.meta['saved_at'], 'error': why}
+    kept = [f for f in _failures_or_none(result) if f['target'] != target]
+    write_json(result.path / FAILED, [*kept, entry])
+
+
+def _too_long(text: str, what: str) -> None:
+    if len(text) > GITHUB_BODY_LIMIT:
+        raise ResultError(
+            f'the {what} is {len(text)} characters; GitHub allows {GITHUB_BODY_LIMIT}. The result '
+            'is kept: publish it elsewhere, or shorten the body and keep it again'
+        )
+
+
+def _publish(
+    result: Result,
+    target: str,
+    gh: Gh,
+    category: str | None,
+    now: datetime | None,
+    repo: str | None,
+) -> str:
     run_record = _json(result.path / RUN)
     remote = repo or (
         run_record['project'] if isinstance(run_record, dict) and 'project' in run_record
@@ -471,7 +548,15 @@ def publish(
         raise ResultError(problem)
     kind, _, argument = target.partition(':')
     before = next((p for p in result.published if p['target'] == target), None)
-    body = (result.path / result.meta['body']).read_text(encoding='utf-8')
+    body = result.body()
+    if body is None and kind != 'review':
+        raise ResultError(
+            f'{target}: {result.workflow}/{result.key} holds data only, with no body to publish'
+        )
+    if kind in GITHUB_TARGETS and kind != 'review':
+        _too_long(body or '', f'{kind} body')
+    if kind == 'issue' and result.meta.get('comment'):
+        _too_long(file(result, result.meta['comment']), 'issue comment')
     if kind == 'discussion':
         category = argument or category
         if not category:
@@ -495,7 +580,7 @@ def publish(
                 where = str(_pdf(result.path / result.meta['body'], folder / f'{name}.pdf'))
             else:
                 copy = folder / f'{name}.md'
-                copy.write_text(body, encoding='utf-8')
+                copy.write_text(body or '', encoding='utf-8')
                 where = str(copy)
         except OSError as exc:
             raise ResultError(f'{target}: {exc}') from exc
@@ -554,6 +639,7 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) -> 
         return existing['url']  # already this version
     if existing is not None and before is not None and before.get('version'):
         if (changed := changes_since(result, before['version'])) is not None:
+            _too_long(changed, 'issue comment')
             with tempfile.TemporaryDirectory() as tmp:
                 comment = Path(tmp) / 'comment.md'
                 comment.write_text(changed, encoding='utf-8')
@@ -602,6 +688,8 @@ def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None) ->
             f'{result.workflow}/{result.key}: a review is published from {PAYLOAD} '
             '(`mason render-review --payload`), and the result has none'
         )
+    sent = _json(payload)
+    _too_long(str(sent.get('body', '')) if isinstance(sent, dict) else '', 'review comment')
     posted = gh(
         'api', '--method', 'POST', f'repos/{repo}/pulls/{review["pr"]}/reviews',
         '--input', str(payload),

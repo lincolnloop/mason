@@ -2,9 +2,11 @@
 
 A skill decides what its result says; saving it is mason's. So a skill doesn't call
 `save-result` itself: it leaves a manifest, `<run>/result.json`, naming the result's key, its
-title, the file to publish and its data files, and `mason keep` (or `mason run-end`, which every
-workflow skill calls on every path out) saves it. The manifest may be a list, for a run that
-makes several results (a backfill of several months).
+title, its data files and the file to publish, if any, and `mason keep` (or `mason run-end`,
+which every workflow skill calls on every path out) saves it. Keeping never depends on
+publishing: a result with data and no body is kept, and a publish that fails leaves it kept.
+The manifest may be a list, for a run that makes several results (a backfill of several
+months).
 
 A workflow declares what its result holds (`mason-produces: 'assessment/1, finding/1'`): the
 first schema must be there, the others may be. A workflow that declares it and ends `done`
@@ -33,8 +35,8 @@ if TYPE_CHECKING:
 SCHEMA = 'result/1'
 MANIFEST = 'result.json'
 KEPT = 'result.kept.json'
-FIELDS = ('schema', 'key', 'title', 'body', 'files')
-OPTIONAL = ('comment', 'as', 'category', 'tags')
+FIELDS = ('schema', 'key', 'title', 'files')
+OPTIONAL = ('body', 'comment', 'as', 'category', 'tags')
 # A note has a body only, and mason makes its key.
 NOTE_FIELDS = ('schema', 'as', 'title', 'body')
 NOTE_OPTIONAL = ('category', 'tags')
@@ -193,7 +195,7 @@ def keep(
                 f'{manifest["key"]}: the workflow produces {produces[0]}, but the files in '
                 f'{MANIFEST} hold {has}'
             )
-        body = run_dir / manifest['body']
+        body = run_dir / manifest['body'] if 'body' in manifest else None
         comment = run_dir / manifest['comment'] if 'comment' in manifest else None
         try:
             path = results.save(

@@ -232,8 +232,10 @@ metadata:
 ```
 
 - **The skill leaves a manifest,** `$RUN/result.json` (`result/1`, `schemas/result.md`): the
-  key, the title, the file that is the body to publish, and the data files, anywhere in the run
-  directory, globs allowed. It may be a list, for a backfill that keeps several results.
+  key, the title, the data files, anywhere in the run directory, globs allowed, and the file
+  that is the body to publish, if any. A result with no body holds data only: it is kept, and a
+  target that publishes a body refuses it. The manifest may be a list, for a backfill that keeps
+  several results.
 - **The first schema in `mason-produces` must be among the files;** the others may appear any
   number of times, including none.
 - **`mason run-end --outcome done` keeps it,** validating it against `mason-produces` and saving
@@ -246,6 +248,9 @@ metadata:
 - **Then it is published** (§8): unattended, at once to its `on-save` targets; interactively only
   with `--publish`, which a skill passes once the person has confirmed, or at once where its
   autonomy table says publishing needs no confirmation.
+- **Keeping never depends on publishing.** A publish that fails doesn't fail `keep` or `run-end`:
+  the result is kept, the failure is recorded with it (§8.2), and the workflows that read it
+  (§7.3) aren't held up by a destination.
 - **A manifest with `"as": "note"`** is kept as a note (§9.1), with its title, category and tags.
 - `mason save-result` keeps a result made outside a run.
 
@@ -277,6 +282,7 @@ the workflow produced.
     run.json            the run that kept it
     published.json      where it has been published: target, where, when, the version it was made from
     decisions.json      decisions about its findings (§10)
+    failed.json         publishes that failed, by target, until one succeeds (§8.2)
     previous/<run-id>/  each earlier version
   notes/2026-11-23-workflow-orchestration/
     note.md
@@ -289,7 +295,7 @@ the workflow produced.
 - **A result is not rewritten silently.** Keeping a result under an existing key moves the
   earlier version to `previous/<run-id>/`, so a re-run can't lose what was already published,
   and each copy can be traced to the version it was made from. The result's own files
-  (`published.json`, `decisions.json`) stay with it.
+  (`published.json`, `decisions.json`, `failed.json`) stay with it.
 - **Nothing removes a result but the developer:** `mason results --remove <workflow>/<key>`,
   which asks first and lists the published copies it leaves in place. No run, cleanup or upgrade
   deletes one.
@@ -379,6 +385,11 @@ unpublished.
 
 ### 8.1 Targets
 
+A target that posts to GitHub (`issue`, `discussion`, `pull-request`, `review`) refuses a body
+or comment over GitHub's 65,536 characters when publishing. Rendering doesn't check it: a body's
+length is its target's limit, so a result too long for an issue is still kept, and can go to a
+`file:` target.
+
 | Target | What it does |
 |---|---|
 | `issue` | Opens an issue with the result's body and the `automation` label. Published again, it replaces the open issue's body and adds a comment saying what changed. The issue is found on GitHub by its title, not in this machine's records, so runs on two machines keep one. |
@@ -402,6 +413,10 @@ unpublished.
 - **A copy already of the master's version is left as it is.** Each publish is recorded in
   `published.json`, with the version it was made from, so it is clear where a result has gone,
   and which copies are out of date.
+- **A publish that fails is recorded too,** in `failed.json`: the target, when, and why.
+  `mason inbox` lists it, with the `mason publish` command that retries it, until a publish to
+  that target succeeds. `mason publish`, asked for by name, still exits 1 when a target fails;
+  `keep` and `run-end` don't, since the result is kept.
 - **"What changed" is worked out at publish time,** from the version the target's copy was made
   from to this one, when that version is still kept and the result's data has a renderer
   (`results.CHANGES`: so far `assessment/1`). Otherwise the comment the run kept is used.

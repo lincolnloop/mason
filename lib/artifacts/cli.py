@@ -577,7 +577,9 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
     cmd.add_argument('--key', required=True, help='what names the result, e.g. 2026-10')
     cmd.add_argument('--title', required=True, help='its title wherever it is published')
-    cmd.add_argument('--body', type=Path, required=True, help='the markdown file to publish')
+    cmd.add_argument(
+        '--body', type=Path, help='the markdown file to publish; leave out for data only'
+    )
     cmd.add_argument(
         '--comment',
         type=Path,
@@ -1871,11 +1873,16 @@ def _publish_setting(name: str, workflow: str) -> list[tuple[str, str]]:
 
 
 def _publish_to(
-    name: str, result: results.Result, to: Sequence[str] = (), when: str | None = None
+    name: str,
+    result: results.Result,
+    to: Sequence[str] = (),
+    when: str | None = None,
+    stop: bool = True,
 ) -> list[str]:
     """Publish a result to `to`, or where the project's settings say: every target, or with
-    `when`, those published then (`on-save`). Lines saying where each copy went; refused, with
-    those already made, at the first that fails."""
+    `when`, those published then (`on-save`). Lines saying where each copy went. With `stop`,
+    refused, with those already made, at the first that fails; without, every target is tried
+    and a failure is a line: the result is kept either way, and `mason inbox` lists it."""
     setting = _publish_setting(name, result.workflow)
     chosen = list(to) or [t for t, at in setting if when is None or at == when]
     try:
@@ -1893,7 +1900,13 @@ def _publish_to(
             where = results.publish(result, target, collect.gh, category, repo=remote)
             lines.append(f'{target}: {where}')
         except (results.ResultError, collect.CollectError) as exc:
-            raise Refused('\n'.join([*lines, f'{target}: {exc}'])) from exc
+            if stop:
+                raise Refused('\n'.join([*lines, f'{target}: {exc}'])) from exc
+            lines.append(
+                f'{target}: not published: {exc}. The result is kept, and `mason inbox` lists '
+                f'it until `mason publish {result.workflow}/{result.key} --project {name} --to '
+                f"'{target}'` succeeds"
+            )
     return lines
 
 
@@ -2130,7 +2143,8 @@ def _keep(args: argparse.Namespace) -> str:
 
 def _kept(run_dir: Path, name: str, produces: Sequence[str], publish: bool) -> str:
     """Save what the run left, and publish each result saved now: unattended at once,
-    interactive only once confirmed (`--publish`)."""
+    interactive only once confirmed (`--publish`). A publish that fails doesn't fail the keep:
+    the result is kept, and the failure is listed in `mason inbox`."""
     try:
         saved = keep.keep(run_dir, produces)
     except keep.KeepError as exc:
@@ -2141,7 +2155,7 @@ def _kept(run_dir: Path, name: str, produces: Sequence[str], publish: bool) -> s
         lines.append(f'saved {result.workflow}/{result.key}: {result.path}')
         address = f'{result.workflow}/{result.key}'
         if unattended or publish:
-            lines += _publish_to(name, result, when=targets.ON_SAVE)
+            lines += _publish_to(name, result, when=targets.ON_SAVE, stop=False)
         elif now := targets.on_save(dict(_publish_setting(name, result.workflow))):
             to = ''.join(f" --to '{target}'" for target in now)
             lines.append(
@@ -2149,7 +2163,7 @@ def _kept(run_dir: Path, name: str, produces: Sequence[str], publish: bool) -> s
                 f'--project {name}{to}`'
             )
         else:
-            lines += _publish_to(name, result, when=targets.ON_SAVE)  # says when it will be
+            lines += _publish_to(name, result, when=targets.ON_SAVE, stop=False)  # says when
     return '\n'.join(lines) + ('\n' if lines else '')
 
 

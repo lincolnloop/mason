@@ -80,10 +80,10 @@ class CommentTests(unittest.TestCase):
         comment = render.review_comment(review_of(finding), REVIEW_RUN)
         self.assertIn('**F1. Lookup** (inferred, not verified; rule `correctness/x`)', comment)
 
-    def test_too_long_is_refused(self) -> None:
+    def test_rendered_whatever_its_length(self) -> None:
+        # GitHub's limit is the target's, checked when publishing (test_publishing).
         review = review_of(make(REVIEW_FINDING, body='x' * 70_000))
-        with self.assertRaisesRegex(ValueError, 'GitHub allows'):
-            render.review_comment(review, REVIEW_RUN)
+        self.assertGreater(len(render.review_comment(review, REVIEW_RUN)), 70_000)
 
 
 class PayloadTests(unittest.TestCase):

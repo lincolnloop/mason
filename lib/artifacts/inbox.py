@@ -3,8 +3,9 @@
 Nothing in the inbox is kept by hand. Each item is derived, every time, from GitHub (the open
 PRs and issues mason's workflows opened, which carry the `automation` label), from this
 machine's run records (failed unattended runs, and the actions a run left for a person with
-`mason defer`), and from what a run would check first (tokens, the installed skills). So dealing
-with an item where it lives clears it from the inbox.
+`mason defer`), from the store (results whose publish failed), and from what a run would check
+first (tokens, the installed skills). So dealing with an item where it lives clears it from the
+inbox.
 """
 
 import json
@@ -396,6 +397,37 @@ def finding_items(
     return found
 
 
+def publish_items(repo: str, env: Mapping[str, str]) -> list[Item]:
+    """Results kept but not published where their settings say, because the publish failed:
+    each stays listed until a publish to the same target succeeds."""
+    try:
+        kept = results.listing(repo, env=env)
+    except results.ResultError as exc:
+        return [Item(repo, BROKEN, "couldn't read the store", str(exc))]
+    found = []
+    for result in kept:
+        address = f'{result.workflow}/{result.key}'
+        try:
+            failed_publishes = results.failures(result)
+        except results.ResultError as exc:
+            found.append(
+                Item(repo, BROKEN, f"{address}: can't read its failed publishes", str(exc))
+            )
+            continue
+        for failed in failed_publishes:
+            target = failed['target']
+            found.append(
+                Item(
+                    repo,
+                    BROKEN,
+                    f'{address} is kept but not published to {target} ({failed["at"]}): '
+                    f'{failed["error"]}',
+                    f'mason publish {address} --project {repo} --to {shlex.quote(target)}',
+                )
+            )
+    return found
+
+
 def schedule_items(repo: str, env: Mapping[str, str]) -> list[Item]:
     """Periods missed (overdue) and consolidations waiting on their inputs, from the ledger.
     Failed runs are listed already, from how they ended."""
@@ -444,6 +476,7 @@ def collect(
             found.append(Item(repo, BROKEN, 'settings file is invalid', str(exc)))
             continue
         found += local_items(repo, workflows, env)
+        found += publish_items(repo, env)
         found += schedule_items(repo, env)
         if run_gh is projects.gh:
             try:

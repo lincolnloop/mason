@@ -5,7 +5,9 @@ what its result says; saving it is mason's (`docs/workflows.md` §6.2). So a ski
 manifest instead of calling `mason save-result`, and `mason keep <run>`, or `mason run-end <run>
 --outcome done`, which every workflow skill calls on every path out, saves it as mason's copy
 and publishes it where the project's settings say: at once when the run is unattended, and,
-interactively, only with `--publish`, once the person has confirmed.
+interactively, only with `--publish`, once the person has confirmed. Keeping never depends on
+publishing: a publish that fails leaves the result kept, and `mason inbox` lists it until a
+publish to that target succeeds.
 
 ```json
 {
@@ -23,7 +25,7 @@ interactively, only with `--publish`, once the person has confirmed.
 | `schema` | `result/1`. |
 | `key` | What names the result: for a scheduled workflow, its period (`2026-11`, `2026-W47`); otherwise what the workflow chooses. Letters, digits, `.`, `_` and `-`. A later result with the same key keeps the earlier one as a previous version. |
 | `title` | Its title wherever it is published. |
-| `body` | The markdown file to publish, relative to the run directory. |
+| `body` | Optional: the markdown file to publish, relative to the run directory. A result without one holds data only: it is kept, and a target that publishes a body refuses it. A result has a body, data files, or both. |
 | `comment` | Optional: what changed since the last version. An issue already open under the title gets the new body and this comment. |
 | `files` | The result's data files, relative to the run directory; a glob (`findings/*.json`) may match none. Every JSON artifact in them is validated before anything is saved. |
 | `category` | Optional: the label this result is listed under (`mason results --category`), over the workflow's own. Lowercase letters, digits and `-`. |
