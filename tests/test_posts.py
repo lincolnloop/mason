@@ -151,6 +151,34 @@ class ReaderTests(Store):
             found = collect.in_open_prs(REPO, 'dependency-upgrades', env=self.env)
         self.assertEqual(found, {FINDING['fingerprint']})  # not the one left out, nor merged
 
+    def test_upgrades_made_by_hand(self) -> None:
+        django = make(
+            FINDING, id='django', dependency={**FINDING['dependency'], 'package': 'django'}
+        )
+        qs = make(FINDING, id='qs', dependency={
+            **FINDING['dependency'], 'ecosystem': 'npm', 'package': 'qs',
+            'manifests': ['frontend/package-lock.json']})  # fmt: skip
+        manifest = FINDING['dependency']['manifests'][0]
+        listed = [
+            {'number': 1, 'url': 'u/1', 'labels': [], 'files': [{'path': manifest}]},
+            {'number': 2, 'url': 'u/2', 'labels': [{'name': 'automation'}],
+             'files': [{'path': 'frontend/package-lock.json'}]},
+            {'number': 3, 'url': 'u/3', 'labels': [], 'files': [{'path': 'docs/index.md'}]},
+        ]  # fmt: skip
+        diffs = {
+            '1': f'+++ b/{manifest}\n-django==5.2.17\n+django==5.2.20\n+django-filter==25.1\n',
+            '2': '+    "qs": "^6.14.1",\n',
+        }
+
+        def gh(*args: str) -> str:
+            return json.dumps(listed) if args[1] == 'list' else diffs.get(args[2], '')
+
+        found = collect.hand_upgrades(
+            REPO, [django, qs, make(FINDING, id='none', dependency=None)], gh
+        )
+        # The PR by hand moves django; the automation one and the one touching no manifest don't count.
+        self.assertEqual(found, {'django': 'u/1'})
+
     def test_stopped_runs_are_kept_with_their_run(self) -> None:
         run_dir, record = run.start(paths.runs(REPO), 'dependency-upgrades', REPO, SHA_A, env={})
         alerts = self.tmp / 'alerts.json'

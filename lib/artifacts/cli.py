@@ -382,6 +382,14 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
+        'hand-upgrades',
+        help='open pull requests made by hand that already move a finding of the work list',
+    )
+    cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
+    cmd.add_argument('--findings', type=Path, required=True, help='mason findings output')
+    cmd.add_argument('-o', '--output', type=Path)
+
+    cmd = commands.add_parser(
         'check-assessment',
         help='refuse, listing them, if alerts open now are missing from an assessment',
     )
@@ -1379,6 +1387,17 @@ def _check_assessment(args: argparse.Namespace) -> str:
             f'{numbers}. Run the dependency assessment first.'
         )
     return f'the assessment of {data["assessed_at"]} covers every open alert\n'
+
+
+def _hand_upgrades(args: argparse.Namespace) -> str:
+    try:
+        repo = project.load(args.project)['repo']['name']
+        listed = json.loads(_read(args.findings))
+        findings = [entry['finding'] for entry in listed]
+        found = collect.hand_upgrades(repo, findings)
+    except (project.ConfigError, collect.CollectError, ValueError, KeyError, TypeError) as exc:
+        raise Refused(f'hand-upgrades: {exc}') from exc
+    return json.dumps(found, indent=2) + '\n'
 
 
 def _count_alerts(number: int) -> str:
@@ -2587,6 +2606,7 @@ COMMANDS = {
     'render-assessment': _render_assessment,
     'render-assessment-comment': _render_assessment_comment,
     'check-assessment': _check_assessment,
+    'hand-upgrades': _hand_upgrades,
     'deps-diff': _deps_diff,
     'alerts-closed': _alerts_closed,
 }

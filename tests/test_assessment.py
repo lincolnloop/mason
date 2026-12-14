@@ -202,6 +202,15 @@ class CliTests(unittest.TestCase):
         self.assertIn('1 alert opened after the assessment', late.stderr)
         self.assertIn('#9', late.stderr)
 
+    def test_hand_upgrades_refuses_a_malformed_work_list(self) -> None:
+        for content in ('not json', '[{"no": "finding"}]'):
+            path = self.tmp / 'todo.json'
+            path.write_text(content, encoding='utf-8')
+            with self.subTest(content=content):
+                refused = self.mason('hand-upgrades', str(self.tmp), '--findings', str(path))
+                self.assertEqual(refused.returncode, 1)
+                self.assertIn('hand-upgrades', refused.stderr)
+
     def test_new_alerts_wait_for_the_next_assessment(self) -> None:
         data = self.write('assessment.json', build())
         listed = self.tmp / 'unassessed.json'

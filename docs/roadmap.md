@@ -16,9 +16,6 @@ milestone leaves this page.
 What a developer running the workflows every day needs: fixes out faster, and one place that
 says what needs them.
 
-- **Faster dependency fixes:**
-  - the upgrades notice an open upgrade pull request made by hand for the same packages, and
-    leave it alone unless asked.
 - **The harder dependency findings:** critical and high major bumps and end-of-life lines go to
   `mason inbox` when assessed, and a change workflow makes a major bump once a person approves
   the finding, as `sentry-fixes` does for errors. `mason-acts-on` matches a finding's kind, so a

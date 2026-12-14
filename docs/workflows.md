@@ -549,6 +549,11 @@ latest assessment is its to act on, unless a person dismissed it.
   only the critical ones that no open pull request of the workflow addresses yet, read from the
   store by fingerprint: a run that finds its own pull request open puts those in one of their
   own rather than wait for that review.
+- **`mason hand-upgrades <project> --findings <file>`** maps each dependency finding in a work
+  list to an open pull request made by hand (no `automation` label) that already moves its
+  package: one that changes a file beside the finding's manifests and adds a line naming the
+  package. dependency-upgrades leaves those findings out, so a duplicate is a choice, not an
+  accident.
 - **`mason run-due` starts no agent to find nothing to do:** a change workflow that needs
   approvals, with none approved, has its period recorded as skipped.
 

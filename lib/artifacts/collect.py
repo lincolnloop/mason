@@ -7,12 +7,13 @@ failed collection.
 """
 
 import json
+import re
 import subprocess
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from . import deps, outcomes, paths, posts
@@ -89,6 +90,72 @@ def in_open_prs(
         addressed = {i for change in posts.of(pr, 'change/1') for i in change.get('findings', [])}
         found |= {f['fingerprint'] for f in posts.of(pr, 'finding/1') if f.get('id') in addressed}
     return found
+
+
+def hand_upgrades(
+    repo: str, findings: list[dict[str, Any]], run_gh: Callable[..., str] | None = None
+) -> dict[str, str]:
+    """finding id -> URL of an open pull request someone made by hand (one without the
+    `automation` label) that already moves the finding's package: it changes a file beside one
+    of the finding's manifests, adding a line that names the package. So an upgrade run doesn't
+    duplicate it by accident."""
+    run_gh = run_gh or gh
+    listed = json.loads(
+        run_gh(
+            'pr',
+            'list',
+            '--repo',
+            repo,
+            '--state',
+            'open',
+            '--limit',
+            '200',
+            '--json',
+            'number,url,labels,files',
+        )  # fmt: skip
+        or '[]'
+    )
+    wanted = [f for f in findings if f.get('dependency')]
+    found: dict[str, str] = {}
+    for pr in listed:
+        if any(label.get('name') == 'automation' for label in pr.get('labels') or []):
+            continue
+        changed = {f.get('path', '') for f in pr.get('files') or []}
+        candidates = [f for f in wanted if _beside(changed, f['dependency'].get('manifests', []))]
+        if not candidates:
+            continue
+        added = _added_lines(run_gh('pr', 'diff', str(pr['number']), '--repo', repo))
+        for finding in candidates:
+            dependency = finding['dependency']
+            if finding['id'] not in found and _names(
+                dependency['ecosystem'], dependency['package'], added
+            ):
+                found[finding['id']] = pr['url']
+    return found
+
+
+def _beside(changed: set[str], manifests: list[str]) -> bool:
+    folders = {str(PurePosixPath(m).parent) for m in manifests}
+    return any(str(PurePosixPath(path).parent) in folders for path in changed)
+
+
+def _added_lines(diff: str) -> list[str]:
+    return [
+        line[1:]
+        for line in diff.splitlines()
+        if line.startswith('+') and not line.startswith('+++')
+    ]
+
+
+def _names(ecosystem: str, package: str, lines: list[str]) -> bool:
+    if ecosystem == 'pip':
+        # pip treats -, _ and . alike, in any case.
+        pattern = re.sub(r'[-_.]+', '[-_.]+', re.escape(package).replace('\\-', '-'))
+        found = re.compile(rf'(?<![A-Za-z0-9_.-]){pattern}(?![A-Za-z0-9_-])', re.IGNORECASE)
+    else:
+        name = re.escape(package)
+        found = re.compile(rf'"(?:node_modules/)?{name}"|(?<![\w@/.-]){name}@')
+    return any(found.search(line) for line in lines)
 
 
 def stopped_runs(store: str, env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:

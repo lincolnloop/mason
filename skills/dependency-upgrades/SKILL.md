@@ -1,7 +1,7 @@
 ---
 name: dependency-upgrades
 description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), lists any alerts opened since it was made as awaiting assessment, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR is the hand-off to whoever does.'
-version: 3.7.0
+version: 3.8.0
 metadata:
   mason-requires: '>=0.8,<0.9'
   mason-task: 'Run the dependency upgrades for this project'
@@ -227,7 +227,20 @@ Write each finding from `$RUN/assessed-findings.json` to `$RUN/findings/<id>.jso
 in this PR" section as they are: the ones the assessment didn't call `easy`, and any `easy` one
 a person dismissed, which the report names.
 
-If `$RUN/todo.json` is empty, there is nothing to ship: open no PR, report (Step 7), and end.
+**Someone may already be upgrading a package by hand.** Check for open pull requests, made by
+people, that already move a package on the work list:
+
+```sh
+mason hand-upgrades $PROJECT --findings $RUN/todo.json -o $RUN/by-hand.json
+```
+
+It maps a finding's id to that pull request. A duplicate PR should be a choice, not an
+accident, so leave each of those findings out of this run, in the PR's "not in this PR" section
+with the hand-made PR's link as the reason, unless the person asks for it anyway (interactive
+only; say which PR already has it). Unattended, always leave them out.
+
+If `$RUN/todo.json` is empty, or everything in it is left out, there is nothing to ship: open no
+PR, report (Step 7), and end.
 
 ## Step 3: Apply the easy upgrades, one commit per package
 

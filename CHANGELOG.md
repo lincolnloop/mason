@@ -5,6 +5,9 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- dependency-upgrades notices an open pull request made by hand that already moves a package on
+  its work list (`mason hand-upgrades`), and leaves that package out, naming the pull request,
+  unless asked for it anyway.
 - A critical easy fix no longer waits for review of an open upgrade pull request:
   dependency-upgrades opens one with only the critical fixes that no open pull request addresses
   yet (`mason findings --urgent`), and still never adds to the open one.

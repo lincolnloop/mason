@@ -214,7 +214,9 @@ visible as recurring.
   and comments on it with its run record and what that pull request doesn't cover.
   `dependency-upgrades` replaces a stale one of its own with a fresh one instead, and doesn't
   hold a critical fix back for review of the open one: critical findings no open pull request
-  addresses go in a pull request of their own (`mason findings --urgent`).
+  addresses go in a pull request of their own (`mason findings --urgent`). Nor does it
+  duplicate a pull request someone made by hand for the same package by accident: it leaves those
+  findings out, naming that pull request, unless asked (`mason hand-upgrades`).
 - **The project's own code runs in a sandbox.** With `[sandbox]` naming a container image, the
   project's commands run as `mason sandbox -- <command>`, mounting only the worktree and a
   package cache, as the developer's user, with no tokens; an unattended run may run them no other
