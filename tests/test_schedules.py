@@ -24,7 +24,7 @@ from artifacts import (
 )  # fmt: skip
 
 from . import ROOT
-from .fixtures import RUN, make
+from .fixtures import RUN, SHA_A, make
 
 REPO = 'o/app'
 
@@ -354,13 +354,85 @@ class RunDueTests(Clean):
         self.assertNotIn(('dependency-report', '2026-10'), planned)  # due 2 Nov, before added
         self.assertIn('acts on one PR', ' '.join(notes))  # code-review needs --pr
 
+    def starting(self, outcome: str | None, status: int = 0):
+        """A `start` whose run records `outcome` (None: it records none), exiting `status`."""
+        self.started = getattr(self, 'started', 0)
+
+        def start(item: rundue.Planned) -> int:
+            self.started += 1
+            directory, _ = run.start(
+                paths.runs(REPO), item.workflow, REPO, SHA_A, env={}, period=item.period,
+                now=datetime(2026, 11, 25, 12, self.started, tzinfo=UTC),
+            )  # fmt: skip
+            if outcome:
+                run.end(directory, outcome)
+            return status
+
+        return start
+
     def test_superseded_periods_are_skipped_when_the_latest_succeeds(self) -> None:
         todo, _ = rundue.plan([REPO], now=self.now)
-        lines = rundue.run_all(todo, lambda item: 0)
-        self.assertIn('o/app dependency-assessment 2026-11-25: done', lines)
+        lines = rundue.run_all(todo, self.starting('done'))
+        line = next(x for x in lines if 'dependency-assessment 2026-11-25' in x)
+        self.assertRegex(line, r': done \(run 20261125-12\d\d00-dependency-assessment\)$')
         reasons = {s['period']: s['reason'] for s in ledger.read_skips(REPO)}
         self.assertEqual(reasons['2026-11-22'], 'superseded by the run for 2026-11-25')
-        self.assertTrue(rundue.run_all(todo[:1], lambda item: 3)[0].endswith(': failed (status 3)'))
+
+    def test_what_the_run_recorded_not_how_the_agent_exited(self) -> None:
+        todo, _ = rundue.plan([REPO], now=self.now)
+        item = next(t for t in todo if t.workflow == 'dependency-assessment')
+        for start, said in (
+            (self.starting('failed', 0), 'recorded that it failed'),
+            (self.starting(None, 0), 'ended without recording how'),
+            (lambda item: 3, 'failed: no run started; the agent exited with status 3'),
+            (self.starting('nothing_to_do', 0), 'nothing to do (run '),
+            (self.starting('done', 1), 'the agent exited with status 1'),
+        ):
+            with self.subTest(said=said):
+                (line,) = rundue.run_all([item], start)
+                self.assertIn(said, line)
+        # Only the runs that succeeded supersede the older periods.
+        self.assertEqual(
+            {s['reason'] for s in ledger.read_skips(REPO)}, {'superseded by the run for 2026-11-25'}
+        )
+
+    def test_waits_for_signing_in(self) -> None:
+        def run_command(signed_in: bool):
+            def command(args):
+                if args[:3] == ['gh', 'auth', 'status']:
+                    return (0 if signed_in else 1), ''
+                return 0, json.dumps({'loggedIn': signed_in})
+
+            return command
+
+        self.assertEqual(rundue.sign_in_problems(run=run_command(True)), [])
+        problems = rundue.sign_in_problems(run=run_command(False))
+        self.assertEqual(len(problems), 2)
+        self.assertIn('keyring', problems[0])
+        self.assertEqual(len(rundue.sign_in_problems(run=lambda args: (0, 'not json'))), 1)
+        rundue.record_waiting(problems, [REPO, REPO])
+        self.assertEqual(rundue.waiting()['projects'], [REPO])
+        (item,) = inbox.waiting_items(REPO, dict(os.environ))
+        self.assertEqual(item.kind, inbox.BLOCKED)
+        self.assertIn('waiting on authentication', item.text)
+        self.assertEqual(inbox.waiting_items('other/project', dict(os.environ)), [])
+        rundue.record_waiting([], [])
+        self.assertIsNone(rundue.waiting())
+
+    def test_the_command_starts_nothing_until_signed_in(self) -> None:
+        claude = self.tmp / 'claude'
+        claude.write_text('#!/bin/sh\necho \'{"loggedIn": false}\'\n')
+        claude.chmod(0o755)
+        result = subprocess.run(
+            [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), 'run-due', '--claude',
+             str(claude)],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f'waiting on authentication: {claude} is not signed in', result.stdout)
+        self.assertIn('not started: o/app dependency-assessment', result.stdout)
+        self.assertEqual(list(paths.runs(REPO).glob('*')) if paths.runs(REPO).exists() else [], [])
+        self.assertEqual(rundue.waiting()['projects'], [REPO])
 
     def test_retries_then_leaves_it_for_a_person(self) -> None:
         self.settings(

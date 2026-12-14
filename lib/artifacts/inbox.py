@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import approvals, credentials, paths, project, projects, results, runner, skills
+from . import approvals, credentials, paths, project, projects, results, rundue, runner, skills
 
 # Most urgent first: something is broken, a PR can't merge, a person's decision is waiting, a
 # PR is waiting for review, an issue has had no response.
@@ -397,6 +397,23 @@ def finding_items(
     return found
 
 
+def waiting_items(repo: str, env: Mapping[str, str]) -> list[Item]:
+    """The project's scheduled runs, if the last `mason run-due` started none of them because
+    `gh` or the agent wasn't signed in."""
+    found = rundue.waiting(env)
+    if not found or repo not in found.get('projects', []):
+        return []
+    problems = '; '.join(str(p) for p in found.get('problems', []))
+    return [
+        Item(
+            repo,
+            BLOCKED,
+            f'scheduled runs are waiting on authentication (since {found.get("at")}): {problems}',
+            'sign in, then `mason run-due` (or wait for the next start)',
+        )
+    ]
+
+
 def publish_items(repo: str, env: Mapping[str, str]) -> list[Item]:
     """Results kept but not published where their settings say, because the publish failed:
     each stays listed until a publish to the same target succeeds."""
@@ -476,6 +493,7 @@ def collect(
             found.append(Item(repo, BROKEN, 'settings file is invalid', str(exc)))
             continue
         found += local_items(repo, workflows, env)
+        found += waiting_items(repo, env)
         found += publish_items(repo, env)
         found += schedule_items(repo, env)
         if run_gh is projects.gh:

@@ -653,6 +653,15 @@ A scheduler only needs to start mason regularly. mason decides what is due:
 - **Missed periods** follow the skill's `catch_up`: `all` runs each missed period in order (a
   report, where every period matters), `latest` runs only the current one and records the
   others as skipped (a check, where only the current state matters).
+- **Signing in comes first.** Before starting anything, `run-due` checks that `gh` and the
+  agent are signed in (`gh auth status`, `claude auth status`). A heartbeat that fires while the
+  keyring is still locked, just after login, or after the agent's sign-in has expired, starts
+  nothing: the periods stay due rather than failing, and `mason inbox` says the project's
+  scheduled runs are waiting on authentication until a later start finds both signed in.
+- **What it reports is what the run recorded,** not how the agent exited: `done` or `nothing to
+  do`, with the run's id; `failed`, when the run recorded that it failed, ended without
+  recording how, or never started. An agent can exit cleanly from a run that failed, or fail
+  after keeping its result. Only a run that succeeded supersedes older periods.
 - **Failures** are retried at the next heartbeat, up to twice a period, then left as `failed`
   for a person.
 - A run started by hand, `mason run <workflow> --project <p> [--period <key>]`, records its

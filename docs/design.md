@@ -224,8 +224,9 @@ visible as recurring.
   mason.
 - **What needs a person is gathered in one place:** `mason inbox` lists, across every project,
   mason's pull requests waiting for review, failing CI or in conflict, stale or behind their
-  base; deferred actions; findings waiting for a decision; failed and overdue runs; results kept
-  but not published because the publish failed; and broken configuration. Each item is derived
+  base; deferred actions; findings waiting for a decision; failed and overdue runs; scheduled
+  runs waiting on authentication; results kept but not published because the publish failed;
+  and broken configuration. Each item is derived
   from GitHub, the store and the run records every time, so dealing with it where it is clears
   it. `mason approve` and `mason dismiss` decide deferred actions and
   findings.

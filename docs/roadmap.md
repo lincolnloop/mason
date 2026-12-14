@@ -18,10 +18,6 @@ showed that the store isn't yet the only channel between workflows: an assessmen
 GitHub issue was never kept, so the upgrades had nothing to work from and two critical fixes
 waited. Before the tag:
 
-- **`mason run-due` reports what happened,** from the run's record rather than the agent's exit
-  status, and **checks sign-in before starting a run:** when `gh` or the agent can't
-  authenticate, it starts nothing, keeps the period due, and says it is waiting on
-  authentication.
 - **Smaller fixes from the same use:**
   - a retrospective's package health as of the end of its period, not today;
   - a retrospective's title naming the period plainly ("November 2026");

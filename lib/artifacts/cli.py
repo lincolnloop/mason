@@ -2265,7 +2265,17 @@ def _run_due(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     names = _repos(args.repo)
     if args.dry_run or not todo:
+        if not args.dry_run:
+            rundue.record_waiting([], [])  # nothing is due, so nothing waits on signing in
         return rundue.describe(todo, notes) + _publish_due(names, datetime.now(), args.dry_run)
+    if problems := rundue.sign_in_problems(args.claude):
+        # A heartbeat just after login, with the keyring still locked, or after the agent's
+        # sign-in expired: start nothing, so the periods stay due rather than failing.
+        rundue.record_waiting(problems, [t.repo for t in todo])
+        waiting = [f'waiting on authentication: {p}' for p in problems]
+        due = [f'not started: {t.repo} {t.workflow} {t.period}' for t in todo]
+        return '\n'.join([*waiting, *due, *(f'not run: {n}' for n in notes)]) + '\n'
+    rundue.record_waiting([], [])
 
     def start(item: rundue.Planned) -> int:
         return main(

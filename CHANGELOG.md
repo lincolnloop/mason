@@ -27,6 +27,11 @@ Upgrading from 0.6:
   still carry their data, which is read when a post has no reference; `mason extract` still
   reads them. The retrospectives read what was posted from the store, so run them on the
   machine whose store kept the results.
+- `mason run-due` checks that `gh` and the agent are signed in before starting anything. When
+  either isn't (the keyring still locked after login, or the agent's sign-in expired), it starts
+  nothing, the periods stay due, and `mason inbox` lists the project's runs as waiting on
+  authentication. What it reports for each run comes from the run's own record, not the agent's
+  exit status, so a run that recorded a failure is reported as failed.
 - A reassessment that found nothing new refreshes the assessment issue's body without adding a
   "what changed" comment.
 - dependency-retrospective also counts an upgrade PR that isn't on a `dependency-upgrades-`

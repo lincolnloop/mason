@@ -16,15 +16,25 @@ or failed fewer than `RETRIES` times) are run oldest first, unattended, one at a
 A workflow whose lock is held (a run in progress) is left alone until the next start. A change
 workflow that acts only on approved findings, with none approved, isn't started: its period is
 recorded as skipped, so no agent runs to find nothing to do.
+
+Before starting anything, it checks that `gh` and the agent are signed in. A heartbeat that
+fires while the keyring is still locked, or after the agent's sign-in has expired, starts
+nothing: the periods stay due, and `mason inbox` says the runs are waiting on authentication
+until a later start finds both signed in. What each run did is read from its own record, not
+from how the agent exited.
 """
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
-from . import approvals, ledger, lock, paths, project, results, skills
+from . import approvals, doctor, ledger, lock, paths, project, results, skills
 
 RETRIES = 2
+# Written when a start found a sign-in missing, and removed when one finds both: what `mason
+# inbox` reads to say the runs are waiting on authentication.
+WAITING = 'waiting-on-authentication.json'
 
 
 @dataclass
@@ -100,18 +110,102 @@ Run = Callable[[Planned], int]
 
 def run_all(todo: Sequence[Planned], start: Run, env: Mapping[str, str] | None = None) -> list[str]:
     """Run each planned period in turn with `start` (which runs `mason run … --unattended`).
-    Returns a line for each."""
+    Returns a line for each, saying what the run's own record says it did."""
     lines = []
     for item in todo:
+        before = _run_ids(item, env)
         status = start(item)
-        if status == 0:
+        succeeded, state = ended(item, sorted(_run_ids(item, env) - before), status, env)
+        if succeeded:
             for key in item.superseded:
                 ledger.skip(
                     item.repo, item.workflow, key, f'superseded by the run for {item.period}', env
                 )
-        state = 'done' if status == 0 else f'failed (status {status})'
         lines.append(f'{item.repo} {item.workflow} {item.period}: {state}')
     return lines
+
+
+def _run_ids(item: Planned, env: Mapping[str, str] | None) -> set[str]:
+    runs = paths.runs(item.repo, env)
+    return {p.name for p in runs.glob(f'*-{item.workflow}')} if runs.is_dir() else set()
+
+
+def ended(
+    item: Planned, started: Sequence[str], status: int, env: Mapping[str, str] | None = None
+) -> tuple[bool, str]:
+    """Whether the run for a period succeeded, and what to say about it: from the record of
+    the run it started, since an agent can exit cleanly from a run that failed, or fail after
+    keeping its result."""
+    exited = '' if status == 0 else f'; the agent exited with status {status}'
+    records = []
+    for run_id in started:
+        try:
+            record = json.loads(
+                (paths.runs(item.repo, env) / run_id / 'run.json').read_text(encoding='utf-8')
+            )
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(record, dict) and record.get('period') in (item.period, None):
+            records.append(record)
+    if not records:
+        return False, f'failed: no run started{exited}'
+    record = records[-1]
+    saved = ledger.facts(item.repo, item.workflow, env).succeeded.get(item.period) == record['id']
+    outcome = record.get('outcome')
+    if outcome == 'nothing_to_do':
+        return True, f'nothing to do (run {record["id"]}){exited}'
+    if outcome == ledger.DONE or saved:
+        return True, f'done (run {record["id"]}){exited}'
+    if outcome == ledger.FAILED:
+        return False, f'failed: run {record["id"]} recorded that it failed{exited}'
+    return False, f'failed: run {record["id"]} ended without recording how{exited}'
+
+
+# --- Signing in ----------------------------------------------------------------------------------
+
+Command = Callable[[Sequence[str]], tuple[int, str]]
+
+
+def sign_in_problems(claude: str = 'claude', run: Command = doctor._run) -> list[str]:
+    """What stops an unattended run signing in: `gh` (its token is in the keyring, which may
+    still be locked) and the agent (whose sign-in expires)."""
+    problems = []
+    if doctor.check_gh_auth(run=run).status != doctor.OK:
+        problems.append('gh is not signed in (`gh auth status`; is the keyring unlocked?)')
+    status, output = run([claude, 'auth', 'status', '--json'])
+    try:
+        signed_in = status == 0 and bool(json.loads(output).get('loggedIn'))
+    except (json.JSONDecodeError, AttributeError):
+        signed_in = False
+    if not signed_in:
+        problems.append(f'{claude} is not signed in (`{claude} auth status`)')
+    return problems
+
+
+def waiting(env: Mapping[str, str] | None = None) -> dict | None:
+    """What the last start was waiting on, or None."""
+    try:
+        found = json.loads((paths.state_home(env) / WAITING).read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def record_waiting(
+    problems: Sequence[str],
+    repos: Sequence[str],
+    env: Mapping[str, str] | None = None,
+    now: datetime | None = None,
+) -> None:
+    """Say the runs of `repos` are waiting on `problems`; with none, that nothing is waiting."""
+    path = paths.state_home(env) / WAITING
+    if not problems:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stamp = f'{(now or datetime.now(UTC)):%Y-%m-%dT%H:%M:%SZ}'
+    record = {'at': stamp, 'problems': list(problems), 'projects': sorted(set(repos))}
+    path.write_text(json.dumps(record, indent=2) + '\n', encoding='utf-8')
 
 
 def describe(todo: Sequence[Planned], notes: Sequence[str]) -> str:
