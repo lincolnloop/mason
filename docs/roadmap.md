@@ -11,15 +11,6 @@ progress, with the decisions made along the way, is recorded in mason's journal.
 design is written here until it is built; then it moves into the design documents, and the
 milestone leaves this page.
 
-## 0.7.0: the store as the only channel
-
-On the main branch as `0.7.0.dev0`. Running the dependency workflows for real, on a schedule,
-showed that the store isn't yet the only channel between workflows: an assessment too long for a
-GitHub issue was never kept, so the upgrades had nothing to work from and two critical fixes
-waited. Before the tag:
-
-- The version set to `0.7.0`, and the changelog's heading.
-
 ## 0.8: running for real
 
 What a developer running the workflows every day needs: fixes out faster, and one place that
