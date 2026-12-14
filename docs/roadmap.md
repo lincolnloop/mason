@@ -11,15 +11,74 @@ progress, with the decisions made along the way, is recorded in mason's journal.
 design is written here until it is built; then it moves into the design documents, and the
 milestone leaves this page.
 
-## 0.7.0
+## 0.7.0: the store as the only channel
 
-Built, and on the main branch as `0.7.0.dev0`. Before the tag:
+On the main branch as `0.7.0.dev0`. Running the dependency workflows for real, on a schedule,
+showed that the store isn't yet the only channel between workflows: an assessment too long for a
+GitHub issue was never kept, so the upgrades had nothing to work from and two critical fixes
+waited. Before the tag:
 
-- The dependency workflows tried end to end on several projects, from the assessment to the
-  pull request, and what that finds fixed.
+- **GitHub is a destination, not a channel between workflows.** Issues, pull requests,
+  discussions and reviews are written for people, as the public record of results and intent.
+  Workflows pass data to each other only through the store. Each post keeps one hidden
+  reference back to it (the result's address and run), and no schema is published for posts.
+  Delivering in a destination's own format is still fine, such as the review API's payload with
+  line comments. This reverses `packaging.md` principles 3 and 6 and `design.md` §3, which are
+  rewritten when it is built.
+- **Keeping doesn't depend on publishing.** A result can be kept with data and no body; a
+  body's length is the target's limit, checked when publishing, not when rendering; a publish
+  that fails leaves the result kept, and is listed in `mason inbox` until it succeeds.
+- **One reference instead of embedded artifacts** in every rendered post, and posts short enough
+  to read. A daily assessment adds no "what changed" comment when nothing changed.
+- **Every reader of GitHub data reads the store:** the open findings, the packages to check,
+  the outcome collectors (which lose a pull request with no embedded change today), the comment
+  on an open pull request a run stops for, and the review context. "What did mason put in this
+  pull request?" is answered from the store's publish records, by its URL.
+- **`mason run-due` reports what happened,** from the run's record rather than the agent's exit
+  status, and **checks sign-in before starting a run:** when `gh` or the agent can't
+  authenticate, it starts nothing, keeps the period due, and says it is waiting on
+  authentication.
+- **Smaller fixes from the same use:**
+  - a retrospective's package health as of the end of its period, not today;
+  - a retrospective's title naming the period plainly ("November 2026");
+  - author dates, not commit dates, for work as of a date, since branches get rebased;
+  - `mason config --section` including the settings a skill is told to read from another
+    workflow's section;
+  - the publish command `mason keep` prints matching the skill's;
+  - `mason run --here`: the request and paths for an agent session that is already open to
+    follow, instead of starting a new one.
 - The version set to `0.7.0`, and the changelog's heading.
 
-## 0.8: packs, adopted skills and other tools' data (proposed)
+## 0.8: running for real
+
+What a developer running the workflows every day needs: fixes out faster, and one place that
+says what needs them.
+
+- **Faster dependency fixes:**
+  - the upgrades apply the assessed easy findings when alerts have opened since the assessment,
+    listing the new ones in the pull request as awaiting assessment, rather than refusing;
+  - `mason run-due` runs a workflow after the one it reads, when both are due, so the upgrades
+    follow the assessment in the same heartbeat; a workflow declares what it reads;
+  - a critical easy fix gets its own pull request while another upgrade pull request waits for
+    review;
+  - the upgrades notice an open upgrade pull request made by hand for the same packages, and
+    leave it alone unless asked.
+- **The harder dependency findings:** critical and high major bumps and end-of-life lines go to
+  `mason inbox` when assessed, and a change workflow makes a major bump once a person approves
+  the finding, as `sentry-fixes` does for errors. `mason-acts-on` matches a finding's kind, so a
+  major bump needs a kind of its own.
+- **One queue of what needs the developer:** `mason inbox` lists critical and high findings
+  that need a person, failed and overdue runs, and runs waiting on authentication, the same on
+  Linux, macOS and Windows. How an agent or a shell shows it at the start of a session is
+  documented as recipes, not installed; the contract is `mason inbox --json` and `--count`.
+- **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
+  file; `mason doctor` warns before a sign-in expires. Needs research first: whether the agent
+  can renew its sign-in from the keyring without a long-lived token.
+- **Escalating what has a deadline,** such as a critical alert heading past its target or a run
+  that keeps failing, by a low-noise channel (email, a direct message), with a keyring-held
+  credential.
+
+## 0.9: packs, adopted skills and other tools' data
 
 mason as the tool that manages skills: a developer installs and configures the packs they want,
 mason runs some of them on a schedule, keeps their results, and publishes them to the outlets
@@ -121,10 +180,13 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
 
 ## Open questions
 
-- **Declaring what a workflow reads.** `dependency-upgrades` reads `dependency-assessment`'s
-  results. Should a workflow declare the ones it reads, as a consolidation does
-  (`mason-consumes`), so enabling it without them is a `mason doctor` error? A hand-off isn't
-  always one result to one workflow: an annual report reads twelve monthly results.
+- **Backing up the store.** The store is now the only record, in one home directory. The
+  leaning: mason commits to a git repository in the store each time it keeps or publishes, and
+  a private remote is the developer's choice. That gives a history and a backup without a new
+  dependency; syncing between machines stays the developer's tool's job (`workflows.md` §13,
+  decision 11).
+- **Declaring what a workflow reads** (0.8). A hand-off isn't always one result to one
+  workflow: an annual report reads twelve monthly results. The declaration should cover both.
 - **Detectors from packs.** A skill's setting can name only a built-in detector. Should a pack add
   its own?
 - **Generic findings and changes.** `finding/1`'s kinds and `change/1`'s fields grew with mason's
