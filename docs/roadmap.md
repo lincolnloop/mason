@@ -19,9 +19,6 @@ says what needs them.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file. Needs research first: whether the agent can renew its sign-in from the keyring without a
   long-lived token. (`mason doctor` already warns before a sign-in expires.)
-- **Escalating what has a deadline,** such as a critical alert heading past its target or a run
-  that keeps failing, by a low-noise channel (email, a direct message), with a keyring-held
-  credential.
 
 ## 0.9: packs, adopted skills and other tools' data
 
@@ -112,6 +109,12 @@ later. paper's journals are the first source; any tool with a command line can b
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
 
+- **Notifying the developer of what has a deadline,** such as a critical alert heading past its
+  target or a run that keeps failing. mason runs on the developer's own computer, so the
+  channel is a desktop notification there, not email or a message service. Deferred from 0.8:
+  each platform notifies differently (`notify-send` on Linux, `osascript` on macOS, a toast on
+  Windows), and a cross-platform way is harder than it looks. Until then, `mason inbox --count`
+  in a status bar or a shell's start does much of the job (README, "What needs you").
 - **The decide step:** merging mason's PRs under a project's written policy (patch-only, CI
   green, no skipped check, only manifests touched), off by default, once the retrospectives
   show how mason's PRs fare.
