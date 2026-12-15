@@ -142,6 +142,24 @@ class DecisionTests(Store):
         (waiting,) = approvals.waiting(REPO, 'dependency-major-upgrades', spec)
         self.assertEqual(waiting.ref, 'dependency-assessment/2026-12#django')
 
+    def test_critical_findings_only_a_person_deals_with(self) -> None:
+        triage_spec = skills.Workflow(task='Triage', produces=('finding/1',))
+        enabled = {'triage': triage_spec, 'fixer': FIXER}
+        tracked = {**FINDING['dependency'], 'classification': 'blocked', 'tracked_by': 'https://x'}
+        triage = self.save('triage', 'production-2026-12-01', [
+            bug(1, kind='investigate', severity='critical'),
+            bug(2, kind='investigate'),  # not critical
+            bug(3, severity='critical'),  # code_fix: the fixer acts on it, once approved
+            bug(4, kind='investigate', severity='critical', dependency=tracked),
+            bug(5, kind='external', severity='critical'),  # waiting on others
+        ])  # fmt: skip
+        found = approvals.unattended(REPO, enabled)
+        self.assertEqual([c.finding['id'] for c in found], ['triage-1'])
+        without_fixer = approvals.unattended(REPO, {'triage': triage_spec})
+        self.assertEqual([c.finding['id'] for c in without_fixer], ['triage-1', 'triage-3'])
+        approvals.decide(triage, 'triage-1', approvals.DISMISSED, 'opened an issue')
+        self.assertEqual(approvals.unattended(REPO, enabled), [])
+
     def test_only_the_kinds_it_acts_on(self) -> None:
         self.save('triage', 'production-2026-12-01', [bug(1, kind='investigate')])
         self.save('other', '2026-12', [bug(2)])
@@ -255,6 +273,18 @@ class ProjectTests(Store):
             [sys.executable, '-I', str(SCRIPT), *args],
             capture_output=True, text=True, check=False, env=dict(os.environ),
         )  # fmt: skip
+
+    def test_dismissing_what_only_a_person_deals_with(self) -> None:
+        self.save('triage', 'production-2026-12-01', [
+            bug(1), bug(2, kind='investigate', severity='critical'), bug(3, kind='external', severity='critical')
+        ])  # fmt: skip
+        done = self.mason('dismiss', 'triage/production-2026-12-01#triage-2', '--project', REPO,
+                          '--reason', 'opened an issue')  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        refused = self.mason('dismiss', 'triage/production-2026-12-01#triage-3', '--project', REPO,
+                             '--reason', 'x')  # fmt: skip
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn('nothing to decide', refused.stderr)
 
     def test_listed_in_the_inbox(self) -> None:
         items = inbox.local_items(REPO, ['fixer'], dict(os.environ))

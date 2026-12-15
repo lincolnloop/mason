@@ -16,10 +16,6 @@ milestone leaves this page.
 What a developer running the workflows every day needs: fixes out faster, and one place that
 says what needs them.
 
-- **One queue of what needs the developer:** `mason inbox` lists critical and high findings
-  that need a person, failed and overdue runs, and runs waiting on authentication, the same on
-  Linux, macOS and Windows. How an agent or a shell shows it at the start of a session is
-  documented as recipes, not installed; the contract is `mason inbox --json` and `--count`.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file; `mason doctor` warns before a sign-in expires. Needs research first: whether the agent
   can renew its sign-in from the keyring without a long-lived token.

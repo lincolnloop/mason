@@ -531,7 +531,11 @@ latest assessment is its to act on, unless a person dismissed it.
 - **`mason approve <address> --project <p> [--note <why>]`** shows the finding (its claim,
   evidence and impact, and which workflow will act on it) and records the approval.
   **`mason dismiss <address> --project <p> --reason <why>`** declines it. Both refuse a finding
-  no enabled workflow would act on. A finding a workflow acts on by its own measure can be
+  no enabled workflow would act on, except that a critical one can be dismissed as dealt with.
+- **`mason inbox` also lists a critical finding no enabled workflow acts on,** from the latest
+  result of each workflow that finds them, unless it waits on someone else (`external`) or is
+  tracked elsewhere (a dependency finding's `tracked_by`). Nothing else would bring it to a
+  person: it stays until they deal with it and dismiss it, saying what was done. A finding a workflow acts on by its own measure can be
   dismissed, which keeps it out of that workflow's work, but not approved: there is nothing to
   approve. A run's deferred actions keep their own ids, `<run>#<n>`, so the same two commands
   decide both.

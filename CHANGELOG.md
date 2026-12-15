@@ -5,6 +5,11 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- `mason inbox` lists critical findings no enabled workflow acts on, such as an error that needs
+  analysis or a blocked upgrade with no tracked work, until a person dismisses them as dealt
+  with (`mason dismiss <ref> --reason`). The README has recipes for showing the inbox at the
+  start of an agent's session, in a shell, a status bar or cron mail; `--count` and `--json`
+  are the contract, and `--count` now exits 2 when it can't tell, rather than 1.
 - The harder dependency findings get a workflow. dependency-assessment raises a critical or high
   alert that needs a major bump or a move off an end-of-life line as a `major_upgrade` finding
   (a new kind in `finding/1`), which `mason inbox` lists for approval. The new

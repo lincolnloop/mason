@@ -111,6 +111,12 @@ class Answer(Refused):
     """An answer on stdout with exit status 1, for a script to act on: `inbox --count`."""
 
 
+class Unknown(Refused):
+    """No answer to give, with exit status 2, so a script can tell it from an Answer."""
+
+    status = 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='mason', description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -771,7 +777,7 @@ def main(argv: list[str] | None = None) -> int:
         output = COMMANDS[args.command](args)
     except Refused as exc:
         print(exc, file=sys.stdout if isinstance(exc, Answer) else sys.stderr)
-        return 1
+        return getattr(exc, 'status', 1)
     if output is not None:
         if getattr(args, 'output', None):
             args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -1796,14 +1802,17 @@ def _ask(question: str) -> str:
 
 
 def _inbox(args: argparse.Namespace) -> str:
+    # With --count, 0 is nothing, 1 is something, and 2 is couldn't tell: the contract for a
+    # status bar or a session's start (README, "What needs you").
+    failed = Unknown if args.count else Refused
     added = projects.added()
     for repo in args.repo:
         if repo not in added:
-            raise Refused(f'--project: {repo} is not added: `mason project add`')
+            raise failed(f'--project: {repo} is not added: `mason project add`')
     try:
         items = inbox.collect(args.repo or None)
     except (inbox.InboxError, projects.ProjectError) as exc:
-        raise Refused(str(exc)) from exc
+        raise failed(str(exc)) from exc
     if args.count:
         if items:
             raise Answer(f'{len(items)}')
@@ -1902,6 +1911,8 @@ def _decidable(
         raise Refused(str(exc)) from exc
     changers = _change_workflows(name)
     acting = approvals.deciders(workflow, found['kind'], list(changers), changers)
+    if not acting and not approving and approvals.for_a_person(found):
+        return result, found, []  # dealt with by a person: dismissing clears it from the inbox
     if not acting:
         raise Refused(
             f'{ref}: no workflow enabled for {name} acts on {found["kind"]} findings from '

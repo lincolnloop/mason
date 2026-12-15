@@ -289,6 +289,8 @@ class CliTests(Clean):
         result = self.mason('inbox', '--repo', 'o/other')
         self.assertEqual(result.returncode, 1)
         self.assertIn('o/other is not added', result.stderr)
+        result = self.mason('inbox', '--count', '--repo', 'o/other')
+        self.assertEqual(result.returncode, 2)  # couldn't tell, not something waiting
         result = self.mason('defer', str(run.parent), '--action', 'a', '--reason', 'b')
         self.assertIn('not a run directory', result.stderr)
 

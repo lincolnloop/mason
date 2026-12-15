@@ -30,6 +30,8 @@ DECISIONS = 'decisions.json'
 APPROVED, DISMISSED = 'approved', 'dismissed'
 DECIDED = (APPROVED, DISMISSED)
 EACH, NONE = 'each', 'none'
+# Waiting on someone else, so not the developer's to deal with.
+NOT_FOR_A_PERSON = ('external',)
 # `<workflow>/<key>#<finding id>`, as `mason inbox` shows it.
 REF = re.compile(
     r'^([A-Za-z0-9][A-Za-z0-9._-]*)/([A-Za-z0-9][A-Za-z0-9._-]*)#([a-z0-9][a-z0-9._-]*)$'
@@ -165,6 +167,41 @@ def candidates(
                 if item['kind'] in spec.acts_on_kinds and item['id'] not in done:
                     found.append(Candidate(result, item, decided.get(item['id'])))
     return found
+
+
+def for_a_person(found: Mapping[str, Any]) -> bool:
+    """A critical finding for a person to deal with when no workflow acts on it: not waiting
+    on someone else, and not tracked elsewhere yet (a dependency finding whose `tracked_by`
+    links an issue or pull request)."""
+    return (
+        found.get('severity') == 'critical'
+        and found.get('kind') not in NOT_FOR_A_PERSON
+        and not (found.get('dependency') or {}).get('tracked_by')
+    )
+
+
+def unattended(
+    repo: str, enabled: Mapping[str, skills.Workflow], env: Mapping[str, str] | None = None
+) -> list[Candidate]:
+    """The critical findings that need a person, in the latest result of each enabled workflow
+    that finds them (not a change workflow, whose findings are copies), unless an enabled change
+    workflow acts on their kind (`waiting` lists those) or a person dismissed them, as dealt with."""
+    changers = {name: spec for name, spec in enabled.items() if spec.acts_on}
+    found = []
+    for workflow, spec in enabled.items():
+        if spec.acts_on or finding.SCHEMA not in spec.produces:
+            continue
+        if not results.listing(repo, workflow, env):
+            continue  # nothing found yet
+        result = results.latest(repo, workflow, env)
+        decided = current(result)
+        for item in findings(result):
+            if not for_a_person(item) or deciders(workflow, item['kind'], list(changers), changers):
+                continue
+            decision = decided.get(item['id'])
+            if (decision or {}).get('decision') != DISMISSED:
+                found.append(Candidate(result, item, decision))
+    return sorted(found, key=_rank)
 
 
 def actionable(

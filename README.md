@@ -281,13 +281,18 @@ reviewer needs is on GitHub.
 
 `mason inbox` lists, across every active project, what is waiting on you, most urgent first:
 
-- **broken:** a failed unattended run (with its log), a token a workflow needs that isn't set,
-  an installed skill that doesn't match this mason;
-- **blocked:** a PR mason opened whose CI is failing, or that conflicts with its base;
-- **decide** also: a PR mason opened that has gone stale, with no activity in `limits.stale_after_days`;
-- **decide:** an action an unattended run left for a person instead of taking it (opening an
-  issue, archiving Sentry noise), with the command that would do it; and a finding waiting for
-  your approval before a workflow acts on it (a Sentry error to fix);
+- **broken:** a failed unattended run (with its log), a period whose run is overdue, a token a
+  workflow needs that isn't set, an installed skill that doesn't match this mason, a result
+  mason kept but couldn't publish;
+- **blocked:** runs waiting on authentication (`mason run-due` found `gh` or the agent signed
+  out), a consolidation waiting on its inputs, a PR mason opened whose CI is failing or that
+  conflicts with its base;
+- **decide:** a finding waiting for your approval before a workflow acts on it (a Sentry error
+  to fix, a major upgrade for a critical or high alert); a critical finding no workflow acts on
+  (an error that needs analysis, a blocked upgrade with no tracked work), until you deal with it
+  and dismiss it; an action an unattended run left for a person instead of taking it (opening
+  an issue, archiving Sentry noise), with the command that would do it; a PR mason opened that
+  has gone stale, with no activity in `limits.stale_after_days`;
 - **review:** a PR mason opened that is waiting for review (noting when it is behind its base),
   has changes requested, or is a draft;
 - **respond:** an issue mason opened that nobody has answered.
@@ -295,9 +300,29 @@ reviewer needs is on GitHub.
 ```sh
 mason inbox                      # everything
 mason inbox --project <group>/<name>
-mason inbox --count              # prints how many; exits 1 if any, for a status bar or cron mail
-mason inbox --json
+mason inbox --count              # how many: exits 0 if none, 1 if any, 2 if it couldn't tell
+mason inbox --json               # [{"project", "kind", "text", "where", "id"}], most urgent first
 ```
+
+`--count` and `--json` are the contract for anything that shows the inbox; the text output may
+change. mason installs nothing to show it. Some ways to, on Linux, macOS and Windows alike:
+
+- **At the start of an agent's session,** in the project's `AGENTS.md` (or your own
+  instructions to the agent): *At the start of a session, run `mason inbox --project
+  <group>/<name>` and tell me what needs me. Act on an item only when I ask.* An agent that runs
+  a command when a session starts can do it without being asked: in Claude Code, a
+  `SessionStart` hook whose command is `mason inbox --project <group>/<name>`, which adds its
+  output to the session.
+- **When a shell starts,** shown only when something is waiting. bash or zsh, in `~/.bashrc` or
+  `~/.zshrc`: `mason inbox --count >/dev/null || mason inbox`. PowerShell, in `$PROFILE`:
+  `mason inbox --count | Out-Null; if ($LASTEXITCODE -ne 0) { mason inbox }`.
+- **In a status bar** (tmux, a desktop panel): `mason inbox --count`, which prints the number.
+- **By mail from cron,** which mails a job's output only when there is some:
+  `0 8 * * 1-5 mason inbox --count >/dev/null || mason inbox`.
+
+A critical finding no workflow acts on stays until you dismiss it, saying what was done:
+`mason dismiss <workflow>/<key>#<finding> --project <group>/<name> --reason 'opened #120'`. A
+dependency finding whose `tracked_by` links an issue or PR isn't listed: it is tracked there.
 
 A deferred action shows its id (`[<run>#<n>]`). Approve it to take it, or dismiss it with a
 reason; either clears it:

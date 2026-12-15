@@ -293,6 +293,7 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
     kept = token_file(env)
     problems: dict[str, list[str]] = {}
     declared = skills.workflows(env)
+    enabled: dict[str, skills.Workflow] = {}
     try:
         mapping = project.skill_paths(repo, env)
         granted = project.grants(repo, env)
@@ -310,6 +311,7 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
             problems.setdefault(str(exc).split(': ', 1)[-1], []).append(name)
             continue
         spec = skill.workflow if skill and skill.workflow else declared[name]
+        enabled[name] = spec
         if missing_tools := runner.ungranted(name, spec, mapping, granted):
             found.append(
                 Item(
@@ -326,6 +328,7 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
                 Item(repo, BROKEN, f'{name} needs {", ".join(missing)}', '~/.config/mason/env')
             )
         found += finding_items(repo, name, spec, env)
+    found += person_items(repo, enabled, env)
     for problem, names in problems.items():
         if len(names) == 1:
             text = f'the {names[0]} skill: {problem}'
@@ -395,6 +398,28 @@ def finding_items(
             )
         )
     return found
+
+
+def person_items(
+    repo: str, enabled: Mapping[str, skills.Workflow], env: Mapping[str, str]
+) -> list[Item]:
+    """Critical findings no workflow acts on, such as an error that needs analysis or a blocked
+    upgrade, until a person deals with them and says so (`mason dismiss`)."""
+    try:
+        found = approvals.unattended(repo, enabled, env)
+    except (approvals.ApprovalError, results.ResultError) as exc:
+        return [Item(repo, BROKEN, "can't read the findings that need a person", str(exc))]
+    return [
+        Item(
+            repo,
+            DECIDE,
+            f'{c.result.workflow} found it, critical, and no workflow acts on it: '
+            f'{c.finding["title"]} ({c.finding["kind"].replace("_", " ")})',
+            f'mason dismiss {c.ref} --project {repo} --reason <what was done>, once dealt with',
+            c.ref,
+        )
+        for c in found
+    ]
 
 
 def waiting_items(repo: str, env: Mapping[str, str]) -> list[Item]:
