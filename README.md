@@ -481,6 +481,7 @@ docs/design.md              mason as built: principles, artifacts, steps and han
 docs/workflows.md           how workflows work: declaring, running, the store, publishing,
                             approvals, schedules
 docs/packaging.md           how mason is installed, and where it keeps things
+docs/packs.md               writing a pack: a workflow's skills with the code they need
 docs/method.md              the checks each workflow makes, and why
 docs/roadmap.md             what is planned, and the open questions
 CHANGELOG.md                what changed in each release

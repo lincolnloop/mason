@@ -11,7 +11,7 @@ progress, with the decisions made along the way, is recorded in mason's journal.
 design is written here until it is built; then it moves into the design documents, and the
 milestone leaves this page.
 
-## 0.9: packs, adopted skills and other tools' data
+## 0.9: packs and other tools' data
 
 mason as the tool that manages skills: a developer installs and configures the packs they want,
 mason runs some of them on a schedule, keeps their results, and publishes them to the outlets
@@ -19,8 +19,9 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 
 ### Packs
 
-The pack format and mason's packs (`dependencies`, `sentry`, `code-review`) are built, and the
-engine names no workflow (`packaging.md` §4.5). Still to do:
+The pack format and mason's packs (`dependencies`, `sentry`, `code-review`) are built, the
+engine names no workflow (`packaging.md` §4.5), and `packs.md` says how to write a pack. Still
+to do:
 
 - **Detectors from packs** (an open question below): the dependency settings' detectors, which
   read lockfiles, are still the engine's.
@@ -28,20 +29,6 @@ engine names no workflow (`packaging.md` §4.5). Still to do:
   assessment) once their commands and schemas stop changing every release. Until then they ship
   with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's
   repository.
-
-### Adopted skills
-
-A skill mason didn't write, run as a workflow without changing it.
-
-- **Declared in the developer's settings,** not in the skill: its task, schedule, kind,
-  category and publish targets, and the tools it needs unattended, MCP servers included.
-- **mason does the run's steps** the skill doesn't know about: it starts the run, takes the
-  lock, asks for the report in the run directory, writes the result manifest (a body only),
-  keeps the result and publishes it.
-- **Manual runs.** A skill that needs a person, such as one that reads a cloud account with
-  short-lived credentials from a single sign-on login, is run by hand: when it is due, `mason
-  run-due` puts a reminder in the inbox instead of starting it. mason stores no long-lived
-  credentials for it.
 
 ### Reports from other tools' data
 
@@ -80,6 +67,11 @@ later. paper's journals are the first source; any tool with a command line can b
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
 
+- **A tool that turns a skill into a workflow:** it adds the `mason-*` metadata (task,
+  schedule, kind, what it produces) to a skill mason didn't write, so it runs as any other.
+  Better kept with mason's packs once they have their own repository than in the engine, which
+  should do one thing. Running a skill unchanged, with its declarations in the developer's
+  settings ("adopted skills"), was dropped for this: a pack is how workflows are added.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file. Needs research first: whether the agent can renew its sign-in from the keyring without a
   long-lived token. (`mason doctor` already warns before a sign-in expires.) Moved from 0.8,

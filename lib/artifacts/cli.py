@@ -499,8 +499,17 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
     cmd.add_argument('workflow', help='the workflow: its skill name')
 
-    handlers = {**COMMANDS, **packs.add_commands(commands)}
+    added, failed = packs.add_commands(commands)
+    handlers = {**COMMANDS, **added}
     args = parser.parse_args(argv)
+    if args.command == 'doctor':
+        args.pack_problems = failed
+    else:
+        for name, why in failed:
+            print(f'mason: pack {name}: {why} (mason doctor)', file=sys.stderr)
+    if args.command not in handlers:
+        print(f'mason {args.command}: its pack failed to load (mason doctor)', file=sys.stderr)
+        return 1
     try:
         output = handlers[args.command](args)
     except Refused as exc:
@@ -716,7 +725,9 @@ def _doctor(args: argparse.Namespace) -> str:
     except skills.SkillError as exc:
         raise Refused(str(exc)) from exc
     checks += doctor.check_skills(found, version.package_version(), args.workflow)
-    checks += doctor.check_packs(packs.installed(), version.package_version())
+    checks += doctor.check_packs(
+        packs.installed(), version.package_version(), getattr(args, 'pack_problems', ())
+    )
     try:
         checks.append(doctor.Check('store', doctor.OK, str(paths.results_home())))
     except ValueError as exc:

@@ -201,8 +201,8 @@ on, and how those findings are approved.
 
   Then enable it in the project's settings and `mason run billing-reconcile --project acme/app`.
 - **A workflow that needs its own code,** a collector (as `sentry-errors` needs its Sentry
-  client) or its own schema, comes in a pack, which adds its commands and schemas to `mason`
-  (`packaging.md` §4.5): skills call `mason` and nothing else.
+  client) or its own schema, comes in a pack, which adds its commands and schemas to `mason`:
+  skills call `mason` and nothing else. `packs.md` is how to write one.
 
 ## 6. A run
 

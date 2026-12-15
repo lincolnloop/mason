@@ -49,4 +49,11 @@ def validate(artifact: Any, diff_text: str | None = None) -> list[str]:
         return [f'$.schema: must be one of {known}, got {schema!r}']
     if diff_text is not None:
         return ['$: --diff only applies to a review']
-    return validator(artifact)
+    if schema in VALIDATORS:
+        return validator(artifact)
+    try:
+        return validator(artifact)
+    except Exception as exc:  # a fault in a pack, which mustn't look like the artifact's
+        return [
+            f"$: {schema}'s validator failed ({type(exc).__name__}: {exc}): a fault in its pack"
+        ]

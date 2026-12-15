@@ -10,6 +10,8 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   - **`docs/design.md`, `docs/workflows.md` and `docs/packaging.md` are mason as built,** by
     topic, each with the decisions behind it. A change to how mason works updates them in the
     same commit.
+  - **`docs/packs.md` is how to write a pack,** for anyone adding workflows. A change to what
+    a pack declares, or to the engine modules a pack may use, updates it in the same commit.
   - **`docs/roadmap.md` is what's planned,** release by release, with the open questions. A
     milestone's design is written there until it is built; then it moves into the design
     documents and leaves the roadmap.

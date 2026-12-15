@@ -91,10 +91,22 @@ def changes() -> dict[str, Changes]:
     return {name: render for pack in installed().packs for name, render in pack.changes.items()}
 
 
-def add_commands(commands: Any) -> dict[str, Handler]:
-    """Each pack's commands, added to mason's subcommands; a name mason has is an error."""
+def add_commands(commands: Any) -> tuple[dict[str, Handler], list[tuple[str, str]]]:
+    """Each pack's commands, added to mason's subcommands, and the packs whose commands couldn't
+    be added, and why: one that fails, or names a command mason or another pack has, doesn't
+    stop mason or the other packs. A command it added before failing has no handler."""
     found: dict[str, Handler] = {}
+    failed = []
     for pack in installed().packs:
-        if pack.commands is not None:
-            found.update(pack.commands(commands))
-    return found
+        if pack.commands is None:
+            continue
+        try:
+            added = dict(pack.commands(commands))
+        except Exception as exc:
+            failed.append((pack.name, f"its commands weren't added: {type(exc).__name__}: {exc}"))
+            continue
+        if clash := sorted(set(added) & set(found)):
+            failed.append((pack.name, f"its commands {', '.join(clash)} are another pack's"))
+            continue
+        found.update(added)
+    return found, failed

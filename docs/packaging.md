@@ -143,7 +143,7 @@ npx skills add example-org/team-skills -g --skill dependency-report # replaces o
 ### 4.5 Packs
 
 A pack is workflows' skills with the code only they need: commands, schemas, collectors and
-renderers, versioned together. The engine knows no workflow by name; what one needs beyond the
+renderers, versioned together. `packs.md` is how to write one. The engine knows no workflow by name; what one needs beyond the
 generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 
 - **A pack is a Python package** that declares itself in the `mason.packs` entry point group,

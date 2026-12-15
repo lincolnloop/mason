@@ -1,0 +1,249 @@
+# Writing a pack
+
+A pack adds workflows to mason: their skills, and the code only they need. This guide walks
+through one, `todos`, which reports the TODO comments in a project. How mason finds and loads
+packs, and why, is in `packaging.md` §4.5. How a workflow declares itself is in `workflows.md`
+§2.
+
+## 1. Do you need one?
+
+Most workflows don't. A skill that needs only `gh` and mason's generic commands (`config`,
+`lock`, the run record, `validate`, `keep`, `render-change`, `results get`, `findings`, `note`)
+is a SKILL.md with `mason-task` in its metadata, installed from any repository with `mason
+skills install` (`workflows.md` §5). mason's `assessment` and `notes` skills are like that.
+
+You need a pack when the workflow needs code of its own:
+
+- **a command**, such as a collector that reads another service's API, or a renderer that turns
+  a result into the issue a person reads;
+- **a schema** for its result, so `mason validate` and `mason keep` check what the skill
+  writes, and `mason schema` explains it to the agent.
+
+## 2. Layout
+
+A pack is a Python package in a repository of its own, with its skills beside it:
+
+```
+mason-todos/
+  pyproject.toml
+  src/mason_todos/
+    __init__.py          # the Pack
+    cli.py               # its commands
+    todos.py             # its schema, and the code behind the command
+    schemas/todos.md     # the schema's page, for `mason schema todos`
+  skills/todo-report/
+    SKILL.md
+    settings.toml        # if the workflow keeps a result
+  tests/
+```
+
+Name the package `mason_<pack>`, so it's clear in mason's environment what it is.
+
+## 3. pyproject.toml
+
+The pack declares itself in the `mason.packs` entry point group, naming its `Pack`:
+
+```toml
+[project]
+name = 'mason-todos'
+version = '0.1.0'
+requires-python = '>=3.12'
+dependencies = []
+
+[project.entry-points.'mason.packs']
+todos = 'mason_todos:PACK'
+
+[build-system]
+requires = ['uv_build>=0.9,<0.10']
+build-backend = 'uv_build'
+```
+
+Don't list mason in `dependencies`: the pack is installed into mason's own environment (§8),
+and the versions it works with are the `Pack`'s `requires`. List only what the pack's own code
+imports beyond the standard library.
+
+## 4. The Pack
+
+```python
+from pathlib import Path
+
+from artifacts.packs import Pack
+
+from . import cli, todos
+
+PACK = Pack(
+    name='todos',
+    requires='>=0.9,<0.10',
+    skills=('todo-report',),
+    schemas={todos.SCHEMA: todos.validate},
+    schema_pages=Path(__file__).resolve().parent / 'schemas',
+    commands=cli.register,
+)
+```
+
+| Field | What it is |
+|---|---|
+| `name` | the pack's name, as `mason doctor` shows it |
+| `requires` | the mason versions it works with, as a skill's `mason-requires`; `mason doctor` checks it. Keep it the same as its skills' |
+| `skills` | the workflow skills it ships, by name |
+| `schemas` | each schema's name and version (`todos/1`) and its validator |
+| `schema_pages` | the directory of the schemas' pages, `<name>.md` each |
+| `commands` | a function that adds its commands to mason's (§5) |
+| `changes` | optional: for a schema whose result is published again to the same issue, a function of the previous artifact, the current one and the run, returning what changed for the comment mason adds, or `''` when nothing did |
+
+## 5. Commands
+
+`register` adds each command with argparse and returns its handler by name:
+
+```python
+import argparse
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from artifacts import project, validate
+from artifacts.command import PROJECT_HELP, Refused, project_dir
+
+from . import todos
+
+
+def register(commands: Any) -> dict[str, Callable[[argparse.Namespace], str | None]]:
+    cmd = commands.add_parser('collect-todos', help="a project's TODO comments, as todos/1")
+    cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
+    cmd.add_argument('--sha', required=True, help='the commit of the skill that ran it')
+    cmd.add_argument('-o', '--output', type=Path)
+    return {'collect-todos': _collect_todos}
+
+
+def _collect_todos(args: argparse.Namespace) -> str:
+    try:
+        repo = project.load(args.project)['repo']['name']
+    except project.ConfigError as exc:
+        raise Refused(str(exc)) from exc
+    artifact = {
+        'schema': todos.SCHEMA,
+        'project': repo,
+        'produced_by': {'skill': 'todo-report', 'automation_sha': args.sha},
+        'todos': todos.collect(args.project),
+    }
+    if errors := validate(artifact):
+        raise Refused('\n'.join(errors))
+    return json.dumps(artifact, indent=2) + '\n'
+```
+
+- **What a handler returns is the output:** mason writes it to `-o`/`--output` when the command
+  has one, and to standard output otherwise.
+- **An input problem raises `Refused`:** mason prints it on standard error and exits 1, without
+  a traceback. Say what was wrong and what to do about it: the agent reading it has to act on it.
+- **A project argument takes `project_dir`,** so the command works on a project's directory or
+  on mason's clone of it by name (`acme/app`), and reads the project's settings with
+  `project.load`.
+- **Name commands for what they do in your domain** (`collect-todos`, not `collect`). A pack
+  whose command has the name of one of mason's, or another pack's, isn't added, and `mason
+  doctor` says why.
+
+## 6. Schemas
+
+A schema is a module with `SCHEMA` and `validate`, and a page. mason's `checker` collects every
+error, each naming its field, so an agent can fix them all at once:
+
+```python
+from typing import Any
+
+from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+
+SCHEMA = 'todos/1'
+
+
+def validate(artifact: Any) -> list[str]:
+    """Every error in the artifact, each naming its field; empty when it is valid."""
+    checker = Checker()
+    if checker.object(artifact, '$', (*ENVELOPE_FIELDS, 'todos')):
+        check_envelope(checker, artifact, SCHEMA)
+        checker.array(artifact.get('todos'), '$.todos', lambda todo, path: _todo(checker, todo, path))
+    return checker.errors
+
+
+def _todo(checker: Checker, todo: Any, path: str) -> None:
+    if checker.object(todo, path, ('path', 'line', 'text')):
+        checker.string(todo.get('path'), f'{path}.path')
+        checker.integer(todo.get('line'), f'{path}.line', minimum=1)
+        checker.string(todo.get('text'), f'{path}.text', max_length=200)
+```
+
+- **Read fields with `.get()`.** `checker.object` reports a missing field and still returns
+  true, so the checks after it see `None` and skip it, rather than raising. A validator that
+  raises is reported as a fault in its pack, not an error in the artifact.
+- **Every artifact carries the envelope:** `schema`, `project` and `produced_by`
+  (`check_envelope`).
+- **Unknown fields are errors,** so a misspelt key isn't silently ignored.
+- **A schema's version is a contract.** Adding an optional field, or a value that leaves
+  earlier artifacts valid, keeps the version. Anything else is a new version (`todos/2`), with
+  every skill that reads or writes it updated in the same release.
+- **The page** (`schemas/todos.md`) says what each field means, with a JSON example. Test that
+  the example validates, so the page can't drift from the code.
+
+A workflow that keeps a result names its schemas in the skill's `mason-produces`
+(`'todos/1'`): `mason keep` refuses a result that doesn't hold the first, and validates every
+artifact in it.
+
+## 7. Skills
+
+A pack's skills are workflow skills like any other (`workflows.md` §2):
+
+- `metadata.mason-requires` is the pack's `requires`;
+- `mason-produces` names the pack's schemas the result holds;
+- they call `mason` on the PATH, never a path into the pack, and read a schema with `mason
+  schema <name>`;
+- nothing project-specific: what differs between projects is a setting in the skill's
+  `settings.toml`, with a default where one is safe.
+
+## 8. Developing, testing and installing
+
+While developing, run mason from its checkout with the pack added, editable, so each change is
+picked up without reinstalling:
+
+```sh
+cd mason
+uv run --with-editable ../mason-todos mason doctor          # 'ok  pack todos  for mason >=0.9,<0.10'
+uv run --with-editable ../mason-todos mason schema todos
+uv run --with-editable ../mason-todos mason collect-todos acme/app --sha "$(git rev-parse HEAD)"
+```
+
+Test the pack's code as any other, the malformed input as well as the happy path: a validator
+given a missing field, a wrong type and an unknown key; a command given a project it can't
+read.
+
+A developer installs the pack with mason, from release tags, and its skills as any others:
+
+```sh
+uv tool install git+https://github.com/example-org/mason@v0.9.0 \
+  --with git+https://github.com/acme/mason-todos@v0.1.0
+mason skills install acme/mason-todos@v0.1.0 --skill todo-report
+mason doctor
+```
+
+`uv tool install` replaces mason's environment, so every pack is named each time
+(`--with` repeats). A pack that can't be loaded, whose commands can't be added, or that is for
+another mason doesn't stop mason: `mason doctor` reports it.
+
+## 9. What a pack may use
+
+A pack uses mason's public modules, never a name starting with `_`:
+
+| Module | For |
+|---|---|
+| `artifacts.packs` | `Pack` |
+| `artifacts.command` | what every command shares: `Refused`, `project_dir` and `PROJECT_HELP`, `load` and `read` for input files, `period` for a retrospective's period |
+| `artifacts.checker` | `Checker`, `check_envelope`, `ENVELOPE_FIELDS` and the common patterns |
+| `artifacts` | `validate`, for any artifact, the pack's own included |
+| `artifacts.project` | a project's resolved settings (`load`, `ConfigError`) |
+| `artifacts.collect` | `gh`, `CollectError`, and the pull requests a workflow opened (`upgrade_prs`) |
+| `artifacts.pr_records` | a pull request as a retrospective records it |
+| `artifacts.posts` | what mason put in a post: its result, artifacts and run |
+| `artifacts.render` | what every workflow's output shares: tables (`cell`, `link`, `quantity`), the run line, a findings section, period names |
+| `artifacts.run` | the run record |
+
+State the mason versions you've tested in `requires`, and check the changelog of each mason
+release before widening it.

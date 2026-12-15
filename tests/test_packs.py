@@ -1,13 +1,19 @@
 """Packs: mason finds them, adds what they bring, and never depends on one (packs.py)."""
 
+import argparse
 import ast
+import contextlib
+import io
 import os
 import re
 import subprocess
 import sys
 import unittest
+from collections.abc import Callable
+from typing import Any
+from unittest import mock
 
-from artifacts import doctor, packs, validate
+from artifacts import cli, doctor, packs, validate
 
 from . import ROOT
 
@@ -93,6 +99,68 @@ class RegistryTests(unittest.TestCase):
         refused = mason('deps-diff', '--base', 'HEAD')
         self.assertEqual(refused.returncode, 1)
         self.assertIn('--pip or --npm', refused.stderr)
+
+
+def _parser() -> tuple[argparse.ArgumentParser, Any]:
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest='command')
+    commands.add_parser('validate')
+    return parser, commands
+
+
+def _adds(*names: str) -> Callable[[Any], dict[str, Any]]:
+    def register(commands: Any) -> dict[str, Any]:
+        for name in names:
+            commands.add_parser(name)
+        return {name: lambda args: 'ran\n' for name in names}
+
+    return register
+
+
+class BrokenPackTests(unittest.TestCase):
+    """A pack that fails doesn't stop mason, or the packs that work."""
+
+    def installed(self, *found: packs.Pack) -> Any:
+        return mock.patch.object(packs, 'installed', return_value=packs.Installed(found, ()))
+
+    def test_a_clash_or_a_failure_is_reported_and_the_rest_added(self) -> None:
+        def fails(commands: Any) -> dict[str, Any]:
+            raise RuntimeError('no')
+
+        found = (
+            packs.Pack('good', '>=0.9', commands=_adds('good-one')),
+            packs.Pack('clash', '>=0.9', commands=_adds('clash-one', 'validate')),
+            packs.Pack('fails', '>=0.9', commands=fails),
+        )
+        with self.installed(*found):
+            added, failed = packs.add_commands(_parser()[1])
+        self.assertEqual(set(added), {'good-one'})
+        self.assertEqual([name for name, _ in failed], ['clash', 'fails'])
+        self.assertIn('validate', failed[0][1])
+        checks = {
+            c.name: c for c in doctor.check_packs(packs.Installed(found, ()), '0.9.0', failed)
+        }
+        self.assertEqual(checks['pack good'].status, doctor.OK)
+        self.assertEqual(checks['pack clash'].status, doctor.FAIL)
+        self.assertIn('RuntimeError: no', checks['pack fails'].detail)
+
+    def test_mason_runs_with_a_broken_pack(self) -> None:
+        found = (packs.Pack('clash', '>=0.9', commands=_adds('clash-one', 'validate')),)
+        stderr = io.StringIO()
+        with self.installed(*found), contextlib.redirect_stderr(stderr):
+            self.assertEqual(cli.main(['clash-one']), 1)
+        self.assertIn('mason clash-one: its pack failed to load', stderr.getvalue())
+        self.assertIn('mason: pack clash:', stderr.getvalue())
+
+    def test_a_validator_that_raises_is_an_error_not_a_crash(self) -> None:
+        def raises(artifact: Any) -> list[str]:
+            return artifact['missing']
+
+        found = (packs.Pack('faulty', '>=0.9', schemas={'faulty/1': raises}),)
+        with self.installed(*found):
+            errors = validate({'schema': 'faulty/1'})
+        self.assertEqual(len(errors), 1)
+        self.assertIn("faulty/1's validator failed (KeyError", errors[0])
 
 
 class NamesTests(unittest.TestCase):
