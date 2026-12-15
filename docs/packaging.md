@@ -164,6 +164,7 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 
 | Pack | Skills | Schemas | Commands |
 |---|---|---|---|
+| `sentry` (`mason_sentry`) | `sentry-errors`, `sentry-fixes`, `sentry-retrospective` | `sentry-outcomes/2` | `sentry-issues`, `sentry-event`, `render-triage`, `collect-sentry-outcomes`, `render-sentry-retrospective` |
 | `dependencies` (`mason_dependencies`) | `dependency-assessment`, `dependency-upgrades`, `dependency-major-upgrades`, `dependency-report`, `dependency-retrospective` | `assessment/1`, `dependency-report/1`, `outcomes/2` | `alerts`, `build-assessment`, `check-assessment`, `render-assessment`, `render-assessment-comment`, `hand-upgrades`, `deps-diff`, `alerts-closed`, `render-stopped`, `collect-report`, `render-report`, `collect-outcomes`, `render-retrospective` |
 
 ## 5. Settings

@@ -1,10 +1,17 @@
 """The Sentry workflow's scripts: reading Sentry, the outcomes, and the triage and retrospective."""
 
 import json
+import subprocess
+import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime
+from pathlib import Path
 
-from artifacts import change, embed, finding, project, render, sentry, sentry_outcomes
+from mason_sentry import render as sentry_render
+from mason_sentry import sentry, sentry_outcomes
+
+from artifacts import change, embed, finding, project, render
 
 from . import ROOT
 from .fixtures import CHANGE, FINDING, RUN, make
@@ -280,7 +287,7 @@ class RenderTests(unittest.TestCase):
             title='Bots send HEAD to /admin',
             impact={'period_days': 14, 'events': 5},
         )
-        body = render.triage_body(
+        body = sentry_render.triage_body(
             'production', [archive, make(SENTRY_FINDING, kind='data_fix')], RUN
         )
         self.assertTrue(body.startswith('**Sentry triage (production): 2026-11-11.**'))
@@ -288,7 +295,7 @@ class RenderTests(unittest.TestCase):
             body.index('## Data to fix'), body.index('## To archive or resolve in Sentry')
         )
         self.assertIn('(EXAMPLE-1A2; 812 events, 97 users; `sentry-2026-11-example-1a2`)', body)
-        fixable = render.triage_body('production', [archive, SENTRY_FINDING], RUN)
+        fixable = sentry_render.triage_body('production', [archive, SENTRY_FINDING], RUN)
         self.assertLess(
             fixable.index('## Fixable, once approved'), fixable.index('## To archive or resolve')
         )
@@ -336,7 +343,7 @@ class OutcomeTests(unittest.TestCase):
                     'url': 'https://github.com/o/r/issues/9',
                     'state': 'OPEN',
                     'createdAt': '2026-11-05T00:00:00Z',
-                    'body': render.triage_body('production', [SENTRY_FINDING], RUN),
+                    'body': sentry_render.triage_body('production', [SENTRY_FINDING], RUN),
                     # What `posts.attach` reads from the store for the issue.
                     'artifacts': [SENTRY_FINDING, RUN],
                 }
@@ -395,7 +402,18 @@ class OutcomeTests(unittest.TestCase):
             {'EXAMPLE-1A2': '2026-11-06T00:00:00Z'},
             datetime(2026, 11, 20, tzinfo=UTC),
         )
-        body = render.sentry_retrospective_body(result, [], RETRO_RUN)
+        body = sentry_render.sentry_retrospective_body(result, [], RETRO_RUN)
+        with tempfile.TemporaryDirectory() as tmp:  # through the command, as the skill runs it
+            outcomes_file, run_file = Path(tmp) / 'outcomes.json', Path(tmp) / 'run.json'
+            outcomes_file.write_text(json.dumps(result), encoding='utf-8')
+            run_file.write_text(json.dumps(RETRO_RUN), encoding='utf-8')
+            titled = subprocess.run(
+                [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), 'render-sentry-retrospective',
+                 str(outcomes_file), '--run', str(run_file), '--title'],
+                capture_output=True, text=True, check=False,
+            )  # fmt: skip
+        self.assertEqual(titled.returncode, 0, titled.stderr)
+        self.assertEqual(titled.stdout, sentry_render.sentry_retrospective_title(result) + '\n')
         self.assertIn('2 fix PRs: 0 working (quiet for 14 days after merge), 1 not working', body)
         self.assertIn('| #40 | merged | EXAMPLE-1A2 | not met | EXAMPLE-1A2 |', body)
         self.assertIn('| production | 41 |', body)

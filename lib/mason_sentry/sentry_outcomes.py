@@ -21,10 +21,12 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import collect as fetch
-from . import posts, pr_records, sentry
-from .checker import ENVELOPE_FIELDS, Checker, check_envelope
-from .run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import collect as fetch
+from artifacts import posts, pr_records
+from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+
+from . import sentry
 
 SCHEMA = 'sentry-outcomes/2'
 SIGNALS = ('met', 'not_met', 'pending', 'not_applicable')

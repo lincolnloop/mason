@@ -18,6 +18,7 @@ mason = 'artifacts.cli:main'
 # The packs mason adds to itself (lib/artifacts/packs.py).
 [project.entry-points.'mason.packs']
 dependencies = 'mason_dependencies:PACK'
+sentry = 'mason_sentry:PACK'
 
 # uv's own build backend: needed to build the package, never at run time.
 [build-system]
@@ -26,7 +27,7 @@ build-backend = 'uv_build'
 
 [tool.uv.build-backend]
 # mason's engine, and its own packs, which ship with it until they move to their own repositories.
-module-name = ['artifacts', 'mason_dependencies']
+module-name = ['artifacts', 'mason_dependencies', 'mason_sentry']
 module-root = 'lib'
 
 [tool.ruff]

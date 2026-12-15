@@ -10,6 +10,9 @@ its skills from the same tag: each skill states the mason versions it works with
   checks each one. The dependency workflows are the first: their commands, schemas and code
   move out of the engine into `mason_dependencies`, installed with mason as before, so nothing
   changes for a developer. Every skill now runs under 0.9.
+- The Sentry workflows are the second pack, `mason_sentry`.
+- Fixed: `mason render-sentry-retrospective` refused every outcomes file, since it expected
+  `sentry-outcomes/1` after the schema had moved to `/2`.
 
 ## 0.8.0
 

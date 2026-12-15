@@ -24,7 +24,6 @@ from . import (
     review,
     review_outcomes,
     run,
-    sentry_outcomes,
 )
 
 VALIDATORS = {
@@ -32,7 +31,6 @@ VALIDATORS = {
     change.SCHEMA: change.validate,
     run.SCHEMA: run.validate,
     review_outcomes.SCHEMA: review_outcomes.validate,
-    sentry_outcomes.SCHEMA: sentry_outcomes.validate,
     keep.SCHEMA: keep.validate,
 }
 

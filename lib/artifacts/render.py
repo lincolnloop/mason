@@ -361,12 +361,12 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         groups.setdefault(key, []).append(finding)
 
     def size(group: list[dict[str, Any]]) -> int:
-        return sum(_measure(f)[0] for f in group)
+        return sum(measure(f)[0] for f in group)
 
     def totals(group: list[dict[str, Any]]) -> str:
         by_noun: dict[str, int] = {}
         for finding in group:
-            count, noun = _measure(finding)
+            count, noun = measure(finding)
             by_noun[noun] = by_noun.get(noun, 0) + count
         return ', '.join(quantity(count, noun) for noun, count in by_noun.items())
 
@@ -379,7 +379,7 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         # Most severe first, then the biggest: a small important finding outranks a large nit.
         group = sorted(
             groups[key],
-            key=lambda f: (SEVERITY_RANK.get(f['severity'], 3), -_measure(f)[0], f['title']),
+            key=lambda f: (SEVERITY_RANK.get(f['severity'], 3), -measure(f)[0], f['title']),
         )
 
         heading = {
@@ -390,7 +390,7 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         for finding in group:
             dependency = finding.get('dependency') or {}
             what = dependency.get('classification', finding['kind']).replace('_', ' ')
-            note = f'{quantity(*_measure(finding))}, {what}'
+            note = f'{quantity(*measure(finding))}, {what}'
             line = f'- **{finding["title"]}** ({note})'
             if key == 'other':
                 line += f'. {finding["claim"].strip()}'
@@ -399,7 +399,7 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def _measure(finding: dict[str, Any]) -> tuple[int, str]:
+def measure(finding: dict[str, Any]) -> tuple[int, str]:
     """How big a finding is: its Dependabot alerts; for an error, its events; otherwise how many
     things it cites."""
     refs = finding['source']['refs']
@@ -514,118 +514,6 @@ def review_retrospective_body(
                     f'| {cell(value)} | {len(group)} | {tally["acted on"]} | {tally["declined"]} '
                     f'| {tally["withdrawn"]} | {tally["no sign"]} | {resolved} |'
                 )
-    lines += findings_section(findings)
-    lines += ['', f'<sub>Reported by {run_line(run)}.</sub>', '']
-    return '\n'.join(lines)
-
-
-TRIAGE_GROUPS = (
-    ('code_fix', 'Fixable, once approved'),
-    ('investigate', 'Needs analysis'),
-    ('data_fix', 'Data to fix'),
-    ('archive', 'To archive or resolve in Sentry'),
-    ('external', 'Waiting on others'),
-)
-
-
-def triage_title(environment: str, run: dict[str, Any]) -> str:
-    return f'Sentry triage ({environment}): {run["started_at"][:10]}'
-
-
-def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str, Any]) -> str:
-    """A sentry-errors run's triage: every new finding, by verdict, for a person to decide on.
-    Each is listed with its id, which `mason approve` and `mason dismiss` take."""
-    lines = [
-        f'**{triage_title(environment, run)}.**',
-        '',
-        f'{quantity(len(findings), "finding")} from the unresolved errors in {environment}, each '
-        'waiting for a decision. Errors already in an open PR or triage issue are left out. A '
-        'fixable finding is fixed only once approved, one by one; a finding that needs analysis '
-        'is investigated first.',
-    ]
-    for kind, heading in TRIAGE_GROUPS:
-        group = sorted((f for f in findings if f['kind'] == kind), key=lambda f: -_measure(f)[0])
-        if not group:
-            continue
-        lines += ['', f'## {heading}', '']
-        for finding in group:
-            refs = ', '.join(finding['source']['refs'])
-            impact = finding.get('impact') or {}
-            weight = (
-                f'{impact.get("events", 0)} events, {impact.get("users", 0)} users'
-                if impact
-                else finding['severity']
-            )
-            lines.append(
-                f'- **{finding["title"]}** ({refs}; {weight}; `{finding["id"]}`). '
-                f'{finding["claim"].strip()}'
-            )
-    lines += ['', f'<sub>Opened by {run_line(run)}.</sub>', '']
-    return '\n'.join(lines)
-
-
-def sentry_retrospective_title(outcomes: dict[str, Any]) -> str:
-    period = outcomes['period']
-    return f'Sentry retrospective: {period_name(period)}'
-
-
-def sentry_retrospective_body(
-    outcomes: dict[str, Any], findings: list[dict[str, Any]], run: dict[str, Any]
-) -> str:
-    """The report issue for a Sentry retrospective: did the fixes work, what is still open."""
-    prs, triage = outcomes['prs'], outcomes['triage_issues']
-    signals = Counter(pr['signal']['status'] for pr in prs)
-    lines = [
-        f'**{sentry_retrospective_title(outcomes)}.**',
-        '',
-        f'{quantity(len(prs), "fix PR")}: {signals["met"]} working (quiet for '
-        f'{outcomes["policy"]["quiet_after_days"]} days after merge), {signals["not_met"]} not '
-        f'working (errors after the fix was deployed), {signals["pending"]} still being watched, '
-        f'{signals["not_applicable"]} not merged. {quantity(len(triage), "triage issue")}, '
-        f'{sum(1 for t in triage if t["state"] == "open")} still open.',
-        '',
-        '## Fix PRs',
-        '',
-    ]
-    if prs:
-        lines += [
-            '| PR | Outcome | Issues | Signal | Last event after merge |',
-            '|---|---|---|---|---|',
-        ]
-        for pr in prs:
-            issues = pr['signal']['issues']
-            late = [i['short_id'] for i in issues if i['after_fix']]
-            lines.append(
-                f'| #{pr["number"]} | {pr_outcome(pr)} | {", ".join(i["short_id"] for i in issues) or "–"} '
-                f'| {pr["signal"]["status"].replace("_", " ")} | {", ".join(late) or "–"} |'
-            )
-    else:
-        lines.append('No fix PRs in this period.')
-    if outcomes['by_class']:
-        lines += [
-            '',
-            '## By class',
-            '',
-            'Whether fixes of one class of error can be trusted more than one approval at a time '
-            'is decided from these figures, over many periods, never from one.',
-            '',
-            '| Class | Fixes | Merged | Merged unchanged | Working | Not working | Watching |',
-            '|---|---:|---:|---:|---:|---:|---:|',
-        ]
-        for name, c in outcomes['by_class'].items():
-            lines.append(
-                f'| {name} | {c["fixes"]} | {c["merged"]} | {c["merged_unchanged"]} | {c["met"]} '
-                f'| {c["not_met"]} | {c["pending"]} |'
-            )
-    lines += ['', '## Unresolved now', '', '| Environment | Unresolved issues |', '|---|---:|']
-    lines += [f'| {env} | {count} |' for env, count in outcomes['unresolved_now'].items()]
-    if triage:
-        lines += ['', '## Triage issues', '']
-        for issue in triage:
-            lines.append(
-                f'- #{issue["number"]} ({issue["state"]}, {quantity(len(issue["findings"]), "finding")}, '
-                f'opened {issue["created_at"][:10]})'
-            )
     lines += findings_section(findings)
     lines += ['', f'<sub>Reported by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
