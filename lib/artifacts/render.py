@@ -428,6 +428,8 @@ def _link(url: str) -> str:
 
 # --- Retrospectives ---------------------------------------------------------------------------
 
+MAJOR_UPGRADES = 'dependency-major-upgrades'
+
 FINDING_GROUPS = (
     ('skill_change', 'Proposed changes to the workflow'),
     ('investigate', 'For the project'),
@@ -453,8 +455,11 @@ def retrospective_body(
     moved_total = sum(alerts['moved'].values())
     open_total = sum(alerts['open_at_end'].values())
     overdue = alerts['open_past_target']
+    majors = [pr for pr in prs if pr.get('workflow') == MAJOR_UPGRADES]
+    of_them = f' ({len(majors)} of them major upgrades)' if majors else ''
     pr_summary = (
-        f'{_count(len(prs), "upgrade PR")}: {states["merged"]} merged ({edited} after edits), '
+        f'{_count(len(prs), "upgrade PR")}{of_them}: {states["merged"]} merged '
+        f'({edited} after edits), '
         f'{states["closed"]} closed without merging, {states["open"]} open ({stale} stale).'
         if prs
         else 'No upgrade PRs in this period.'
@@ -505,14 +510,20 @@ def retrospective_body(
 
     lines += ['', '## Upgrade PRs', '']
     if prs:
+        # A major upgrade's review is expected to take longer: say which PRs were one.
+        kind = (
+            (lambda pr: f' {"Major" if pr in majors else "Easy"} |') if majors else (lambda pr: '')
+        )
         lines += [
-            '| PR | Started by | Outcome | Days open | CI | Alerts closed |',
-            '|---|---|---|---:|---|---:|',
+            '| PR |'
+            + (' Upgrade |' if majors else '')
+            + ' Started by | Outcome | Days open | CI | Alerts closed |',
+            '|---|' + ('---|' if majors else '') + '---|---|---:|---|---:|',
         ]
         for pr in prs:
             started = f'{pr["run"]["started_by"]} ({pr["run"]["trigger"]})' if pr['run'] else '–'
             lines.append(
-                f'| #{pr["number"]} | {_cell(started)} | {_pr_outcome(pr)} '
+                f'| #{pr["number"]} |{kind(pr)} {_cell(started)} | {_pr_outcome(pr)} '
                 f'| {_number(pr["days_open"])} | {_cell(_ci_text(pr["ci"]))} '
                 f'| {len(pr["alerts_closed"])} |'
             )

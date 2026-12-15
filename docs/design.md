@@ -131,7 +131,7 @@ field means.
 | Upgrade | `dependency-upgrades` | the latest assessment's `dependency` findings, from the store (`mason findings`); the project | a `change` and its `finding`s; one pull request |
 | Upgrade | `dependency-major-upgrades` | one `major_upgrade` finding a person approved; the package's release notes; the project | a `change` and its `finding`; a pull request that refers to the assessment |
 | Report | `dependency-report` | one month of the alert history, counted with the same rules as `outcomes` | `dependency-report`; a post in the project's Discussions, for the people it answers to |
-| Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
+| Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, easy and major, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
 | Review | `code-review` | one pull request: its diff annotated with coordinates, the previous review, replies since | `review`; one posted review, a `COMMENT` |
 | Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report, with review-skill changes proposed as findings, and proposed project rules; an issue |
 | Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data; mason's notes | `finding`s with verdicts, and the events read; a triage issue |

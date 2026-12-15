@@ -1113,7 +1113,7 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
     repo = config['repo']['name']
     try:
         store = _store_name(args.project, repo)
-        raw_prs = collect.upgrade_prs(repo, store=store)
+        raw_prs = collect.upgrade_prs(repo, collect.UPGRADE_WORKFLOWS, store=store)
         stopped = collect.stopped_runs(store)
         alerts = collect.all_alerts(repo)
         reverted = collect.reverts(args.project, config['repo']['main_branch'], since.isoformat())

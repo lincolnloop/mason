@@ -11,7 +11,7 @@ import re
 import subprocess
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -44,15 +44,21 @@ def gh(*args: str) -> str:
     return result.stdout
 
 
+# The workflows whose pull requests the dependency retrospective judges.
+UPGRADE_WORKFLOWS = ('dependency-upgrades', 'dependency-major-upgrades')
+
+
 def upgrade_prs(
     repo: str,
-    workflow: str = 'dependency-upgrades',
+    workflow: str | Sequence[str] = 'dependency-upgrades',
     store: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Every PR the workflow opened, in any state, with what mason put in it and in its
-    comments (`posts.attach`). They carry the `automation` label, and are the workflow's by their
-    branch or by the result they were published from."""
+    """Every PR the workflow (or any of the workflows) opened, in any state, with what mason put
+    in it and in its comments (`posts.attach`), and the workflow that opened it (`workflow`).
+    They carry the `automation` label, and are a workflow's by their branch or by the result
+    they were published from."""
+    workflows = (workflow,) if isinstance(workflow, str) else tuple(workflow)
     text = gh(
         'pr',
         'list',
@@ -67,11 +73,19 @@ def upgrade_prs(
         '--json',
         PR_FIELDS,
     )
-    prefix = f'{workflow}-'
     found = []
     for pr in json.loads(text):
         reference = posts.referenced(pr.get('body') or '')
-        if pr['headRefName'].startswith(prefix) or (reference and reference[0] == workflow):
+        owner = next(
+            (
+                w
+                for w in workflows
+                if pr['headRefName'].startswith(f'{w}-') or (reference and reference[0] == w)
+            ),
+            None,
+        )
+        if owner is not None:
+            pr['workflow'] = owner
             posts.attach(store or repo, [pr], env)
             posts.attach(store or repo, pr.get('comments') or [], env)
             found.append(pr)

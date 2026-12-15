@@ -136,6 +136,13 @@ class ReaderTests(Store):
             [pr['headRefName'] for pr in found], [p['headRefName'] for p in listed[:2]]
         )
         self.assertTrue(all('artifacts' in pr for pr in found))
+        major = {'headRefName': 'dependency-major-upgrades-1', 'body': 'x', 'comments': []}
+        with mock.patch.object(collect, 'gh', lambda *args: json.dumps([*listed, major])):
+            both = collect.upgrade_prs(REPO, collect.UPGRADE_WORKFLOWS, env=self.env)
+        self.assertEqual(
+            [pr['workflow'] for pr in both],
+            ['dependency-upgrades', 'dependency-upgrades', 'dependency-major-upgrades'],
+        )
 
     def test_what_open_upgrade_prs_address(self) -> None:
         other = make(FINDING, id='left-out', fingerprint='deps/pip/other')

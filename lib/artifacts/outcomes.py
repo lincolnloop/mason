@@ -120,8 +120,11 @@ def validate(artifact: Any) -> list[str]:
 
 
 def _check_pr(checker: Checker, value: Any, path: str) -> None:
-    if checker.object(value, path, PR_FIELDS):
+    # `workflow` came in 0.8, with the major upgrades; earlier outcomes have only the upgrades'.
+    if checker.object(value, path, PR_FIELDS, optional=('workflow',)):
         checker.integer(value.get('number'), f'{path}.number', minimum=1)
+        if 'workflow' in value:
+            checker.string(value.get('workflow'), f'{path}.workflow')
         checker.choice(value.get('state'), f'{path}.state', PR_STATES)
         checker.timestamp(value.get('created_at'), f'{path}.created_at')
         checker.timestamp(value.get('decided_at'), f'{path}.decided_at', nullable=True)
@@ -202,6 +205,7 @@ def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> d
     opened_at = change.get('head_sha') if change else None
     return {
         'number': raw['number'],
+        **({'workflow': raw['workflow']} if raw.get('workflow') else {}),
         'url': raw['url'],
         'title': raw['title'],
         'state': state,

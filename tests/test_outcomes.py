@@ -592,6 +592,25 @@ class ArtifactTests(unittest.TestCase):
         self.assertIn('### Proposed changes to the workflow', body)
         self.assertEqual(embed.extract(body), [])  # the outcomes are kept in the store
 
+    def test_major_upgrades_are_marked(self) -> None:
+        result = build(raw_prs=[
+            raw_pr(40, 'MERGED', workflow='dependency-upgrades'),
+            raw_pr(41, 'OPEN', workflow='dependency-major-upgrades',
+                   headRefName='dependency-major-upgrades-20261011-090000'),
+        ])  # fmt: skip
+        self.assertEqual(outcomes.validate(result), [])
+        self.assertEqual(
+            [pr['workflow'] for pr in result['prs']],
+            ['dependency-upgrades', 'dependency-major-upgrades'],
+        )
+        body = render.retrospective_body(result, [], RETRO_RUN)
+        self.assertIn('2 upgrade PRs (1 of them major upgrades): 1 merged', body)
+        self.assertIn('| PR | Upgrade | Started by |', body)
+        self.assertIn('| #41 | Major |', body)
+        self.assertIn('| #40 | Easy |', body)
+        bad = {**result, 'prs': [{**result['prs'][0], 'workflow': 3}]}
+        self.assertTrue(any('$.prs[0].workflow' in e for e in outcomes.validate(bad)))
+
     def test_report_with_no_prs(self) -> None:
         body = render.retrospective_body(build(), [], RETRO_RUN)
         self.assertIn('No upgrade PRs in this period. 0 alerts fixed', body)

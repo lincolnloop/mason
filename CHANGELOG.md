@@ -5,6 +5,10 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- dependency-retrospective judges the major upgrade pull requests as well as the easy ones:
+  `mason collect-outcomes` collects both workflows' PRs, each with the workflow that opened it
+  (`prs[].workflow`, a new optional field in `outcomes/2`), and the report marks which were
+  major upgrades.
 - `mason doctor` checks the agent's sign-in, says when it expires, and warns from three days
   before, so scheduled runs don't stop waiting on authentication.
 - `mason inbox` lists critical findings no enabled workflow acts on, such as an error that needs

@@ -16,12 +16,6 @@ milestone leaves this page.
 What a developer running the workflows every day needs: fixes out faster, and one place that
 says what needs them.
 
-- **The retrospective judges the major upgrades too.** `dependency-retrospective` collects only
-  `dependency-upgrades` pull requests, so those from `dependency-major-upgrades` are missing from
-  its judgments: whether they merged unchanged, how long review took, whether their alerts
-  closed. Its time to fix already counts them, from the alert history. It should collect both
-  workflows' pull requests and say which each came from, since a major upgrade's review is
-  expected to take longer.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file. Needs research first: whether the agent can renew its sign-in from the keyring without a
   long-lived token. (`mason doctor` already warns before a sign-in expires.)

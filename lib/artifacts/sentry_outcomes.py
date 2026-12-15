@@ -113,6 +113,7 @@ def build(
     prs = []
     for raw in raw_prs:
         record = outcomes.pr_record(raw, until, policy)
+        record.pop('workflow', None)  # sentry-outcomes/2 has none: the class says more
         if not outcomes.in_period(record, since):
             continue
         prs.append(

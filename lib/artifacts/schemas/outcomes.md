@@ -37,6 +37,7 @@ names are sent to the registries.
   "prs": [
     {
       "number": 40,
+      "workflow": "dependency-upgrades",
       "url": "https://github.com/example-org/example-app/pull/40",
       "title": "Security upgrades",
       "state": "merged",
@@ -186,7 +187,8 @@ names are sent to the registries.
 | `run` | The retrospective run that collected it. |
 | `period` | `since` to `until`. `since` defaults to `period_days` before now; a retrospective passes the end of the previous one, so periods don't overlap or leave gaps. |
 | `policy` | The targets it was judged against, from `[dependency-retrospective]` and `[limits]`. |
-| `prs[]` | Every upgrade PR open during the period, or opened, merged or closed in it. |
+| `prs[]` | Every upgrade PR open during the period, or opened, merged or closed in it, from `dependency-upgrades` or `dependency-major-upgrades`. |
+| `prs[].workflow` | The workflow that opened it. Optional: outcomes collected before 0.8 have none, and hold only `dependency-upgrades` PRs. Added without a new version, as an optional field. |
 | `prs[].edited` | `true` if the PR's head moved after it was opened (`change.head_sha`): someone pushed to it, and for a merged PR, changed it before merging. `null` if the store holds no change for the PR. |
 | `prs[].ci` | Check names by result: `passed`, `failed`, `pending`. |
 | `prs[].comments` | What people said, as comments or reviews (`kind`), oldest first, up to 2,000 characters each. What mason posted is not included here; a stopped run's comment is in `stopped_runs`. |

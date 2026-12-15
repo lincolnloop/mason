@@ -1,9 +1,9 @@
 ---
 name: dependency-retrospective
-description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades: a script collects what happened to the upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skill classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skill as findings, which a person approves one by one for skill-changes to make.'
-version: 1.9.2
+description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades and dependency-major-upgrades: a script collects what happened to their upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skills classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skills as findings, which a person approves one by one for skill-changes to make.'
+version: 1.10.0
 metadata:
-  mason-requires: '>=0.7,<0.9'
+  mason-requires: '>=0.8,<0.9'
   mason-task: 'Run the dependency retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
@@ -14,11 +14,11 @@ metadata:
 
 # Dependency retrospective
 
-The outer loop over `dependency-upgrades`. That skill opens upgrade PRs. This one looks at what
-happened to them, and to the project's alerts, over a period, and asks three questions:
+The outer loop over `dependency-upgrades` and `dependency-major-upgrades`. Those skills open
+upgrade PRs, easy and major. This one looks at what happened to them, and to the project's alerts, over a period, and asks three questions:
 
 1. **Process:** are alerts fixed fast enough, and if not, where do they wait?
-2. **The skill:** did `dependency-upgrades` classify and verify correctly? People's edits, CI
+2. **The skills:** did the upgrade skills classify and verify correctly? People's edits, CI
    failures, closed PRs and reverts say where it didn't.
 3. **The project:** which packages are stale, deprecated or abandoned, or keep producing alerts?
 
@@ -110,9 +110,13 @@ something should change. Good news needs no finding; the report's tables show it
   - **No run picked it up.** No upgrade PR covers the alert, and no stopped run listed it:
     runs aren't frequent enough.
   - **The PR waited.** Merged PRs have a high `days_open`, there are `stopped_runs`, or PRs
-    are `stale`: review is the bottleneck, not the runs.
+    are `stale`: review is the bottleneck, not the runs. Judge the major upgrades
+    (`workflow: dependency-major-upgrades`) apart from the easy ones: a major upgrade changes
+    code and is expected to take longer to review, but not past its alerts' target.
   - **It wasn't easy.** The alert's package was left out of the PR as an EOL line, a major bump
-    or a blocked range (the PR's `findings.left_out`): it needs planned work.
+    or a blocked range (the PR's `findings.left_out`): it needs planned work. For a critical or
+    high alert, a major upgrade PR should follow once a person approves it: if none did, say
+    whether the approval or the run is what waited.
   - **It was fixed some other way.** `fixed` is well above `fixed_by_upgrade_prs`: the
     workflow isn't where the fixing happens.
 - `moved` alerts were closed without being fixed: the same advisory is still open on another
@@ -121,9 +125,10 @@ something should change. Good news needs no finding; the report's tables show it
 - Name the cause in the finding (`fingerprint: process/<cause>`), with the alert and PR numbers
   that show it.
 
-### The skill: did `dependency-upgrades` get it right?
+### The skills: did `dependency-upgrades` and `dependency-major-upgrades` get it right?
 
-For each upgrade PR in the period, look at what people did with it:
+For each upgrade PR in the period, look at what people did with it. `workflow` says which skill
+opened it; a finding about it names that skill:
 
 - **CI failed** (`ci.failed`): read the failing check's output. Was a package classified as
   easy that wasn't, or did a check that ran locally miss something CI caught?
@@ -133,7 +138,7 @@ For each upgrade PR in the period, look at what people did with it:
 - **Closed without merging:** read `comments` for the reason.
 - **Reverted** (`reverts`): which package, and what had the upgrade PR said about it?
 
-A finding here is a `skill_change`: a specific change to `skills/dependency-upgrades/SKILL.md`
+A finding here is a `skill_change`: a specific change to `skills/<that skill>/SKILL.md`
 or `docs/method.md` in mason's repository, with the reason. **The evidence bar:** the same problem in at least two
 PRs, or one revert or CI failure clearly caused by the skill's method. A single reviewer's
 preference is not enough. The skill is shared by every project that uses this repository, so the change must
