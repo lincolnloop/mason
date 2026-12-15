@@ -36,8 +36,6 @@ from . import (
     projects,
     render,
     results,
-    review_context,
-    review_outcomes,
     run,
     rundue,
     runner,
@@ -45,7 +43,6 @@ from . import (
     schedules,
     skills,
     targets,
-    validate,
     version,
     workspace,
 )
@@ -64,13 +61,6 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('input', type=Path, nargs='?', help='unified diff (default: stdin)')
     cmd.add_argument('-o', '--output', type=Path)
 
-    cmd = commands.add_parser(
-        'review-context', help='gather what code-review needs about a PR into a directory'
-    )
-    cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
-    cmd.add_argument('--pr', type=int, required=True)
-    cmd.add_argument('--dir', type=Path, required=True, help='the run directory to write into')
-
     cmd = commands.add_parser('render-review', help='render a review as a comment or API payload')
     cmd.add_argument('file', type=Path)
     cmd.add_argument('--diff', type=Path, required=True)
@@ -79,29 +69,6 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument(
         '--payload', action='store_true', help='emit the pulls/{n}/reviews API JSON instead'
     )
-    cmd.add_argument('-o', '--output', type=Path)
-
-    cmd = commands.add_parser(
-        'collect-review-outcomes',
-        help="what happened to code-review's findings over a period, as review-outcomes/1",
-    )
-    cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
-    cmd.add_argument('--run', type=Path, required=True, help="the collecting run's run.json")
-    cmd.add_argument(
-        '--since', help='start of the period (ISO date or time); default period_days ago'
-    )
-    cmd.add_argument(
-        '--period', help="a calendar period to cover, e.g. 2026-10 (default: the run's own)"
-    )
-    cmd.add_argument('-o', '--output', type=Path)
-
-    cmd = commands.add_parser(
-        'render-review-retrospective', help='render review outcomes and findings as a report'
-    )
-    cmd.add_argument('outcomes', type=Path, help='collect-review-outcomes output')
-    cmd.add_argument('--run', type=Path, required=True, help="the run's run.json")
-    cmd.add_argument('--findings', type=Path, nargs='*', default=[], help='the findings files')
-    cmd.add_argument('--title', action='store_true', help='print only the title')
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser('render-change', help='render a change as a pull request body')
@@ -137,7 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser(
         'schema', help="print a schema's page: what each field of an artifact means"
     )
-    cmd.add_argument('name', nargs='?', help='e.g. dependency-report or finding; omit to list them')
+    cmd.add_argument('name', nargs='?', help='e.g. finding or run; omit to list them')
 
     cmd = commands.add_parser(
         'post-discussion',
@@ -152,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
         'run-start', help="create a run's directory and record; prints dir, id and branch"
     )
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
-    cmd.add_argument('workflow', help='e.g. dependency-upgrades')
+    cmd.add_argument('workflow', help='the workflow: its skill name')
     cmd.add_argument(
         '--period', help='the period it is for (default: MASON_PERIOD, or from the schedule)'
     )
@@ -530,7 +497,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser('lock', help='take or release the one-run-at-a-time lock')
     cmd.add_argument('action', choices=('acquire', 'release'))
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
-    cmd.add_argument('workflow', help='e.g. dependency-upgrades')
+    cmd.add_argument('workflow', help='the workflow: its skill name')
 
     handlers = {**COMMANDS, **packs.add_commands(commands)}
     args = parser.parse_args(argv)
@@ -557,27 +524,6 @@ def _annotate(args: argparse.Namespace) -> str:
     return diff.annotate(command.read(args.input) if args.input else sys.stdin.read())
 
 
-def _review_context(args: argparse.Namespace) -> str:
-    try:
-        repo = project.load(args.project)['repo']['name']
-    except project.ConfigError as exc:
-        raise Refused(str(exc)) from exc
-    args.dir.mkdir(parents=True, exist_ok=True)
-    try:
-        context = review_context.fetch(
-            repo, args.pr, args.dir, command.store_name(args.project, repo)
-        )
-    except (collect.CollectError, ValueError, KeyError) as exc:
-        raise Refused(str(exc)) from exc
-    summary = {
-        key: context[key]
-        for key in ('pr', 'state', 'draft', 'head_sha', 'already_reviewed', 'delta')
-    }
-    summary['previous_review'] = bool(context['previous_review'])
-    summary['files'] = [str(args.dir / name) for name in sorted(p.name for p in args.dir.iterdir())]
-    return json.dumps(summary, indent=2) + '\n'
-
-
 def _render_review(args: argparse.Namespace) -> str:
     (review,) = command.load(args.file, diff_file=args.diff, schema='review/1')
     (record,) = command.load(args.run, schema='run/1')
@@ -588,40 +534,6 @@ def _render_review(args: argparse.Namespace) -> str:
             payload = render.review_payload(review, record, args.inline)
             return json.dumps(payload, indent=2) + '\n'
         return render.review_comment(review, record, args.inline)
-    except ValueError as exc:
-        raise Refused(str(exc)) from exc
-
-
-def _collect_review_outcomes(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
-    try:
-        config = project.load(args.project, 'code-review-retrospective')
-    except project.ConfigError as exc:
-        raise Refused(str(exc)) from exc
-    since, until = command.period(args, config['code-review-retrospective']['period_days'])
-    try:
-        repo = config['repo']['name']
-        result = review_outcomes.collect(
-            repo, record, since, until, store=command.store_name(args.project, repo)
-        )
-    except (collect.CollectError, ValueError, KeyError) as exc:
-        raise Refused(str(exc)) from exc
-    errors = validate(result)
-    if errors:
-        raise Refused('\n'.join(['the collected outcomes are invalid:', *errors]))
-    return json.dumps(result, indent=2, ensure_ascii=False) + '\n'
-
-
-def _render_review_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = command.load(args.outcomes, schema='review-outcomes/1')
-    if args.title:
-        return render.review_retrospective_title(collected) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
-    if collected['run'] != record['id']:
-        raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
-    try:
-        return render.review_retrospective_body(collected, findings, record)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
 
@@ -1330,7 +1242,7 @@ def _save_result(args: argparse.Namespace) -> str:
 def _result(value: str, repo: str) -> results.Result:
     workflow, _, key = value.partition('/')
     if not key:
-        raise Refused(f'{value}: give <workflow>/<key>, e.g. dependency-report/2026-10')
+        raise Refused(f'{value}: give <workflow>/<key>, e.g. <workflow>/2026-10')
     try:
         return results.load(repo, workflow, key)
     except results.ResultError as exc:
@@ -1922,10 +1834,7 @@ COMMANDS = {
     'render-change': _render_change,
     'annotate-diff': _annotate,
     'open-findings': _open_findings,
-    'review-context': _review_context,
     'render-review': _render_review,
-    'collect-review-outcomes': _collect_review_outcomes,
-    'render-review-retrospective': _render_review_retrospective,
     'run-start': _run_start,
     'schema': _schema,
     'source': _source,

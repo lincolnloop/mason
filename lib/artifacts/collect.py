@@ -32,7 +32,7 @@ def gh(*args: str) -> str:
 
 def upgrade_prs(
     repo: str,
-    workflow: str | Sequence[str] = 'dependency-upgrades',
+    workflow: str | Sequence[str],
     store: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:

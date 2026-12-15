@@ -418,7 +418,7 @@ def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
         return (), ()
     workflows, colon, kinds = text.partition(':')
     names, wanted = _list(workflows), _list(kinds)
-    hint = "e.g. 'sentry-errors: code_fix'"
+    hint = "e.g. 'triage: code_fix'"
     if not colon or not names or not wanted:
         raise SkillError(f'mason-acts-on: <workflow>[, ...]: <finding kind>[, ...] ({hint})')
     if bad := [n for n in names if not WORKFLOW_NAME.fullmatch(n)]:

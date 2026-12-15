@@ -153,7 +153,15 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 - **mason adds what it brings:** its commands to `mason`, its schemas to `mason validate` and
   `mason schema`. A pack that can't be loaded doesn't break mason: `mason doctor` reports it,
   and checks each pack is for this mason.
-- **The engine never imports a pack,** and a test holds it to that. A pack uses the engine's
+- **The engine never imports a pack, nor names a pack's workflow** in what it runs, and tests
+  hold it to both. What every workflow may publish stays the engine's: `change/1` is the
+  `pull-request` target's contract and `review/1` the `review` target's, so the commands that
+  make them (`render-change`, `render-review`, `annotate-diff`) are generic.
+- **A pack whose skills need only mason's generic commands is skills alone,** with no package:
+  `assessment` and `notes` keep their analyses with `mason note`.
+- **What acts on every pack stays in mason:** the store, publishing, the inbox, scheduling, the
+  generic commands, and `skill-changes`, which makes the changes every pack's retrospective
+  proposes. A pack uses the engine's
   public modules: `command` for what every command shares (errors, loading artifacts, the
   project, a retrospective's period), `checker` for validating its schemas, and `render`,
   `collect` and `pr_records` for what every workflow's output shares.
@@ -164,6 +172,7 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 
 | Pack | Skills | Schemas | Commands |
 |---|---|---|---|
+| `code-review` (`mason_code_review`) | `code-review`, `code-review-retrospective` | `review-outcomes/1` | `review-context`, `collect-review-outcomes`, `render-review-retrospective` |
 | `sentry` (`mason_sentry`) | `sentry-errors`, `sentry-fixes`, `sentry-retrospective` | `sentry-outcomes/2` | `sentry-issues`, `sentry-event`, `render-triage`, `collect-sentry-outcomes`, `render-sentry-retrospective` |
 | `dependencies` (`mason_dependencies`) | `dependency-assessment`, `dependency-upgrades`, `dependency-major-upgrades`, `dependency-report`, `dependency-retrospective` | `assessment/1`, `dependency-report/1`, `outcomes/2` | `alerts`, `build-assessment`, `check-assessment`, `render-assessment`, `render-assessment-comment`, `hand-upgrades`, `deps-diff`, `alerts-closed`, `render-stopped`, `collect-report`, `render-report`, `collect-outcomes`, `render-retrospective` |
 
@@ -251,3 +260,6 @@ mason run dependency-report --project acme/app --unattended # headless
    adds one to mason's environment. mason's own packs are separate packages in its repository,
    rather than parts of the engine, so moving one to its own repository is a move, not a
    rename.
+7. **`review/1` and `change/1` are the engine's,** though one workflow each writes them today.
+   They are what the `review` and `pull-request` targets post, so any pack can publish a review
+   or a change without depending on another pack.

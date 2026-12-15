@@ -3,9 +3,11 @@
 import unittest
 from datetime import UTC, datetime
 
+from mason_code_review import render as review_render
+from mason_code_review import review_context, review_outcomes
 from mason_dependencies import render as dependency_render
 
-from artifacts import embed, posts, render, review_context, review_outcomes
+from artifacts import embed, posts, render
 
 from .fixtures import (
     DIFF,
@@ -293,7 +295,7 @@ class OutcomeTests(unittest.TestCase):
             source={'process': 'code-review-retrospective', 'refs': ['#7']},
             evidence=[{'ref': '#7', 'note': 'F2 untouched', 'status': 'verified'}],
         )
-        body = render.review_retrospective_body(result, [skill_change], RETRO_RUN)
+        body = review_render.review_retrospective_body(result, [skill_change], RETRO_RUN)
         self.assertTrue(body.startswith('**Code review retrospective: November 2026.**'))
         self.assertIn('1 review on 1 PR, with 2 findings.', body)
         self.assertIn('| correctness | 1 | 1 | 0 | 0 | 0 | 0 |', body)

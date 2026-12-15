@@ -1,14 +1,14 @@
 """Artifact contracts.
 
+The engine's, which any workflow may use:
+
 - `finding`: one thing a workflow found.
-- `change`: the pull request it opens.
-- `review`: a review of a pull request.
+- `change`: the pull request it opens (the `pull-request` target's contract).
+- `review`: a review of a pull request (the `review` target's contract).
 - `run`: who started a run, where, and how it ended.
-- `outcomes`, `review-outcomes`, `sentry-outcomes`: what happened afterwards, for a
-  retrospective.
-- `assessment`: every open alert, and what was decided about it.
-- `dependency-report`: a month's vulnerability figures, for the people the project answers to.
 - `result`: what a run leaves for mason to keep (`keep.py`).
+
+and each installed pack's (packs.py).
 
 Each module has `SCHEMA` (the value of the artifact's `schema` field) and `validate(artifact)`,
 which returns a list of errors, empty when the artifact is valid. A review is validated against
@@ -22,7 +22,6 @@ from . import (
     finding,
     keep,
     review,
-    review_outcomes,
     run,
 )
 
@@ -30,7 +29,6 @@ VALIDATORS = {
     finding.SCHEMA: finding.validate,
     change.SCHEMA: change.validate,
     run.SCHEMA: run.validate,
-    review_outcomes.SCHEMA: review_outcomes.validate,
     keep.SCHEMA: keep.validate,
 }
 

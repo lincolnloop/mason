@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from . import collect, diff, posts
+from artifacts import collect, diff, posts
 
 # `gh pr view --json` has no base commit in every gh version, so it is read from the REST API.
 PR_FIELDS = (

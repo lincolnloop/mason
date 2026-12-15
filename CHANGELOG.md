@@ -11,6 +11,11 @@ its skills from the same tag: each skill states the mason versions it works with
   move out of the engine into `mason_dependencies`, installed with mason as before, so nothing
   changes for a developer. Every skill now runs under 0.9.
 - The Sentry workflows are the second pack, `mason_sentry`.
+- The code review workflows are the third, `mason_code_review`. `review/1` stays mason's, as the
+  contract of the `review` publish target, with `render-review` and `annotate-diff`.
+- The engine names none of its packs' workflows, and a test holds it to that. Help text gives
+  generic examples, and `mason config`'s note on an unsupported lockfile names the lockfiles
+  read rather than a workflow.
 - Fixed: `mason render-sentry-retrospective` refused every outcomes file, since it expected
   `sentry-outcomes/1` after the schema had moved to `/2`.
 

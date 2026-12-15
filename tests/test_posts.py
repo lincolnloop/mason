@@ -133,7 +133,7 @@ class ReaderTests(Store):
             {'headRefName': 'someone-else', 'body': 'Unrelated', 'comments': []},
         ]
         with mock.patch.object(collect, 'gh', lambda *args: json.dumps(listed)):
-            found = collect.upgrade_prs(REPO, env=self.env)
+            found = collect.upgrade_prs(REPO, 'dependency-upgrades', env=self.env)
         self.assertEqual(
             [pr['headRefName'] for pr in found], [p['headRefName'] for p in listed[:2]]
         )

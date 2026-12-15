@@ -19,20 +19,11 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 
 ### Packs
 
-The pack format and the `dependencies` and `sentry` packs are built (`packaging.md` §4.5).
-Still to do:
+The pack format and mason's packs (`dependencies`, `sentry`, `code-review`) are built, and the
+engine names no workflow (`packaging.md` §4.5). Still to do:
 
-- **The code review pack,** moved out of the engine as the others were: its commands
-  (`review-context`, `annotate-diff`, `render-review`, `collect-review-outcomes`,
-  `render-review-retrospective`), schemas (`review/1`, `review-outcomes/1`) and code
-  (`review.py`, `review_context.py`, `review_outcomes.py`, `diff.py`, and its renderers).
-- **The engine names no workflow,** once they are out: what it still knows of one (the Sentry
-  settings `mason config` reads, the workflow names in its help text and examples) moves into
-  the workflow's declarations or its pack, and a test keeps the engine from naming any.
-  `skill-changes` stays in mason, since it acts on every pack's retrospective, as do the store,
-  publishing, the inbox, scheduling and the generic commands.
-- **Detectors from packs** (an open question below): the dependency settings' detectors are
-  still the engine's.
+- **Detectors from packs** (an open question below): the dependency settings' detectors, which
+  read lockfiles, are still the engine's.
 - **mason's own packs move to their own repositories** (dependencies, Sentry, code review,
   assessment) once their commands and schemas stop changing every release. Until then they ship
   with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's

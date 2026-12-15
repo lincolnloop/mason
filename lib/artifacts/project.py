@@ -301,7 +301,7 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
     for section in sorted(set(file_config) - set(sections) - known):
         resolved.notes.append(f'[{section}] is for no installed workflow, so it is not read')
     for path in detect.unsupported_lockfiles(detect.tracked_files(project)):
-        resolved.notes.append(f'{path}: not read; dependency-upgrades supports pip-compile and npm')
+        resolved.notes.append(f'{path}: not read; only pip-compile and npm lockfiles are')
     return resolved
 
 

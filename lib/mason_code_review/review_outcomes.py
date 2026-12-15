@@ -19,10 +19,12 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from . import collect as fetch
-from . import render, review_context
-from .checker import ENVELOPE_FIELDS, Checker, check_envelope
-from .run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import collect as fetch
+from artifacts import render
+from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+
+from . import review_context
 
 SCHEMA = 'review-outcomes/1'
 PR_FIELDS = 'number,title,url,state,createdAt,mergedAt,closedAt,headRefOid,comments,reviews'

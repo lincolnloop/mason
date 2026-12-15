@@ -2,6 +2,7 @@
 
 import ast
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -27,6 +28,30 @@ class BoundaryTests(unittest.TestCase):
                 for name in names:
                     with self.subTest(module=path.name, imports=name):
                         self.assertNotIn(name.split('.')[0], PACKS)
+
+    def test_the_engine_names_no_packs_workflow(self) -> None:
+        # In what it runs, that is: a docstring or a comment may use one as an example.
+        workflows = [skill for pack in packs.installed().packs for skill in pack.skills]
+        named = re.compile(r'(?<![\w-])(' + '|'.join(map(re.escape, workflows)) + r')(?![\w-])')
+        for path in sorted(ENGINE.glob('*.py')):
+            tree = ast.parse(path.read_text(encoding='utf-8'))
+            docstrings = {
+                id(node.body[0].value)
+                for node in ast.walk(tree)
+                if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef)
+                and node.body
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+            }
+            for node in ast.walk(tree):
+                if (
+                    isinstance(node, ast.Constant)
+                    and isinstance(node.value, str)
+                    and id(node) not in docstrings
+                    and (found := named.search(node.value))
+                ):
+                    with self.subTest(module=path.name, line=node.lineno):
+                        self.fail(f'names {found.group(1)}: {node.value[:80]!r}')
 
     def test_each_pack_in_this_repository_is_declared(self) -> None:
         declared = {pack.name for pack in packs.installed().packs}

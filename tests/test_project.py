@@ -217,7 +217,7 @@ class ResolveTests(unittest.TestCase):
         self.git('add', 'uv.lock')
         self.assertEqual(
             project.resolve(self.repo).notes,
-            ['uv.lock: not read; dependency-upgrades supports pip-compile and npm'],
+            ['uv.lock: not read; only pip-compile and npm lockfiles are'],
         )
 
     def test_toml_is_a_valid_starting_file(self) -> None:
