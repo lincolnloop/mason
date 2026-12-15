@@ -74,7 +74,8 @@ Then:
    `mason skills list [--global]` shows what is installed. To work on mason itself, install from
    your checkout instead: `uv tool install --editable path/to/mason` and
    `mason skills install path/to/mason`.
-2. **Check the prerequisites.** `doctor` reports any missing tool, login or token. Add
+2. **Check the prerequisites.** `doctor` reports any missing tool, login or token, and when the
+   agent's sign-in expires, warning from three days before. Add
    `--workflow <name>` to check a workflow's tokens, and `--unattended` for a scheduled run's.
    ```sh
    mason doctor

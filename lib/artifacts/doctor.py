@@ -5,12 +5,14 @@ Every check is reported, not just the first failure, so one run of `artifact doc
 everything that needs fixing. Token values are never read beyond whether they are set.
 """
 
+import json
 import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from . import skills
 
@@ -130,6 +132,49 @@ def check_gh_auth(which: Which = shutil.which, run: Run = _run) -> Check:
     return Check('gh auth', OK, 'logged in')
 
 
+# How long before the agent's sign-in expires `mason doctor` starts warning: long enough to
+# sign in again before a weekend's scheduled runs need it.
+EXPIRY_WARNING = timedelta(days=3)
+
+
+def check_claude_auth(
+    env: dict[str, str],
+    which: Which = shutil.which,
+    run: Run = _run,
+    now: datetime | None = None,
+) -> Check | None:
+    """Whether the agent is signed in, and for how long: an interactive sign-in expires, and
+    the scheduled runs stop with it. None when there is nothing to check: the agent isn't
+    installed (its tool check says so), or a long-lived token is set, which it uses instead."""
+    if which('claude') is None or any(env.get(name) for name in CLAUDE_TOKENS):
+        return None
+    status, output = run(['claude', 'auth', 'status', '--json'])
+    try:
+        data = json.loads(output) if status == 0 else {}
+    except json.JSONDecodeError:
+        data = {}
+    if not isinstance(data, dict) or not data.get('loggedIn'):
+        return Check('claude auth', FAIL, 'not signed in: run `claude auth login`')
+    try:
+        expires = datetime.fromisoformat(str(data['loginExpiresAt']).replace('Z', '+00:00'))
+    except (KeyError, ValueError):
+        return Check('claude auth', OK, 'signed in')
+    left = expires - (now or datetime.now(UTC))
+    when = f'{expires.astimezone():%Y-%m-%d %H:%M}'
+    if left <= timedelta(0):
+        return Check('claude auth', FAIL, f'the sign-in expired at {when}: run `claude auth login`')
+    if left <= EXPIRY_WARNING:
+        hours = int(left.total_seconds() // 3600)
+        within = f'{hours} hours' if hours < 48 else f'{hours // 24} days'
+        return Check(
+            'claude auth',
+            WARN,
+            f'the sign-in expires in {within} ({when}): sign in again (`claude auth login`) '
+            'before then, or scheduled runs wait on authentication',
+        )
+    return Check('claude auth', OK, f'signed in until {when}')
+
+
 def check_tokens(
     names: Sequence[str], env: dict[str, str], unattended: bool = False
 ) -> list[Check]:
@@ -163,6 +208,7 @@ def run_checks(
         check_python(),
         check_command(which),
         check_gh_auth(which, run),
+        *([signed_in] if (signed_in := check_claude_auth(env, which, run)) else []),
         *check_tokens(tokens, env, unattended),
     ]
 

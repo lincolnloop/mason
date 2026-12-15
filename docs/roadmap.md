@@ -17,8 +17,8 @@ What a developer running the workflows every day needs: fixes out faster, and on
 says what needs them.
 
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
-  file; `mason doctor` warns before a sign-in expires. Needs research first: whether the agent
-  can renew its sign-in from the keyring without a long-lived token.
+  file. Needs research first: whether the agent can renew its sign-in from the keyring without a
+  long-lived token. (`mason doctor` already warns before a sign-in expires.)
 - **Escalating what has a deadline,** such as a critical alert heading past its target or a run
   that keeps failing, by a low-noise channel (email, a direct message), with a keyring-held
   credential.

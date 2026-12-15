@@ -671,6 +671,9 @@ A scheduler only needs to start mason regularly. mason decides what is due:
   keyring is still locked, just after login, or after the agent's sign-in has expired, starts
   nothing: the periods stay due rather than failing, and `mason inbox` says the project's
   scheduled runs are waiting on authentication until a later start finds both signed in.
+  `mason doctor` says when the agent's sign-in expires, and warns from three days before, so
+  it can be renewed before a weekend's runs need it; with a long-lived token set
+  (`CLAUDE_CODE_OAUTH_TOKEN`), there is no sign-in to expire.
 - **What it reports is what the run recorded,** not how the agent exited: `done` or `nothing to
   do`, with the run's id; `failed`, when the run recorded that it failed, ended without
   recording how, or never started. An agent can exit cleanly from a run that failed, or fail

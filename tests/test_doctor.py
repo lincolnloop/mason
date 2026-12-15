@@ -1,8 +1,10 @@
+import json
 import os
 import subprocess
 import sys
 import unittest
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from artifacts import doctor
 
@@ -126,6 +128,40 @@ class OtherCheckTests(unittest.TestCase):
         self.assertTrue(text.endswith('1 failed, 1 warnings\n'))
         self.assertTrue(doctor.failed(checks))
         self.assertFalse(doctor.failed(checks[:2]))
+
+
+class ClaudeAuthTests(unittest.TestCase):
+    now = datetime(2026, 12, 15, 12, tzinfo=UTC)
+
+    def check(self, status: int, output: str, env: dict[str, str] | None = None):
+        run = runner({'claude auth status --json': (status, output)})
+        return doctor.check_claude_auth(env or {}, which_of('claude'), run, self.now)
+
+    def status(self, expires: str) -> str:
+        return json.dumps({'loggedIn': True, 'loginExpiresAt': expires})
+
+    def test_how_long_the_sign_in_lasts(self) -> None:
+        self.assertEqual(self.check(0, self.status('2026-12-30T00:00:00Z')).status, doctor.OK)
+        soon = self.check(0, self.status('2026-12-17T00:00:00.5Z'))
+        self.assertEqual(soon.status, doctor.WARN)
+        self.assertIn('expires in 36 hours', soon.detail)
+        self.assertIn(
+            'expires in 2 days', self.check(0, self.status('2026-12-18T00:00:00Z')).detail
+        )
+        gone = self.check(0, self.status('2026-12-15T11:00:00Z'))
+        self.assertEqual(gone.status, doctor.FAIL)
+        self.assertIn('expired', gone.detail)
+
+    def test_signed_out_or_unreadable(self) -> None:
+        for status, output in ((0, '{"loggedIn": false}'), (1, ''), (0, 'not json'), (0, '[]')):
+            with self.subTest(output=output):
+                self.assertEqual(self.check(status, output).status, doctor.FAIL)
+        signed_in = self.check(0, '{"loggedIn": true}')  # no expiry given
+        self.assertEqual(signed_in.status, doctor.OK)
+
+    def test_nothing_to_check(self) -> None:
+        self.assertIsNone(self.check(1, '', {'CLAUDE_CODE_OAUTH_TOKEN': 'x'}))
+        self.assertIsNone(doctor.check_claude_auth({}, which_of(), runner({}), self.now))
 
 
 class CliTests(unittest.TestCase):

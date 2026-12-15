@@ -5,6 +5,8 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- `mason doctor` checks the agent's sign-in, says when it expires, and warns from three days
+  before, so scheduled runs don't stop waiting on authentication.
 - `mason inbox` lists critical findings no enabled workflow acts on, such as an error that needs
   analysis or a blocked upgrade with no tracked work, until a person dismisses them as dealt
   with (`mason dismiss <ref> --reason`). The README has recipes for showing the inbox at the
