@@ -591,7 +591,9 @@ mason schedule set acme/app dependency-report 'weekly mon'
 - **Changing a schedule records the date of the change** (`since`). Periods before it are judged
   by the old schedule, and periods from it by the new one, so switching from monthly to weekly
   doesn't mark the earlier weeks overdue. Periods count from that date, or from when the project
-  was added (`[project] added`); a project with neither has only its latest period judged.
+  was added (`[project] added`); a project with neither has only its latest period judged. None
+  counts from before the day this machine's state for the project began: deleting the state
+  resets the clock (`packaging.md` §6).
 - **A workflow scheduled `off`,** such as code review, which runs when asked to review a pull
   request, is never overdue.
 

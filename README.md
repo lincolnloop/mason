@@ -397,7 +397,8 @@ each of its periods is blocked until the other's periods inside it are done or s
 
 A report covers a period that has ended (October's is due on 2 November); a check runs once in
 each period. Periods count from when a project was added, or a schedule was changed, so changing
-monthly to weekly doesn't make earlier weeks overdue.
+monthly to weekly doesn't make earlier weeks overdue. Runs, locks and logs are disposable:
+deleting `~/.local/state/mason` resets the schedules' clock to that day, as a reinstall would.
 
 ## What mason keeps
 

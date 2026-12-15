@@ -34,6 +34,10 @@ DONE, SKIPPED, FAILED, DUE, OVERDUE, UPCOMING, BLOCKED = (
     'blocked',
 )
 SKIPS = 'skips.json'
+# The day this machine's record of a project began. The state is disposable: deleting it resets
+# the clock to that day, as a reinstall would, so periods before it aren't counted as missed. Empty for a
+# state directory that existed before the marker did, whose history counts from the start.
+STARTED = 'started'
 
 
 class LedgerError(Exception):
@@ -97,6 +101,32 @@ def facts(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> Fac
         s['period']: s['reason'] for s in read_skips(repo, env) if s.get('workflow') == workflow
     }
     return Facts(succeeded, failed, skipped, failures)
+
+
+def started(
+    repo: str, env: Mapping[str, str] | None = None, now: datetime | None = None
+) -> datetime | None:
+    """When the project's state began, marking it now if it has no record yet; None when it
+    began before mason marked it."""
+    state = paths.project_state(repo, env)
+    marker = state / STARTED
+    try:
+        text = marker.read_text(encoding='utf-8').strip()
+    except FileNotFoundError:
+        existed = state.is_dir() and any(state.iterdir())
+        # From the start of the day, as a project added today counts (project.added).
+        began = (
+            None
+            if existed
+            else datetime.combine((now or datetime.now()).date(), datetime.min.time())
+        )
+        state.mkdir(parents=True, exist_ok=True)
+        marker.write_text(began.isoformat() + '\n' if began else '', encoding='utf-8')
+        return began
+    try:
+        return datetime.fromisoformat(text) if text else None
+    except ValueError as exc:
+        raise LedgerError(f'{marker}: is not a time: {text!r}') from exc
 
 
 def read_skips(repo: str, env: Mapping[str, str] | None = None) -> list[dict[str, Any]]:
@@ -177,6 +207,11 @@ def history(
     else:
         latest = schedules.slots(schedule, spec.kind, start, now + timedelta(seconds=1))
         start = latest[-1].due if latest else start
+    if (reset := started(repo, env, now)) is not None:
+        # Nothing before this machine's record began counts: it was wiped, or never kept.
+        start = max(start, reset)
+        if start > now:
+            return planned, [], _following(schedule, spec.kind, now)
     inputs = _inputs(repo, spec, env)
     found = []
     for s in schedules.slots(schedule, spec.kind, start, now + timedelta(seconds=1)):
@@ -197,9 +232,12 @@ def history(
             found.append(Slot(s.key, s.due, DUE))
         else:
             found.append(Slot(s.key, s.due, OVERDUE))
-    upcoming = schedules.next_slot(schedule, spec.kind, now)
-    following = Slot(upcoming.key, upcoming.due, UPCOMING) if upcoming else None
-    return planned, found[-count:], following
+    return planned, found[-count:], _following(schedule, spec.kind, now)
+
+
+def _following(schedule: Any, kind: str, now: datetime) -> Slot | None:
+    upcoming = schedules.next_slot(schedule, kind, now)
+    return Slot(upcoming.key, upcoming.due, UPCOMING) if upcoming else None
 
 
 def _inputs(repo: str, spec: skills.Workflow, env: Mapping[str, str] | None):

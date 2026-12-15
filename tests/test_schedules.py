@@ -159,6 +159,12 @@ class Clean(unittest.TestCase):
         path.write_text(f'version = 1\n{text}')
         return path
 
+    def kept_since_the_start(self) -> None:
+        """This machine has kept the project's state from the start: its history counts."""
+        state = paths.project_state(REPO)
+        state.mkdir(parents=True, exist_ok=True)
+        (state / ledger.STARTED).write_text('')
+
     def record(
         self, period: str, outcome: str | None = None, stamp: str = '20261102-060000'
     ) -> Path:
@@ -257,6 +263,42 @@ class ScheduleSettingTests(Clean):
 
 
 class LedgerTests(Clean):
+    def test_wiping_the_state_resets_the_clock(self) -> None:
+        # Kept from the start, a month nothing ran for is overdue. A report is for the month
+        # before the one it runs in.
+        self.settings(
+            "[project]\nadded = 2025-01-01\n[schedule]\ndependency-report = 'monthly day 2 06:00'\n"
+        )
+        self.kept_since_the_start()
+        now = datetime(2026, 12, 15, 12)
+        _, found, _ = ledger.history(REPO, 'dependency-report', self.spec, now, count=2)
+        self.assertEqual(
+            [(s.key, s.state) for s in found], [('2026-10', 'overdue'), ('2026-11', 'overdue')]
+        )
+        # Wiped, as a reinstall would: the clock starts again today, and nothing is missed.
+        shutil.rmtree(paths.state_home())
+        _, found, following = ledger.history(REPO, 'dependency-report', self.spec, now, count=2)
+        self.assertEqual(found, [])
+        self.assertEqual(following.key, '2026-12')  # due 2 January
+        self.assertEqual(ledger.started(REPO), datetime(2026, 12, 15))
+        # From then on, a period nothing ran for is missed as before.
+        later = datetime(2027, 1, 20, 12)
+        _, found, _ = ledger.history(REPO, 'dependency-report', self.spec, later, count=2)
+        self.assertEqual([(s.key, s.state) for s in found], [('2026-12', 'overdue')])
+
+    def test_state_from_before_the_marker_keeps_its_history(self) -> None:
+        self.settings('[project]\nadded = 2025-01-01\n')
+        self.record('2026-10', 'done', '20261102-060000')
+        self.assertIsNone(ledger.started(REPO, now=datetime(2026, 12, 15)))
+        self.assertEqual((paths.project_state(REPO) / ledger.STARTED).read_text(), '')
+
+    def test_a_marker_that_is_not_a_time(self) -> None:
+        state = paths.project_state(REPO)
+        state.mkdir(parents=True)
+        (state / ledger.STARTED).write_text('yesterday')
+        with self.assertRaisesRegex(ledger.LedgerError, "is not a time: 'yesterday'"):
+            ledger.started(REPO)
+
     def test_each_state(self) -> None:
         self.settings(
             "[project]\nadded = 2025-01-01\n[schedule]\ndependency-report = 'monthly day 2 06:00'\n"
@@ -287,6 +329,7 @@ class LedgerTests(Clean):
         self.assertEqual((following.key, following.due), ('2026-12', datetime(2027, 1, 2, 6)))
 
     def test_a_changed_schedule_starts_from_its_date(self) -> None:
+        self.kept_since_the_start()
         self.settings(
             "[schedule]\ndependency-report = { every = 'weekly mon', since = 2026-11-20 }\n"
         )
@@ -344,6 +387,7 @@ class RunDueTests(Clean):
         self.now = datetime(2026, 11, 25, 12)
 
     def test_catch_up(self) -> None:
+        self.kept_since_the_start()
         todo, notes = rundue.plan([REPO], now=self.now)
         planned = {(t.workflow, t.period): t.superseded for t in todo}
         # A check runs only its latest open period, superseding the rest; a report runs each.
@@ -399,6 +443,7 @@ class RunDueTests(Clean):
         )
 
     def test_superseded_periods_are_skipped_when_the_latest_succeeds(self) -> None:
+        self.kept_since_the_start()
         todo, _ = rundue.plan([REPO], now=self.now)
         lines = rundue.run_all(todo, self.starting('done'))
         line = next(x for x in lines if 'dependency-assessment 2026-11-25' in x)
@@ -407,6 +452,7 @@ class RunDueTests(Clean):
         self.assertEqual(reasons['2026-11-22'], 'superseded by the run for 2026-11-25')
 
     def test_what_the_run_recorded_not_how_the_agent_exited(self) -> None:
+        self.kept_since_the_start()
         todo, _ = rundue.plan([REPO], now=self.now)
         item = next(t for t in todo if t.workflow == 'dependency-assessment')
         for start, said in (
@@ -526,6 +572,7 @@ class ConsolidationTests(Clean):
         )
 
     def test_blocked_until_its_weeks_are_settled(self) -> None:
+        self.kept_since_the_start()
         now = datetime(2026, 12, 3, 12)
         _, found, _ = ledger.history(REPO, 'monthly-report', self.spec, now, count=1)
         self.assertEqual(found[0].state, 'blocked')

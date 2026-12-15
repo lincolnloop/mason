@@ -207,7 +207,15 @@ Per developer, outside every repository:
 
 - mason works in its own clone, never the developer's checkout, so a run can't disturb work in
   progress, and a developer doesn't need the project checked out at all.
-- Nothing here is needed by anyone else. Losing working files and logs loses no records.
+- **The state and the cache are disposable:** delete them, leave them out of a backup, or
+  ignore them. Nothing in them is needed by anyone else. mason clones a project again when it
+  next needs it.
+- **Deleting a project's state resets its schedule clock to that day,** as a reinstall would.
+  The ledger counts periods from the day the state began (a `started` marker), so the periods
+  before it aren't judged missed and `mason run-due` doesn't run them again. The history of
+  runs that kept no result, the periods skipped and the logs go with it. Results are kept
+  elsewhere, and a period that saved one still counts as done. A state directory from before
+  the marker has an empty one, and keeps its history.
 - **Results are records, and kept elsewhere:** in the store, by default
   `~/.local/share/mason/results/<group>/<name>/`, the master until the developer removes it;
   anything published is a copy of it (`workflows.md` §7).

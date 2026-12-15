@@ -17,6 +17,9 @@ its skills from the same tag: each skill states the mason versions it works with
   generic examples, and `mason config`'s note on an unsupported lockfile names the lockfiles
   read rather than a workflow.
 - `docs/packs.md`: how to write a pack, for anyone adding workflows to mason.
+- mason's state (runs, locks and logs) is disposable: deleting a project's state resets its
+  schedules' clock to that day, as a reinstall would, rather than making every period since
+  the project was added overdue, and `mason run-due` running them again.
 - A pack that fails no longer stops mason: one whose commands can't be added (a name mason or
   another pack has) is reported on each run and by `mason doctor`, and a validator that raises
   is reported as a fault in its pack rather than a traceback.
