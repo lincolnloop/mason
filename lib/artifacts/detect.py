@@ -2,7 +2,7 @@
 
 Each function reads only what git tracks (plus the project's own `.env`), and returns nothing
 rather than guessing when the repository doesn't say. A value that can't be detected has to be
-set in the project's `mason.toml`; `project.resolve` reports which.
+set in the developer's settings for the project; `project.resolve` reports which.
 """
 
 import json

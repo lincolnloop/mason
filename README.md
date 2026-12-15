@@ -505,8 +505,7 @@ developer, so those are the developer's (docs/packaging.md):
 
 (Or under `$XDG_CONFIG_HOME` and `$XDG_STATE_HOME`, when those are set.) A settings file states
 its format's `version`, so a later mason that changes the format refuses it with how to update,
-rather than misreading it. A `mason.toml` left at a project's root is still read, with a note
-saying where to move it.
+rather than misreading it. Nothing in a project is read as mason's settings.
 
 What a project holds is its own:
 

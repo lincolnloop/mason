@@ -17,6 +17,9 @@ its skills from the same tag: each skill states the mason versions it works with
   generic examples, and `mason config`'s note on an unsupported lockfile names the lockfiles
   read rather than a workflow.
 - `docs/packs.md`: how to write a pack, for anyone adding workflows to mason.
+- **Changed:** a `mason.toml` at a project's root is no longer read, and an old
+  `.agents/automation.toml` no longer refused: nothing in a project is mason's settings. Move one
+  to `~/.config/mason/projects/<group>/<name>.toml`, as `mason config` said it should be.
 - `mason pack install|list|remove|sync`: a pack is installed from anything uv installs, so from
   any number of repositories, into a directory of its own outside mason's environment.
   Upgrading or reinstalling mason leaves it in place. A pack for another mason isn't loaded, and

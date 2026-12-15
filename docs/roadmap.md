@@ -133,8 +133,6 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   but not for every project. `mason skills install` hides it, but still calls `npx skills`.
 - **Which `npx skills` commands to rely on.** `add`, `update`, `remove` and the global lock are
   stable. `sync` and `install` are experimental, and may change.
-- **A project-root `mason.toml`** is still read, with a note to move it. When does mason stop
-  reading it?
 
 ## Workflow catalogue
 

@@ -31,11 +31,6 @@ from typing import Any
 from . import credentials, detect, paths, sandbox, schedules, skills, targets
 from .checker import REPO_PATTERN, Checker
 
-# Where the file used to be kept: in the project. A `mason.toml` at a project's root is still
-# read, with a note saying where to move it; the older `.agents/automation.toml` is refused with
-# the same instruction rather than silently ignored.
-PROJECT_CONFIG_PATH = Path('mason.toml')
-OLD_CONFIG_PATH = Path('.agents') / 'automation.toml'
 # The format this version of mason reads. Bump it, and say how to update in UPGRADE_HINTS, when a
 # change would make an existing file mean something different.
 CONFIG_VERSION = 1
@@ -161,28 +156,10 @@ def read_file(
     """The settings for a project, checked for types and unknown keys only.
 
     Returns (contents, the file they came from or None, notes)."""
+    # The developer's, never the project's: nothing in a project is read as mason's settings.
     personal = settings_path(project, env)
-    in_project = project / PROJECT_CONFIG_PATH
-    where = str(personal) if personal else '~/.config/mason/projects/<group>/<name>.toml'
     if personal is not None and personal.exists():
-        if in_project.exists():
-            raise ConfigError(
-                f'{in_project} and {personal} both hold settings for this project. mason reads '
-                f'only {personal} now: merge anything else into it, and remove {in_project}.'
-            )
         return _read(personal), personal, []
-    if in_project.exists():
-        note = (
-            f'{in_project} is read for now, but settings belong to you, not the project: move it '
-            f'to {where}.'
-        )
-        return _read(in_project), in_project, [note]
-    old = project / OLD_CONFIG_PATH
-    if old.exists():
-        raise ConfigError(
-            f'{old}: mason reads its settings from {where}. Move the file there and add '
-            f'`version = {CONFIG_VERSION}` as its first setting.'
-        )
     return {}, None, []
 
 

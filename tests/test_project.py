@@ -247,13 +247,6 @@ class ResolveTests(unittest.TestCase):
             with self.assertRaisesRegex(project.ConfigError, 'this mason reads version 1'):
                 project.resolve(self.repo)
 
-    def test_the_old_file_name_is_refused_with_how_to_move_it(self) -> None:
-        self.write('.agents/automation.toml', '[limits]\nopen_agent_prs = 1\n')
-        with self.assertRaisesRegex(
-            project.ConfigError, 'reads its settings from .*/projects/owner/repo.toml'
-        ):
-            project.resolve(self.repo)
-
     def test_settings_are_the_developers_not_the_projects(self) -> None:
         path = self.settings('version = 1\n[limits]\nopen_agent_prs = 2\n')
         self.assertEqual(path, paths.config_home() / 'projects' / 'owner' / 'repo.toml')
@@ -262,20 +255,13 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(resolved.file_path, path)
         self.assertEqual(resolved.notes, [])
 
-    def test_a_file_in_the_project_is_read_with_a_note_to_move_it(self) -> None:
+    def test_nothing_in_the_project_is_read_as_settings(self) -> None:
         self.write('mason.toml', 'version = 1\n[limits]\nopen_agent_prs = 2\n')
+        self.write('.agents/automation.toml', 'nonsense')
         resolved = project.resolve(self.repo)
-        self.assertEqual(resolved.config['limits']['open_agent_prs'], 2)
-        self.assertEqual(resolved.file_path, self.repo / 'mason.toml')
-        self.assertEqual(len(resolved.notes), 1)
-        self.assertIn('move it to', resolved.notes[0])
-        self.assertIn('projects/owner/repo.toml', resolved.notes[0])
-
-    def test_settings_in_both_places_are_refused(self) -> None:
-        self.settings('version = 1\n')
-        self.write('mason.toml', 'version = 1\n')
-        with self.assertRaisesRegex(project.ConfigError, 'both hold settings'):
-            project.resolve(self.repo)
+        self.assertFalse(resolved.file_exists)
+        self.assertNotEqual(resolved.config['limits']['open_agent_prs'], 2)
+        self.assertEqual(resolved.notes, [])
 
     def test_settings_follow_the_repository_not_the_checkout(self) -> None:
         self.settings('version = 1\n[limits]\nopen_agent_prs = 2\n')

@@ -266,8 +266,10 @@ mason run dependency-report --project acme/app --unattended # headless
 3. **mason works in its own clone,** never the developer's checkout (§6).
 4. **Published provenance is the tool, not the operator** (§8). The host and the developer's
    project names stay local.
-5. **A project-root `mason.toml` is still read,** with a note saying where to move it: the
-   settings were kept in the project before 0.1.
+5. **Nothing in a project is read as mason's settings.** A `mason.toml` at a project's root was
+   read until 0.9, with a note to move it: the settings were kept in the project before 0.1.
+   mason runs analyses on a project; the connection between the two is made by the developer,
+   or the agent they drive, not by a file in the project.
 6. **A pack is a Python package found by entry point,** not a directory mason scans. Python
    already installs, versions and resolves packages. mason's own packs are separate packages in
    its repository, rather than parts of the engine, so moving one to its own repository is a

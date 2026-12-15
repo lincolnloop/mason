@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,7 +10,7 @@ from pathlib import Path
 from mason_dependencies import render as dependency_render
 from mason_dependencies import report
 
-from artifacts import discussions, embed, validate
+from artifacts import discussions, embed, paths, validate
 
 from . import ROOT
 from .fixtures import RUN, make
@@ -389,13 +390,18 @@ class CliTests(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        (self.tmp / 'mason.toml').write_text(
-            "version = 1\n\n[repo]\nname = 'example/project'\nmain_branch = 'main'\n",
-            encoding='utf-8',
-        )
+        for command in (
+            ['git', 'init', '-q', '-b', 'main'],
+            ['git', 'remote', 'add', 'origin', 'git@github.com:example/project.git'],
+        ):
+            subprocess.run(command, cwd=self.tmp, check=True)
+        self.settings = paths.settings('example/project')
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        self.settings.write_text("version = 1\n\n[repo]\nmain_branch = 'main'\n", encoding='utf-8')
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
+        shutil.rmtree(paths.config_home() / 'projects', ignore_errors=True)
 
     def artifact(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
