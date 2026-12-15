@@ -18,43 +18,20 @@ does the fetching. See schemas/outcomes.md.
 """
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import PurePosixPath
 from statistics import median
 from typing import Any, Literal
 
-from . import deps, posts
+from . import deps, posts, pr_records
 from ._check import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
 SCHEMA = 'outcomes/2'
 
-PR_STATES = ('open', 'merged', 'closed')
 PACKAGE_FLAGS = ('stale', 'deprecated', 'archived')
-# Check conclusions (CheckRun) and states (StatusContext), as gh reports them.
-PASSED = {'SUCCESS', 'NEUTRAL', 'SKIPPED'}
-FAILED = {'FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'}
-COMMENT_LIMIT = 2000
 
 FIELDS = ('run', 'period', 'policy', 'prs', 'stopped_runs', 'reverts', 'alerts', 'packages')
-# The fields of one PR's record, shared with the other workflows' outcomes.
-PR_FIELDS = (
-    'number',
-    'url',
-    'title',
-    'state',
-    'draft',
-    'created_at',
-    'decided_at',
-    'days_open',
-    'stale',
-    'run',
-    'edited',
-    'ci',
-    'alerts_closed',
-    'findings',
-    'comments',
-)
 
 
 # --- Validation --------------------------------------------------------------------------------
@@ -121,11 +98,11 @@ def validate(artifact: Any) -> list[str]:
 
 def _check_pr(checker: Checker, value: Any, path: str) -> None:
     # `workflow` came in 0.8, with the major upgrades; earlier outcomes have only the upgrades'.
-    if checker.object(value, path, PR_FIELDS, optional=('workflow',)):
+    if checker.object(value, path, pr_records.PR_FIELDS, optional=('workflow',)):
         checker.integer(value.get('number'), f'{path}.number', minimum=1)
         if 'workflow' in value:
             checker.string(value.get('workflow'), f'{path}.workflow')
-        checker.choice(value.get('state'), f'{path}.state', PR_STATES)
+        checker.choice(value.get('state'), f'{path}.state', pr_records.PR_STATES)
         checker.timestamp(value.get('created_at'), f'{path}.created_at')
         checker.timestamp(value.get('decided_at'), f'{path}.decided_at', nullable=True)
 
@@ -171,7 +148,11 @@ def build(
 
     `stopped` is the records of the runs that stopped for an open PR, kept on this machine; runs
     from before 0.7 left theirs as a comment on the PR, which is read as well."""
-    prs = [pr for pr in (pr_record(raw, until, policy) for raw in raw_prs) if in_period(pr, since)]
+    prs = [
+        pr
+        for pr in (pr_records.pr_record(raw, until, policy) for raw in raw_prs)
+        if pr_records.in_period(pr, since)
+    ]
     merged_closes = {n for pr in prs if pr['state'] == 'merged' for n in pr['alerts_closed']}
     return {
         'schema': SCHEMA,
@@ -181,7 +162,7 @@ def build(
             'automation_sha': run['produced_by']['automation_sha'],
         },
         'run': run['id'],
-        'period': {'since': _stamp(since), 'until': _stamp(until)},
+        'period': {'since': pr_records.stamp(since), 'until': pr_records.stamp(until)},
         'policy': policy,
         'prs': sorted(prs, key=lambda pr: pr['number']),
         'stopped_runs': _stopped_runs(raw_prs, stopped or [], since, until),
@@ -189,88 +170,6 @@ def build(
         'alerts': alert_history(alerts, since, until, policy['fix_within_days'], merged_closes),
         'packages': [_flag(p, until, policy['stale_after_months']) for p in packages],
     }
-
-
-def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> dict[str, Any]:
-    artifacts = posts.of(raw)
-    change = next((a for a in artifacts if a.get('schema') == 'change/1'), None)
-    run = next((a for a in artifacts if a.get('schema') == 'run/1'), None)
-    findings = [a for a in artifacts if a.get('schema') == 'finding/1']
-    in_pr = set(change['findings']) if change else set()
-    state = raw['state'].lower()
-    created = parse(raw['createdAt'])
-    decided = raw.get('mergedAt') or raw.get('closedAt')
-    end = parse(decided) if decided and state != 'open' else until
-    days_open = round((end - created) / timedelta(days=1), 1)
-    opened_at = change.get('head_sha') if change else None
-    return {
-        'number': raw['number'],
-        **({'workflow': raw['workflow']} if raw.get('workflow') else {}),
-        'url': raw['url'],
-        'title': raw['title'],
-        'state': state,
-        'draft': bool(raw.get('isDraft')),
-        'created_at': _stamp(created),
-        'decided_at': _stamp(end) if state != 'open' else None,
-        'days_open': days_open,
-        'stale': state == 'open' and days_open > policy['stale_pr_after_days'],
-        'run': (
-            {k: run[k] for k in ('id', 'trigger', 'started_by', 'started_at')} if run else None
-        ),
-        # Someone pushed to the PR after it was opened (for a merged PR: before merging it).
-        'edited': None if opened_at is None else raw.get('headRefOid') != opened_at,
-        'ci': _ci(raw.get('statusCheckRollup') or []),
-        'alerts_closed': (
-            [a['number'] for a in change.get('alerts', {}).get('closed', [])] if change else []
-        ),
-        'findings': {
-            'in_pr': sorted(in_pr),
-            'left_out': sorted(f['id'] for f in findings if f['id'] not in in_pr),
-        },
-        'comments': _said(raw),
-    }
-
-
-def _said(raw: dict[str, Any]) -> list[dict[str, Any]]:
-    """What people said on the PR, as comments or reviews, oldest first. What mason posted, a
-    run's record among it, is data (`stopped_runs`), not something a person said."""
-    said = [
-        {
-            'kind': 'comment',
-            'author': (comment.get('author') or {}).get('login') or 'unknown',
-            'created_at': comment['createdAt'],
-            'body': comment['body'][:COMMENT_LIMIT],
-        }
-        for comment in raw.get('comments') or []
-        if not posts.is_masons(comment.get('body') or '')
-    ]
-    said += [
-        {
-            'kind': f'review: {(review.get("state") or "").lower() or "comment"}',
-            'author': (review.get('author') or {}).get('login') or 'unknown',
-            'created_at': review.get('submittedAt') or '',
-            'body': (review.get('body') or '')[:COMMENT_LIMIT],
-        }
-        for review in raw.get('reviews') or []
-        if review.get('body') or review.get('state') in ('APPROVED', 'CHANGES_REQUESTED')
-    ]
-    return sorted(said, key=lambda item: item['created_at'])
-
-
-def in_period(pr: dict[str, Any], since: datetime) -> bool:
-    if pr['state'] == 'open':
-        return True
-    return parse(pr['created_at']) >= since or parse(pr['decided_at']) >= since
-
-
-def _ci(rollup: list[dict[str, Any]]) -> dict[str, list[str]]:
-    result: dict[str, list[str]] = {'passed': [], 'failed': [], 'pending': []}
-    for check in rollup:
-        name = check.get('name') or check.get('context') or 'unnamed'
-        outcome = (check.get('conclusion') or check.get('state') or '').upper()
-        key = 'passed' if outcome in PASSED else 'failed' if outcome in FAILED else 'pending'
-        result[key].append(name)
-    return {key: sorted(names) for key, names in result.items()}
 
 
 def _stopped_runs(
@@ -282,7 +181,7 @@ def _stopped_runs(
     for run in [*kept, *posted]:
         if run.get('schema') != 'run/1' or run.get('outcome') != 'stopped_pr_open':
             continue
-        if run['id'] in seen or not since <= parse(run['started_at']) < until:
+        if run['id'] in seen or not since <= pr_records.parse(run['started_at']) < until:
             continue
         seen.add(run['id'])
         stopped.append(
@@ -342,7 +241,7 @@ def classify(alerts: list[dict[str, Any]], since: datetime, until: datetime) -> 
     for alert in alerts:
         severity = deps.alert_summary(alert)['severity']
         severity = severity if severity in deps.SEVERITIES else 'low'
-        created = parse(alert['created_at'])
+        created = pr_records.parse(alert['created_at'])
         status: Status | None = None
         days_to_fix = None
         if open_at(alert, until):
@@ -445,12 +344,12 @@ def _closed_at(alert: dict[str, Any]) -> datetime | None:
         'dismissed': alert.get('dismissed_at'),
         'auto_dismissed': alert.get('auto_dismissed_at') or alert.get('dismissed_at'),
     }.get(alert.get('state') or '')
-    return parse(when) if when else None
+    return pr_records.parse(when) if when else None
 
 
 def open_at(alert: dict[str, Any], moment: datetime) -> bool:
     """Whether the alert had been raised, and not yet fixed or dismissed, at `moment`."""
-    if parse(alert['created_at']) >= moment:
+    if pr_records.parse(alert['created_at']) >= moment:
         return False
     if alert.get('state') == 'open':
         return True
@@ -480,7 +379,9 @@ def _vulnerability(alert: dict[str, Any]) -> tuple[str, str, str]:
 def _flag(package: dict[str, Any], until: datetime, stale_after_months: int) -> dict[str, Any]:
     flags = []
     released = package.get('latest_released_at')
-    if released and until - parse(released) > timedelta(days=round(stale_after_months * 30.44)):
+    if released and until - pr_records.parse(released) > timedelta(
+        days=round(stale_after_months * 30.44)
+    ):
         flags.append('stale')
     if package.get('deprecated'):
         flags.append('deprecated')
@@ -499,11 +400,3 @@ def revert_package(subject: str) -> str | None:
         return None
     rest = subject[len(prefix) :]
     return rest.split(' to ', 1)[0] if ' to ' in rest else None
-
-
-def parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace('Z', '+00:00'))
-
-
-def _stamp(value: datetime) -> str:
-    return f'{value.astimezone(UTC):%Y-%m-%dT%H:%M:%SZ}'

@@ -13,6 +13,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from . import skills
 
@@ -224,6 +225,26 @@ def render(checks: Sequence[Check]) -> str:
 
 def failed(checks: Sequence[Check]) -> bool:
     return any(check.status == FAIL for check in checks)
+
+
+def check_packs(found: Any, engine: str) -> list[Check]:
+    """Each installed pack (packs.py): loaded, and made for this mason."""
+    checks = [
+        Check(f'pack {name}', FAIL, f"can't be loaded: {why}") for name, why in found.problems
+    ]
+    for pack in found.packs:
+        if skills.satisfies(engine, pack.requires):
+            checks.append(Check(f'pack {pack.name}', OK, f'for mason {pack.requires}'))
+        else:
+            checks.append(
+                Check(
+                    f'pack {pack.name}',
+                    FAIL,
+                    f'needs mason {pack.requires}, this is {engine}: install them from the same '
+                    'release',
+                )
+            )
+    return checks
 
 
 def check_skills(

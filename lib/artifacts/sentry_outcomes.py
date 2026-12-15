@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from . import collect as fetch
-from . import outcomes, posts, sentry
+from . import posts, pr_records, sentry
 from ._check import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
@@ -66,7 +66,7 @@ def validate(artifact: Any) -> list[str]:
     )
 
     def pr(value: Any, path: str) -> None:
-        if checker.object(value, path, (*outcomes.PR_FIELDS, 'class', 'signal')):
+        if checker.object(value, path, (*pr_records.PR_FIELDS, 'class', 'signal')):
             checker.choice(value.get('class'), f'{path}.class', (*CLASSES, UNCLASSIFIED))
             signal = value.get('signal')
             if checker.object(signal, f'{path}.signal', ('status', 'issues')):
@@ -112,9 +112,9 @@ def build(
     """`last_events` maps each Sentry short id to its last event's time (None if unknown). Pure."""
     prs = []
     for raw in raw_prs:
-        record = outcomes.pr_record(raw, until, policy)
+        record = pr_records.pr_record(raw, until, policy)
         record.pop('workflow', None)  # sentry-outcomes/2 has none: the class says more
-        if not outcomes.in_period(record, since):
+        if not pr_records.in_period(record, since):
             continue
         prs.append(
             {

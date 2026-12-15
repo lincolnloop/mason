@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import assessment, discussions, paths, posts, schedules, targets, validate
+from . import assessment, discussions, packs, paths, posts, schedules, targets, validate
 from . import render as markdown
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
@@ -404,7 +404,7 @@ def changes_since(result: Result, saved_at: str) -> str | None:
     run_record = _json(result.path / RUN)
     if old is None or not isinstance(run_record, dict):
         return None
-    for schema, renderer in CHANGES.items():
+    for schema, renderer in {**CHANGES, **packs.changes()}.items():
         current, previous = _held(result.path, schema), _held(old, schema)
         if current is not None and previous is not None:
             return renderer(previous, current, run_record)

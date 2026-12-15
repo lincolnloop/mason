@@ -33,6 +33,7 @@ from . import (
     lock,
     notes,
     outcomes,
+    packs,
     paths,
     posts,
     project,
@@ -715,9 +716,10 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
     cmd.add_argument('workflow', help='e.g. dependency-upgrades')
 
+    handlers = {**COMMANDS, **packs.add_commands(commands)}
     args = parser.parse_args(argv)
     try:
-        output = COMMANDS[args.command](args)
+        output = handlers[args.command](args)
     except Refused as exc:
         print(exc, file=sys.stdout if isinstance(exc, Answer) else sys.stderr)
         return getattr(exc, 'status', 1)
@@ -1078,13 +1080,14 @@ SCHEMA_PAGES = Path(__file__).resolve().parent / 'schemas'
 
 
 def _schema(args: argparse.Namespace) -> str:
-    pages = sorted(p.stem for p in SCHEMA_PAGES.glob('*.md') if p.stem != 'README')
+    pages = {p.stem: p for p in SCHEMA_PAGES.glob('*.md') if p.stem != 'README'}
+    pages.update(packs.schema_pages())
     if not args.name:
-        return '\n'.join(pages) + '\n'
+        return '\n'.join(sorted(pages)) + '\n'
     name = args.name.split('/')[0]
     if name not in pages:
-        raise Refused(f'no schema {args.name!r} (known: {", ".join(pages)})')
-    return (SCHEMA_PAGES / f'{name}.md').read_text(encoding='utf-8')
+        raise Refused(f'no schema {args.name!r} (known: {", ".join(sorted(pages))})')
+    return pages[name].read_text(encoding='utf-8')
 
 
 def _collect_report(args: argparse.Namespace) -> str:
@@ -1377,6 +1380,7 @@ def _doctor(args: argparse.Namespace) -> str:
     except skills.SkillError as exc:
         raise Refused(str(exc)) from exc
     checks += doctor.check_skills(found, version.package_version(), args.workflow)
+    checks += doctor.check_packs(packs.installed(), version.package_version())
     try:
         checks.append(doctor.Check('store', doctor.OK, str(paths.results_home())))
     except ValueError as exc:

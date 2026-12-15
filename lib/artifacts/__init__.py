@@ -50,9 +50,12 @@ def validate(artifact: Any, diff_text: str | None = None) -> list[str]:
         if diff_text is None:
             return ['$: a review must be validated against the PR diff (pass --diff)']
         return review.validate(artifact, diff_text)
-    validator = VALIDATORS.get(schema)
+    from . import packs  # a pack imports this package, so it is looked up only when needed
+
+    every = {**VALIDATORS, **packs.validators()}
+    validator = every.get(schema)
     if validator is None:
-        known = ', '.join(sorted([*VALIDATORS, review.SCHEMA]))
+        known = ', '.join(sorted([*every, review.SCHEMA]))
         return [f'$.schema: must be one of {known}, got {schema!r}']
     if diff_text is not None:
         return ['$: --diff only applies to a review']

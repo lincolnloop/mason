@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from . import deps, outcomes, paths, posts
+from . import deps, outcomes, paths, posts, pr_records
 
 USER_AGENT = 'mason-retrospective'
 PR_FIELDS = (
@@ -276,7 +276,7 @@ def packages_to_check(
         key = (package['ecosystem'], deps.normalise(package['ecosystem'], package['name']))
         counts[key] = counts.get(key, 0) + 1
     for raw in raw_prs:
-        if until and raw.get('createdAt') and outcomes.parse(raw['createdAt']) >= until:
+        if until and raw.get('createdAt') and pr_records.parse(raw['createdAt']) >= until:
             continue
         for finding in posts.of(raw, 'finding/1'):
             dependency = finding.get('dependency')
