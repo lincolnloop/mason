@@ -30,6 +30,7 @@ from . import (
     ledger,
     lock,
     notes,
+    pack_install,
     packs,
     paths,
     project,
@@ -293,6 +294,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_argument('repo', metavar='project', help='group/name')
     sub.add_argument('--yes', action='store_true', help='ask nothing')
+
+    cmd = commands.add_parser(
+        'pack', help='install, list, remove or reinstall packs: workflows with their own code'
+    )
+    action = cmd.add_subparsers(dest='action', required=True)
+    sub = action.add_parser(
+        'install', help="install a pack, or install it again, outside mason's environment"
+    )
+    sub.add_argument(
+        'source',
+        help='anything uv installs: git+https://github.com/<owner>/<repo>@<tag>'
+        '[#subdirectory=<dir>], a directory, or a package name',
+    )
+    action.add_parser('list', help='every pack: what it is for, and where it came from')
+    sub = action.add_parser('remove', help='remove a pack installed with mason pack')
+    sub.add_argument('name', help='the pack, or its package')
+    action.add_parser('sync', help="reinstall every pack, as after mason's Python changes")
 
     cmd = commands.add_parser(
         'inbox', help='what needs you, across your projects; exit 1 with --count if anything does'
@@ -1004,6 +1022,19 @@ def _skills(args: argparse.Namespace) -> str:
     if args.action == 'install' and not args.everywhere:
         return f'installed for mason run sessions only, in {where}\n'
     return ''
+
+
+def _pack(args: argparse.Namespace) -> str:
+    try:
+        if args.action == 'install':
+            return pack_install.install(args.source)
+        if args.action == 'remove':
+            return pack_install.remove(args.name)
+        if args.action == 'sync':
+            return pack_install.sync()
+        return pack_install.listing()
+    except pack_install.PackError as exc:
+        raise Refused(str(exc)) from exc
 
 
 def _project(args: argparse.Namespace) -> str:
@@ -1820,6 +1851,7 @@ COMMANDS = {
     'doctor': _doctor,
     'lock': _lock,
     'project': _project,
+    'pack': _pack,
     'inbox': _inbox,
     'defer': _defer,
     'approve': _approve,

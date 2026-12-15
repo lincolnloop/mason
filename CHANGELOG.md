@@ -17,6 +17,10 @@ its skills from the same tag: each skill states the mason versions it works with
   generic examples, and `mason config`'s note on an unsupported lockfile names the lockfiles
   read rather than a workflow.
 - `docs/packs.md`: how to write a pack, for anyone adding workflows to mason.
+- `mason pack install|list|remove|sync`: a pack is installed from anything uv installs, so from
+  any number of repositories, into a directory of its own outside mason's environment.
+  Upgrading or reinstalling mason leaves it in place. A pack for another mason isn't loaded, and
+  one installed this way wins over one of the same name in mason's environment.
 - mason's state (runs, locks and logs) is disposable: deleting a project's state resets its
   schedules' clock to that day, as a reinstall would, rather than making every period since
   the project was added overdue, and `mason run-due` running them again.

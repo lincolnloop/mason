@@ -65,6 +65,12 @@ def data_home(env: Mapping[str, str] | None = None) -> Path:
     return _base(env, 'XDG_DATA_HOME', '.local/share')
 
 
+def packs_home(env: Mapping[str, str] | None = None) -> Path:
+    """The packs installed with `mason pack install`, one directory each, outside mason's own
+    environment, so reinstalling or upgrading mason leaves them in place."""
+    return data_home(env) / 'packs'
+
+
 def skills_home(env: Mapping[str, str] | None = None) -> Path | None:
     """`data_home` if skills are installed there, else None (they are installed globally, or not
     at all)."""

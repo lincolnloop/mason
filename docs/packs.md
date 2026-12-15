@@ -215,18 +215,29 @@ Test the pack's code as any other, the malformed input as well as the happy path
 given a missing field, a wrong type and an unknown key; a command given a project it can't
 read.
 
-A developer installs the pack with mason, from release tags, and its skills as any others:
+A developer installs the pack with `mason pack`, from a release tag, and its skills as any
+others:
 
 ```sh
-uv tool install git+https://github.com/example-org/mason@v0.9.0 \
-  --with git+https://github.com/acme/mason-todos@v0.1.0
+mason pack install git+https://github.com/acme/mason-todos@v0.1.0
 mason skills install acme/mason-todos@v0.1.0 --skill todo-report
 mason doctor
 ```
 
-`uv tool install` replaces mason's environment, so every pack is named each time
-(`--with` repeats). A pack that can't be loaded, whose commands can't be added, or that is for
-another mason doesn't stop mason: `mason doctor` reports it.
+- **The source is anything uv installs:** a git repository at a tag, a directory, or a package
+  index. A repository holding several packs names one with `#subdirectory=<dir>`. Packs can come
+  from as many repositories as the developer likes.
+- **Each pack is kept in a directory of its own,** outside mason's environment
+  (`~/.local/share/mason/packs/`), so upgrading or reinstalling mason leaves it in place.
+  `mason pack install` again replaces it; `mason pack list` shows every pack and where it came
+  from; `mason pack remove <name>` removes it; `mason pack sync` reinstalls them all, as after
+  mason's Python changes.
+- **A pack that can't be loaded, whose commands can't be added, or that is for another mason
+  doesn't stop mason:** it isn't loaded, and `mason doctor` and `mason pack list` say why.
+- **A pack that depends on mason is refused,** since it would install a second mason
+  (§3).
+- **Packs share one Python process,** so two that need different versions of the same library
+  can't both load. Keep a pack's dependencies few, and prefer the standard library.
 
 ## 9. What a pack may use
 

@@ -500,6 +500,7 @@ developer, so those are the developer's (docs/packaging.md):
 | Runs, locks and logs | `~/.local/state/mason/<group>/<name>/` |
 | mason's clone of the project | `~/.cache/mason/repos/<group>/<name>/` |
 | mason's skills (unless `--global`) | `~/.local/share/mason/.claude/skills/` |
+| Packs (`mason pack install`) | `~/.local/share/mason/packs/` |
 | Tokens | `~/.config/mason/env` |
 
 (Or under `$XDG_CONFIG_HOME` and `$XDG_STATE_HOME`, when those are set.) A settings file states

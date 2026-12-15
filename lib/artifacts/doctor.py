@@ -230,9 +230,7 @@ def failed(checks: Sequence[Check]) -> bool:
 def check_packs(found: Any, engine: str, commands: Sequence[tuple[str, str]] = ()) -> list[Check]:
     """Each installed pack (packs.py): loaded, its commands added (`commands` holds the ones
     that weren't, by pack), and made for this mason."""
-    checks = [
-        Check(f'pack {name}', FAIL, f"can't be loaded: {why}") for name, why in found.problems
-    ]
+    checks = [Check(f'pack {name}', FAIL, why) for name, why in found.problems]
     failed = dict(commands)
     for pack in found.packs:
         if pack.name in failed:

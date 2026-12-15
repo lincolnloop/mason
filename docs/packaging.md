@@ -41,7 +41,7 @@ work. What is planned is in `roadmap.md`.
 | Layer | What | Where |
 |---|---|---|
 | Engine | the `mason` command: config, collectors, renderers, validators, publishing, locks, the headless runner | installed per developer as a tool, from a release tag |
-| Packs | a set of workflows' skills with the commands, schemas and code only they use (§4.5) | installed with the engine; mason's own ship in its repository |
+| Packs | a set of workflows' skills with the commands, schemas and code only they use (§4.5) | each in its own directory, with `mason pack install`; mason's own ship with it for now |
 | Developer state | settings per project, run records, logs, clones and worktrees, and the store of results | the developer's home directory (§5, §6) |
 | Published output | PRs, reviews, issues, discussions, files, written for people, each with a hidden reference to its result | the project's GitHub repository, or wherever the settings send a result |
 
@@ -150,6 +150,11 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
   naming a `Pack` (`lib/artifacts/packs.py`): its name, the mason versions it works with, its
   skills, its schemas' validators and pages, a function that adds its commands, and the
   renderers that say what changed when one of its results is published again.
+- **A developer installs a pack with `mason pack install <source>`,** from anything uv
+  installs, so packs come from any number of repositories. Each is kept in its own directory
+  under `~/.local/share/mason/packs/`, with where it came from, so upgrading mason leaves it in
+  place (decision 8). One installed this way wins over one of the same name in mason's
+  environment, and one for another mason isn't loaded. `docs/packs.md` §8 has the commands.
 - **mason adds what it brings:** its commands to `mason`, its schemas to `mason validate` and
   `mason schema`. A pack that can't be loaded doesn't break mason: `mason doctor` reports it,
   and checks each pack is for this mason.
@@ -264,10 +269,15 @@ mason run dependency-report --project acme/app --unattended # headless
 5. **A project-root `mason.toml` is still read,** with a note saying where to move it: the
    settings were kept in the project before 0.1.
 6. **A pack is a Python package found by entry point,** not a directory mason scans. Python
-   already installs, versions and resolves packages, and `uv tool install mason --with <pack>`
-   adds one to mason's environment. mason's own packs are separate packages in its repository,
-   rather than parts of the engine, so moving one to its own repository is a move, not a
-   rename.
+   already installs, versions and resolves packages. mason's own packs are separate packages in
+   its repository, rather than parts of the engine, so moving one to its own repository is a
+   move, not a rename.
 7. **`review/1` and `change/1` are the engine's,** though one workflow each writes them today.
    They are what the `review` and `pull-request` targets post, so any pack can publish a review
    or a change without depending on another pack.
+8. **Packs are installed outside mason's environment,** each in a directory of its own that
+   mason adds to the import path, rather than into it (`uv tool install mason --with`, which
+   still works). Reinstalling mason from a new tag replaces its environment, and with it every
+   pack added that way; a pack is the developer's choice, and should stay until they remove it,
+   or a new mason is one it isn't for. mason has no dependencies of its own, so a pack's can't
+   clash with mason's.

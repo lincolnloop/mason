@@ -7,20 +7,28 @@ a `Pack`:
     dependencies = 'mason_dependencies:PACK'
 
 mason adds its commands to `mason`, its schemas to `mason validate` and `mason schema`, and the
-renderers that say what changed when a result is published again. Its skills are installed as
-any others (`mason skills install`), and declare their workflows as any others do. mason's own
-packs ship in this repository, beside the engine, until they move to their own (roadmap.md).
+renderers that say what changed when a result is published again.
+
+A pack is installed with `mason pack install` into a directory of its own (paths.packs_home,
+pack_install.py), which mason adds to the import path, or into mason's own environment (`uv tool
+install mason --with`). One installed with `mason pack` wins over one of the same name in
+mason's environment, and one for another mason isn't loaded. Its skills are installed as any
+others (`mason skills install`), and declare their workflows as any others do. mason's own packs
+ship in this repository, beside the engine, until they move to their own (roadmap.md).
 
 The engine never imports a pack: it reaches one only through this module.
 """
 
 import argparse
 import functools
+import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from pathlib import Path
 from typing import Any
+
+from . import paths, skills, version
 
 GROUP = 'mason.packs'
 
@@ -54,11 +62,35 @@ class Installed:
     problems: tuple[tuple[str, str], ...]
 
 
+def _directories() -> list[Path]:
+    home = paths.packs_home()
+    return sorted(d for d in home.iterdir() if d.is_dir()) if home.is_dir() else []
+
+
+def _separate(point: Any, directories: list[Path]) -> bool:
+    """Whether an entry point comes from a pack installed with `mason pack`."""
+    try:
+        where = Path(point.dist.locate_file('')).resolve()
+    except Exception:
+        return False
+    return any(where == d.resolve() for d in directories)
+
+
 @functools.cache
 def installed() -> Installed:
-    """Every installed pack, by its entry point's name."""
+    """Every installed pack that is for this mason, by its entry point's name."""
+    directories = _directories()
+    for directory in directories:
+        # After mason's own environment, so a pack can never replace mason's modules.
+        if str(directory) not in sys.path:
+            sys.path.append(str(directory))
+    points: dict[str, Any] = {}
+    for point in entry_points(group=GROUP):
+        if point.name not in points or _separate(point, directories):
+            points[point.name] = point
+    engine = version.package_version()
     found, problems = [], []
-    for point in sorted(entry_points(group=GROUP), key=lambda p: p.name):
+    for point in sorted(points.values(), key=lambda p: p.name):
         try:
             pack = point.load()
         except Exception as exc:  # a broken pack mustn't break mason
@@ -66,6 +98,11 @@ def installed() -> Installed:
             continue
         if not isinstance(pack, Pack):
             problems.append((point.name, f'{point.value} is not a Pack'))
+            continue
+        if engine != 'unknown' and not skills.satisfies(engine, pack.requires):
+            problems.append(
+                (point.name, f'is for mason {pack.requires}, and this is {engine}: not loaded')
+            )
             continue
         found.append(pack)
     return Installed(tuple(found), tuple(problems))
