@@ -6,7 +6,10 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from artifacts import discussions, embed, render, report, validate
+from mason_dependencies import render as dependency_render
+from mason_dependencies import report
+
+from artifacts import discussions, embed, validate
 
 from . import ROOT
 from .fixtures import RUN, make
@@ -248,7 +251,7 @@ class GroupTests(unittest.TestCase):
             alerts=ALERTS,
             manifests=MANIFESTS,
         )
-        body = render.dependency_report_body(data, REPORT_RUN)
+        body = dependency_render.dependency_report_body(data, REPORT_RUN)
         self.assertIn(
             "Of those, 1 is in the site's own code and 1 in build tools run on the production "
             'servers',
@@ -281,11 +284,13 @@ class ValidateTests(unittest.TestCase):
 class RenderTests(unittest.TestCase):
     def test_title(self) -> None:
         self.assertEqual(
-            render.dependency_report_title(build()), 'Dependency report: November 2026'
+            dependency_render.dependency_report_title(build()), 'Dependency report: November 2026'
         )
 
     def test_body_headline_notes_and_data(self) -> None:
-        body = render.dependency_report_body(build(), REPORT_RUN, 'Vite 5 goes with the new build.')
+        body = dependency_render.dependency_report_body(
+            build(), REPORT_RUN, 'Vite 5 goes with the new build.'
+        )
         first = body.splitlines()[0]
         self.assertIn('2 vulnerabilities fixed (3 alerts), 1 of them critical', first)
         self.assertIn('0 critical vulnerabilities open', first)
@@ -299,14 +304,16 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(embed.extract(body), [])  # the data is kept in the store
 
     def test_an_incomplete_month_says_so(self) -> None:
-        body = render.dependency_report_body(build(12), REPORT_RUN)
+        body = dependency_render.dependency_report_body(build(12), REPORT_RUN)
         self.assertTrue(body.startswith('**December 2026 (to 1 December 2026):'))
 
     def test_notes_cannot_carry_an_artifact(self) -> None:
         with self.assertRaises(ValueError):
-            render.dependency_report_body(build(), REPORT_RUN, embed.embed(REPORT_RUN))
+            dependency_render.dependency_report_body(build(), REPORT_RUN, embed.embed(REPORT_RUN))
         with self.assertRaises(ValueError):
-            render.dependency_report_body(build(), REPORT_RUN, 'x' * (render.NOTES_LIMIT + 1))
+            dependency_render.dependency_report_body(
+                build(), REPORT_RUN, 'x' * (dependency_render.NOTES_LIMIT + 1)
+            )
 
 
 class FakeGh:

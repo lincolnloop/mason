@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from artifacts import change, deps
+from mason_dependencies import deps
+
+from artifacts import change
 
 PIP_BEFORE = """\
 #

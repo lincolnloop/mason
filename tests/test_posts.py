@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
+from mason_dependencies import github
+
 from artifacts import collect, embed, keep, paths, posts, results, run
 
 from . import ROOT
@@ -138,7 +140,7 @@ class ReaderTests(Store):
         self.assertTrue(all('artifacts' in pr for pr in found))
         major = {'headRefName': 'dependency-major-upgrades-1', 'body': 'x', 'comments': []}
         with mock.patch.object(collect, 'gh', lambda *args: json.dumps([*listed, major])):
-            both = collect.upgrade_prs(REPO, collect.UPGRADE_WORKFLOWS, env=self.env)
+            both = collect.upgrade_prs(REPO, github.UPGRADE_WORKFLOWS, env=self.env)
         self.assertEqual(
             [pr['workflow'] for pr in both],
             ['dependency-upgrades', 'dependency-upgrades', 'dependency-major-upgrades'],
@@ -180,7 +182,7 @@ class ReaderTests(Store):
         def gh(*args: str) -> str:
             return json.dumps(listed) if args[1] == 'list' else diffs.get(args[2], '')
 
-        found = collect.hand_upgrades(
+        found = github.hand_upgrades(
             REPO, [django, qs, make(FINDING, id='none', dependency=None)], gh
         )
         # The PR by hand moves django; the automation one and the one touching no manifest don't count.
@@ -200,7 +202,7 @@ class ReaderTests(Store):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(posts.is_masons(result.stdout))
         self.assertEqual(embed.extract(result.stdout), [])
-        (stopped,) = collect.stopped_runs(REPO, self.env)
+        (stopped,) = github.stopped_runs(REPO, self.env)
         self.assertEqual((stopped['id'], stopped['pr']), (record['id'], 40))
         self.assertEqual(stopped['outcome'], 'stopped_pr_open')
 

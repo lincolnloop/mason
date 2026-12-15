@@ -16,8 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import deps, schedules
-from ._check import ENVELOPE_FIELDS, REPO_PATTERN, Checker, check_envelope
+from . import schedules
+from .checker import ENVELOPE_FIELDS, REPO_PATTERN, Checker, check_envelope
 
 SCHEMA = 'run/1'
 
@@ -160,29 +160,6 @@ def github_login() -> str | None:
     if result.returncode != 0:
         return None
     return result.stdout.strip() or None
-
-
-def not_covered(
-    alerts: list[dict[str, Any]], pr_artifacts: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """Open alerts that the artifacts embedded in an open PR don't account for.
-
-    An alert is accounted for if the PR's change lists it (closed, already fixed or undecided)
-    or one of its findings, in the PR or left out of it, cites it.
-    """
-    known: set[int] = set()
-    for artifact in pr_artifacts:
-        if artifact.get('schema') == 'change/1':
-            for key in ('closed', 'already_fixed', 'undecided'):
-                known.update(a['number'] for a in (artifact.get('alerts') or {}).get(key, []))
-        elif artifact.get('schema') == 'finding/1':
-            for ref in artifact['source']['refs']:
-                number = ref.removeprefix('dependabot#')
-                if number.isdigit():
-                    known.add(int(number))
-    missing = [deps.alert_summary(a) for a in alerts if a['number'] not in known]
-    order = {severity: index for index, severity in enumerate(deps.SEVERITIES)}
-    return sorted(missing, key=lambda a: (order.get(a['severity'], 9), a['number']))
 
 
 def end(run_dir: Path, outcome: str, now: datetime | None = None) -> dict[str, Any]:

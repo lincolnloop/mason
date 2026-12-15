@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ._check import Checker
+from .checker import Checker
 
 if TYPE_CHECKING:
     from .results import Result

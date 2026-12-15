@@ -3,7 +3,7 @@ name: sentry-fixes
 description: 'This skill should be used when asked to "run the Sentry fixes", "fix the approved Sentry errors", "fix the Sentry finding I approved" or "ship the Sentry fix" in a project, interactively or unattended (from a scheduler or another agent). It takes the most valuable Sentry finding a person has approved (from the triage sentry-errors keeps in mason), checks it still holds, writes a test that reproduces the error, fixes the cause, and keeps the change, with a signal the retrospective checks (that the errors stop), for mason to open as one pull request that refers to the triage. It never fixes a finding nobody approved.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.7,<0.9'
+  mason-requires: '>=0.7,<0.10'
   mason-task: 'Run the Sentry fixes for this project'
   mason-schedule: 'daily 08:00'
   mason-kind: 'check'

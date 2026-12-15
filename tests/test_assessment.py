@@ -5,7 +5,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from artifacts import assessment, embed, render, validate
+from mason_dependencies import assessment
+from mason_dependencies import render as dependency_render
+
+from artifacts import embed, validate
 
 from . import ROOT
 from .fixtures import FINDING, RUN, make
@@ -153,8 +156,10 @@ class ValidateTests(unittest.TestCase):
 class RenderTests(unittest.TestCase):
     def test_title_and_body(self) -> None:
         data = build()
-        self.assertEqual(render.assessment_title(data), 'Dependency assessment: November 2026')
-        body = render.assessment_body(data, FINDINGS, RUN_RECORD, 'https://x/issues/1')
+        self.assertEqual(
+            dependency_render.assessment_title(data), 'Dependency assessment: November 2026'
+        )
+        body = dependency_render.assessment_body(data, FINDINGS, RUN_RECORD, 'https://x/issues/1')
         self.assertTrue(body.startswith('**4 open alerts** (1 critical, 3 high)'))
         self.assertIn('Continues https://x/issues/1.', body)
         self.assertLess(body.index('## Major upgrades'), body.index('## Easy upgrades'))
@@ -165,10 +170,14 @@ class RenderTests(unittest.TestCase):
     def test_comment(self) -> None:
         before = build()
         after = build(alerts=ALERTS[:3], already_fixed=())
-        text = render.assessment_comment(assessment.changes(before, after), after, RUN_RECORD)
+        text = dependency_render.assessment_comment(
+            assessment.changes(before, after), after, RUN_RECORD
+        )
         self.assertTrue(text.startswith('**Reassessed 19 November 2026:** 1 closed.'))
         self.assertIn('- #4 `certifi` (high)', text)
-        unchanged = render.assessment_comment(assessment.changes(after, after), after, RUN_RECORD)
+        unchanged = dependency_render.assessment_comment(
+            assessment.changes(after, after), after, RUN_RECORD
+        )
         self.assertIn('No change since the previous assessment.', unchanged)
 
 

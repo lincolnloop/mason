@@ -4,6 +4,8 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mason_dependencies import render as dependency_render
+
 from artifacts import run
 
 from .fixtures import RUN, SHA_A, make
@@ -95,13 +97,15 @@ class NotCoveredTests(unittest.TestCase):
             {'schema': 'finding/1', 'source': {'refs': ['dependabot#3']}},
         ]
         self.assertEqual(
-            run.not_covered(alerts, artifacts),
+            dependency_render.not_covered(alerts, artifacts),
             [{'number': 2, 'package': 'vite', 'severity': 'critical'}],
         )
 
     def test_most_severe_first(self) -> None:
         alerts = [alert(5, 'a', 'low'), alert(6, 'b', 'critical'), alert(4, 'c', 'moderate')]
-        self.assertEqual([a['number'] for a in run.not_covered(alerts, [])], [6, 4, 5])
+        self.assertEqual(
+            [a['number'] for a in dependency_render.not_covered(alerts, [])], [6, 4, 5]
+        )
 
 
 if __name__ == '__main__':

@@ -13,9 +13,11 @@ alert can't fall through the gaps between runs. See schemas/assessment.md.
 import re
 from typing import Any
 
-from . import deps, finding
-from ._check import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
-from .run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import finding
+from artifacts.checker import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
+from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+
+from . import deps
 
 SCHEMA = 'assessment/1'
 SKILL = 'dependency-assessment'

@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from ._check import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
+from .checker import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
 from .finding import ID_PATTERN
 from .run import ID_PATTERN as RUN_ID_PATTERN
 

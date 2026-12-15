@@ -3,7 +3,7 @@ name: assessment
 description: 'This skill should be used when mason starts an assessment from a brief ("Run the assessment for this project on the brief below"), or when asked to "assess <something> in this project" or "investigate this finding" as a one-off analysis to keep, such as the readiness for a framework upgrade, the cost of a refactor, the options for a design change or the cause of an error a triage couldn''t pin down, interactively or unattended (from a scheduler or another agent, across many projects). It investigates the project read-only against the developer''s brief, and writes what it found as a note in mason, with status proposed, for a person to decide on. It changes no code and publishes nothing.'
 version: 1.1.0
 metadata:
-  mason-requires: '>=0.7,<0.9'
+  mason-requires: '>=0.7,<0.10'
   mason-task: 'Run the assessment for this project on {brief}'
   mason-inputs: 'brief'
 ---

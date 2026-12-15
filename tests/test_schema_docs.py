@@ -18,7 +18,10 @@ BLOCK = re.compile(r'^```(json|diff)\n(.*?)^```$', re.DOTALL | re.MULTILINE)
 
 class SchemaDocTests(unittest.TestCase):
     def test_examples_validate(self) -> None:
-        pages = sorted((ROOT / 'schemas').glob('*.md'))
+        # mason's own, and each pack's in this repository.
+        pages = sorted(
+            [*(ROOT / 'schemas').glob('*.md'), *(ROOT / 'lib').glob('mason_*/schemas/*.md')]
+        )
         self.assertTrue(pages)
         examples = 0
         for page in pages:

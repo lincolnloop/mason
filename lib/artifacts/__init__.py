@@ -18,12 +18,9 @@ the PR's unified diff as well, to check its locations.
 from typing import Any
 
 from . import (
-    assessment,
     change,
     finding,
     keep,
-    outcomes,
-    report,
     review,
     review_outcomes,
     run,
@@ -34,11 +31,8 @@ VALIDATORS = {
     finding.SCHEMA: finding.validate,
     change.SCHEMA: change.validate,
     run.SCHEMA: run.validate,
-    outcomes.SCHEMA: outcomes.validate,
     review_outcomes.SCHEMA: review_outcomes.validate,
     sentry_outcomes.SCHEMA: sentry_outcomes.validate,
-    report.SCHEMA: report.validate,
-    assessment.SCHEMA: assessment.validate,
     keep.SCHEMA: keep.validate,
 }
 

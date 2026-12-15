@@ -21,7 +21,7 @@ from typing import Any
 
 from . import collect as fetch
 from . import render, review_context
-from ._check import ENVELOPE_FIELDS, Checker, check_envelope
+from .checker import ENVELOPE_FIELDS, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
 SCHEMA = 'review-outcomes/1'

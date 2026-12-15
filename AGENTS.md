@@ -23,12 +23,16 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   value that isn't in the configuration, declare it in the skill's own `settings.toml`, with a
   default where one is safe, rather than hard-coding it. A value the repository can tell needs
   a detector in `lib/artifacts/project.py` (`DETECTORS`), which the setting names.
-- **The code is one Python 3.12 package, `artifacts`, run as the `mason` command:** installed as
-  a uv tool, or `uv run mason` from a checkout (`pyproject.toml`, `uv.lock`). It must not import
-  from a consuming repo. Dependencies are declared and locked; ask before adding one, and prefer
+- **The code is Python 3.12, run as the `mason` command:** the engine, `artifacts`, and mason's
+  own packs beside it (`lib/mason_<pack>`), installed together as a uv tool, or `uv run mason`
+  from a checkout (`pyproject.toml`, `uv.lock`). It must not import from a consuming repo.
+- **The engine never imports a pack** (`tests/test_packs.py`). A pack adds its commands, schemas
+  and publish hooks through `lib/artifacts/packs.py`, and uses the engine's public modules
+  (`command`, `checker`, `render`, `collect`, `pr_records` and the rest), never a name starting
+  with `_`. Dependencies are declared and locked; ask before adding one, and prefer
   the standard library where it does the job.
-- **Contracts are stable.** Changing a schema in `schemas/` means bumping its version and updating
-  every skill that reads or writes it in the same change.
+- **Contracts are stable.** Changing a schema in `schemas/`, or in a pack's `schemas/`, means
+  bumping its version and updating every skill that reads or writes it in the same change.
 - **Skills are agent-neutral.** They use no tool or feature only one agent has. They call `mason`
   on the PATH, never a path into this repository, since they are installed on their own
   (`npx skills add`): read a schema with `mason schema <name>`, and another skill as

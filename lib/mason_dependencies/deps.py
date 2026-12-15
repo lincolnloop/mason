@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import change
+from artifacts import change
 
 SEVERITIES = change.ALERT_SEVERITIES
 WORKTREE = 'WORKTREE'

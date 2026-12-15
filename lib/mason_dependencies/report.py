@@ -15,9 +15,10 @@ from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from typing import Any
 
+from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+
 from . import deps, outcomes
-from ._check import ENVELOPE_FIELDS, Checker, check_envelope
-from .run import ID_PATTERN as RUN_ID_PATTERN
 
 SCHEMA = 'dependency-report/1'
 SKILL = 'dependency-report'

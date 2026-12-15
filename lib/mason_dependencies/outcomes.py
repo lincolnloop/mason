@@ -23,9 +23,11 @@ from pathlib import PurePosixPath
 from statistics import median
 from typing import Any, Literal
 
-from . import deps, posts, pr_records
-from ._check import ENVELOPE_FIELDS, Checker, check_envelope
-from .run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import posts, pr_records
+from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+
+from . import deps
 
 SCHEMA = 'outcomes/2'
 

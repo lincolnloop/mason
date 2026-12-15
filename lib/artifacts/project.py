@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from . import credentials, detect, paths, sandbox, schedules, skills, targets
-from ._check import REPO_PATTERN, Checker
+from .checker import REPO_PATTERN, Checker
 
 # Where the file used to be kept: in the project. A `mason.toml` at a project's root is still
 # read, with a note saying where to move it; the older `.agents/automation.toml` is refused with

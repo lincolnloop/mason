@@ -1,5 +1,7 @@
 import unittest
 
+from mason_dependencies import render as dependency_render
+
 from artifacts import embed, posts, render, validate
 
 from .fixtures import (
@@ -325,7 +327,7 @@ class StoppedCommentTests(unittest.TestCase):
             {'number': 12, 'package': 'django', 'severity': 'critical'},
             {'number': 9, 'package': 'qs', 'severity': 'medium'},
         ]
-        comment = render.stopped_comment(RUN, 40, missing)
+        comment = dependency_render.stopped_comment(RUN, 40, missing)
         self.assertTrue(
             comment.startswith(
                 '**Run `20261111-093000-dependency-upgrades` stopped without changing this PR.**'
@@ -338,13 +340,13 @@ class StoppedCommentTests(unittest.TestCase):
         self.assertIn('| Critical | #12 | `django` |', comment)
         self.assertEqual(embed.extract(comment), [])  # the record is kept with the run
         self.assertTrue(posts.is_masons(comment))
-        record = render.stopped_record(RUN, 40, missing)
+        record = dependency_render.stopped_record(RUN, 40, missing)
         self.assertEqual(record['outcome'], 'stopped_pr_open')
         self.assertEqual((record['pr'], record['alerts_not_covered']), (40, [12, 9]))
         self.assertEqual(validate(record), [])
 
     def test_nothing_missing(self) -> None:
-        self.assertIn('Every open alert is covered', render.stopped_comment(RUN, 40, []))
+        self.assertIn('Every open alert is covered', dependency_render.stopped_comment(RUN, 40, []))
 
 
 class PeriodNameTests(unittest.TestCase):

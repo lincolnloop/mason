@@ -10,9 +10,7 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from typing import Any, Literal
 
-from . import deps, posts
 from .change import ALERT_SEVERITIES, is_major
-from .run import published
 
 ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
 
@@ -77,7 +75,7 @@ def review_comment(review: dict[str, Any], run: dict[str, Any], inline: Inline =
 
     lines += [
         '',
-        f'<sub>Reviewed {review["head_sha"][:10]} by {_run_line(run)}.</sub>',
+        f'<sub>Reviewed {review["head_sha"][:10]} by {run_line(run)}.</sub>',
     ]
     return '\n'.join(lines) + '\n'
 
@@ -206,7 +204,7 @@ def change_body(
         for check in change['verified']:
             note = check.get('note', '')
             result = 'runs in CI on this PR' if check['result'] == 'ci' else check['result']
-            lines.append(f'| `{_cell(check["check"])}` | {result} | {_cell(note)} |')
+            lines.append(f'| `{cell(check["check"])}` | {result} | {cell(note)} |')
     if change['not_verified']:
         lines += ['', '**Not verified:**', '']
         lines += [f'- {item}' for item in change['not_verified']]
@@ -222,7 +220,7 @@ def change_body(
             '',
             '## Awaiting assessment',
             '',
-            f'{_count(len(rows), "alert")} opened after the assessment this PR was made from. The '
+            f'{quantity(len(rows), "alert")} opened after the assessment this PR was made from. The '
             'next assessment classifies them, and a later upgrade PR picks up the easy ones.',
             '',
             '| Severity | Alert | Package |',
@@ -236,7 +234,7 @@ def change_body(
         lines += ['', f'Refs {issue}']
 
     lines += ['', '## Revert', '', change['revert'].strip(), '']
-    lines += [f'<sub>Opened by {_run_line(run)}.</sub>', '']
+    lines += [f'<sub>Opened by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
 
 
@@ -309,7 +307,7 @@ def _errors_table(findings: list[dict[str, Any]]) -> list[str]:
     for finding in findings:
         impact = finding['impact']
         lines.append(
-            f'| {_cell(finding["title"])} | {", ".join(finding["source"]["refs"])} '
+            f'| {cell(finding["title"])} | {", ".join(finding["source"]["refs"])} '
             f'| {impact.get("events", "–")} | {impact.get("users", "–")} |'
         )
     days = {f['impact']['period_days'] for f in findings}
@@ -370,7 +368,7 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         for finding in group:
             count, noun = _measure(finding)
             by_noun[noun] = by_noun.get(noun, 0) + count
-        return ', '.join(_count(count, noun) for noun, count in by_noun.items())
+        return ', '.join(quantity(count, noun) for noun, count in by_noun.items())
 
     lines: list[str] = []
     order = [k for k in ('untracked', 'other') if k in groups]
@@ -387,12 +385,12 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         heading = {
             'untracked': 'Not tracked anywhere yet',
             'other': 'Left out for the reason given',
-        }.get(key) or f'Tracked in {_link(key)}'
+        }.get(key) or f'Tracked in {link(key)}'
         lines += [f'**{heading}** ({totals(group)}):', '']
         for finding in group:
             dependency = finding.get('dependency') or {}
             what = dependency.get('classification', finding['kind']).replace('_', ' ')
-            note = f'{_count(*_measure(finding))}, {what}'
+            note = f'{quantity(*_measure(finding))}, {what}'
             line = f'- **{finding["title"]}** ({note})'
             if key == 'other':
                 line += f'. {finding["claim"].strip()}'
@@ -416,7 +414,7 @@ def _measure(finding: dict[str, Any]) -> tuple[int, str]:
 SEVERITY_RANK = {'critical': 0, 'important': 1, 'suggestion': 2}
 
 
-def _link(url: str) -> str:
+def link(url: str) -> str:
     """A tracking URL as a reader would name it: #N for an issue or PR, the branch for a tree."""
     parts = url.rstrip('/').split('/')
     if len(parts) >= 2 and parts[-2] in ('issues', 'pull') and parts[-1].isdigit():
@@ -429,540 +427,11 @@ def _link(url: str) -> str:
 
 # --- Retrospectives ---------------------------------------------------------------------------
 
-MAJOR_UPGRADES = 'dependency-major-upgrades'
-
-FINDING_GROUPS = (
-    ('skill_change', 'Proposed changes to the workflow'),
-    ('investigate', 'For the project'),
-    ('external', 'Waiting on others'),
-)
-
-
-def retrospective_title(outcomes: dict[str, Any]) -> str:
-    period = outcomes['period']
-    return f'Dependency retrospective: {period_name(period)}'
-
-
-def retrospective_body(
-    outcomes: dict[str, Any], findings: list[dict[str, Any]], run: dict[str, Any]
-) -> str:
-    """The report issue: derived tables from the outcomes, then the retrospective's findings."""
-    prs, alerts, policy = outcomes['prs'], outcomes['alerts'], outcomes['policy']
-    states = Counter(pr['state'] for pr in prs)
-    edited = sum(1 for pr in prs if pr['state'] == 'merged' and pr['edited'])
-    stale = sum(1 for pr in prs if pr['stale'])
-    fixed_total = sum(alerts['fixed'].values())
-    fixed_advisories = sum(alerts['advisories']['fixed'].values())
-    moved_total = sum(alerts['moved'].values())
-    open_total = sum(alerts['open_at_end'].values())
-    overdue = alerts['open_past_target']
-    majors = [pr for pr in prs if pr.get('workflow') == MAJOR_UPGRADES]
-    of_them = f' ({len(majors)} of them major upgrades)' if majors else ''
-    pr_summary = (
-        f'{_count(len(prs), "upgrade PR")}{of_them}: {states["merged"]} merged '
-        f'({edited} after edits), '
-        f'{states["closed"]} closed without merging, {states["open"]} open ({stale} stale).'
-        if prs
-        else 'No upgrade PRs in this period.'
-    )
-    lines = [
-        f'**{retrospective_title(outcomes)}.**',
-        '',
-        f'{pr_summary} {_count(fixed_total, "alert")} fixed '
-        f'({fixed_advisories} {"advisory" if fixed_advisories == 1 else "advisories"}; '
-        f'{len(alerts["fixed_by_upgrade_prs"])} by upgrade PRs), '
-        f'{sum(alerts["opened"].values())} opened, {sum(alerts["dismissed"].values())} dismissed'
-        + (
-            f', {moved_total} closed on one manifest but still open on another'
-            if moved_total
-            else ''
-        )
-        + f'. {open_total} open at the end of the period, {len(overdue)} of them past their '
-        'target.',
-        '',
-        '## Time to fix',
-        '',
-        '| Severity | Target | Fixed | Median days | Slowest | Open at end | Past target |',
-        '|---|---:|---:|---:|---:|---:|---:|',
-    ]
-    late = Counter(a['severity'] for a in overdue)
-    for severity in deps.SEVERITIES:
-        timing = alerts['days_to_fix'][severity]
-        lines.append(
-            f'| {severity.capitalize()} | {policy["fix_within_days"][severity]} days '
-            f'| {alerts["fixed"][severity]} | {_number(timing["median"])} '
-            f'| {_number(timing["max"])} | {alerts["open_at_end"][severity]} | {late[severity]} |'
-        )
-    if overdue:
-        lines += [
-            '',
-            '<details>',
-            f'<summary>The {_count(len(overdue), "alert")} past target</summary>',
-            '',
-            '| Severity | Alert | Package | Open for |',
-            '|---|---:|---|---:|',
-        ]
-        lines += [
-            f'| {a["severity"].capitalize()} | #{a["number"]} | `{a["package"]}` '
-            f'| {_number(a["age_days"])} days |'
-            for a in overdue
-        ]
-        lines += ['', '</details>']
-
-    lines += ['', '## Upgrade PRs', '']
-    if prs:
-        # A major upgrade's review is expected to take longer: say which PRs were one.
-        kind = (
-            (lambda pr: f' {"Major" if pr in majors else "Easy"} |') if majors else (lambda pr: '')
-        )
-        lines += [
-            '| PR |'
-            + (' Upgrade |' if majors else '')
-            + ' Started by | Outcome | Days open | CI | Alerts closed |',
-            '|---|' + ('---|' if majors else '') + '---|---|---:|---|---:|',
-        ]
-        for pr in prs:
-            started = f'{pr["run"]["started_by"]} ({pr["run"]["trigger"]})' if pr['run'] else '–'
-            lines.append(
-                f'| #{pr["number"]} |{kind(pr)} {_cell(started)} | {_pr_outcome(pr)} '
-                f'| {_number(pr["days_open"])} | {_cell(_ci_text(pr["ci"]))} '
-                f'| {len(pr["alerts_closed"])} |'
-            )
-    else:
-        lines.append('No upgrade PRs were open in this period.')
-
-    if outcomes['stopped_runs']:
-        lines += ['', '## Runs that stopped for an open PR', '']
-        for stopped in outcomes['stopped_runs']:
-            lines.append(
-                f'- `{stopped["id"]}`, started by {stopped["started_by"]} ({stopped["trigger"]}), '
-                f'stopped for #{stopped["pr"]} with '
-                f"{_count(stopped['alerts_not_covered'], 'alert')} it didn't cover."
-            )
-    if outcomes['reverts']:
-        lines += ['', '## Reverted upgrades', '']
-        for revert in outcomes['reverts']:
-            lines.append(
-                f'- {revert["sha"][:10]} {_cell(revert["subject"])} ({revert["date"][:10]})'
-            )
-
-    flagged = [p for p in outcomes['packages'] if p['flags']]
-    unchecked = [p for p in outcomes['packages'] if p['error']]
-    lines += ['', '## Package health', '']
-    if flagged:
-        lines += [
-            f'Stale means no release for {policy["stale_after_months"]} months.',
-            '',
-            '| Package | Flags | Latest release | Open alerts | Note |',
-            '|---|---|---|---:|---|',
-        ]
-        for package in flagged:
-            released = (package['latest_released_at'] or '')[:10] or '–'
-            lines.append(
-                f'| `{package["package"]}` ({package["ecosystem"]}) | {", ".join(package["flags"])} '
-                f'| {package["latest"] or "–"}, {released} | {package["open_alerts"]} '
-                f'| {_cell(package["deprecated"] or "")} |'
-            )
-    else:
-        lines.append(
-            f'None of the {_count(len(outcomes["packages"]), "package")} checked is stale, deprecated or archived.'
-        )
-    if unchecked:
-        names = ', '.join(f'`{p["package"]}`' for p in unchecked)
-        lines += ['', f'Could not check: {names}.']
-
-    lines += _findings_section(findings)
-    lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
-    return '\n'.join(lines)
-
 
 # --- Dependency assessments ---------------------------------------------------------------------
 
-# The order an assessment lists its findings in: what needs a decision first, what will be done
-# next, then what is waiting on someone else.
-ASSESSMENT_SECTIONS = (
-    (
-        'eol',
-        'End-of-life lines',
-        'No fix will come for the installed line: the dependency has to move to a supported one.',
-    ),
-    (
-        'major',
-        'Major upgrades',
-        'Fixed only in a new major version: each needs its own PR and test pass.',
-    ),
-    (
-        'blocked',
-        "Blocked by a parent's range",
-        'A fix exists, but another package holds this one back.',
-    ),
-    ('easy', 'Easy upgrades', 'The next dependency-upgrades run applies these.'),
-    ('no_fix', 'No upstream fix', 'Nothing to install yet.'),
-)
-
-
-def assessment_title(assessment: dict[str, Any]) -> str:
-    return f'Dependency assessment: {_month_name(assessment["assessed_at"][:7])}'
-
-
-def assessment_body(
-    assessment: dict[str, Any],
-    findings: list[dict[str, Any]],
-    run: dict[str, Any],
-    previous: str | None = None,
-) -> str:
-    """The month's assessment issue: the current state of every open alert, replaced on each run.
-
-    `previous` is the link to the previous month's issue, when this one starts a month."""
-    alerts = assessment['alerts']
-    by_finding: dict[str, list[dict[str, Any]]] = {}
-    for row in alerts:
-        if row['finding']:
-            by_finding.setdefault(row['finding'], []).append(row)
-    severities = Counter(row['severity'] for row in alerts)
-    counts = ', '.join(f'{severities[s]} {s}' for s in deps.SEVERITIES if severities[s])
-    lines = [
-        f'**{_count(len(alerts), "open alert")}** ({counts or "none"}), assessed '
-        f'{_day(assessment["assessed_at"])} against `{assessment["commit"][:10]}`. This issue '
-        'always shows the latest assessment; each run adds a comment saying what changed.',
-        '',
-    ]
-    if previous:
-        lines += [f'Continues {previous}.', '']
-    by_id = {f['id']: f for f in findings}
-    for key, heading, explanation in ASSESSMENT_SECTIONS:
-        group = [
-            by_id[i]
-            for i in assessment['findings']
-            if i in by_id and by_id[i].get('dependency', {}).get('classification') == key
-        ]
-        if not group:
-            continue
-        lines += [f'## {heading}', '', explanation, '']
-        lines += [
-            '| Package | Installed | Fixed in | Alerts | Most severe | Tracked in |',
-            '|---|---|---|---:|---|---|',
-        ]
-        for item in sorted(
-            group, key=lambda f: (_worst(by_finding.get(f['id'], [])), f['dependency']['package'])
-        ):
-            dependency = item['dependency']
-            rows = by_finding.get(item['id'], [])
-            tracked = dependency.get('tracked_by', ...)
-            where = '–' if tracked is ... else 'not tracked' if tracked is None else _link(tracked)
-            lines.append(
-                f'| `{dependency["package"]}` ({dependency["ecosystem"]}) | {dependency["installed"]} '
-                f'| {dependency["fixed"] or "–"} | {len(rows)} '
-                f'| {deps.SEVERITIES[_worst(rows)].capitalize() if rows else "–"} | {where} |'
-            )
-        lines.append('')
-    fixed = [row for row in alerts if row['classification'] == 'already_fixed']
-    if fixed:
-        numbers = ', '.join(f'#{row["number"]}' for row in fixed)
-        lines += [
-            '## Already fixed',
-            '',
-            f'Installed versions already fix {numbers}; Dependabot closes them on its next scan.',
-            '',
-        ]
-    lines += [f'<sub>Assessed by {_run_line(run)}.</sub>', '']
-    return '\n'.join(lines)
-
-
-def assessment_comment(
-    changes: dict[str, list[Any]], assessment: dict[str, Any], run: dict[str, Any]
-) -> str:
-    """What changed since the previous assessment, as a comment on the issue."""
-    new, closed, moved = changes['new'], changes['closed'], changes['reclassified']
-    if not (new or closed or moved):
-        summary = 'No change since the previous assessment.'
-    else:
-        summary = (
-            '; '.join(
-                part
-                for part in (
-                    f'{_count(len(new), "new alert")}' if new else '',
-                    f'{len(closed)} closed' if closed else '',
-                    f'{len(moved)} reclassified' if moved else '',
-                )
-                if part
-            )
-            + '.'
-        )
-    lines = [f'**Reassessed {_day(assessment["assessed_at"])}:** {summary}', '']
-
-    def row(item: dict[str, Any], extra: str = '') -> str:
-        return f'- #{item["number"]} `{item["package"]}` ({item["severity"]}): {item["classification"].replace("_", " ")}{extra}'
-
-    if new:
-        lines += ['New:', *(row(i) for i in new), '']
-    if closed:
-        lines += [
-            'Closed:',
-            *(f'- #{i["number"]} `{i["package"]}` ({i["severity"]})' for i in closed),
-            '',
-        ]
-    if moved:
-        lines += [
-            'Reclassified:',
-            *(row(i, f', was {i["was"].replace("_", " ")}') for i in moved),
-            '',
-        ]
-    lines += [f'<sub>{_run_line(run)}.</sub>', '']
-    return '\n'.join(lines)
-
-
-def _worst(rows: list[dict[str, Any]]) -> int:
-    """The index in deps.SEVERITIES of the most severe of `rows` (len(SEVERITIES) if empty)."""
-    return min((deps.SEVERITIES.index(r['severity']) for r in rows), default=len(deps.SEVERITIES))
-
 
 # --- Dependency reports ------------------------------------------------------------------------
-
-MONTH_NAMES = (
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-)
-GROUP_LABELS = {
-    'production': "Production: the site's own code",
-    'production_build': 'Production: build tools run on the servers',
-    'development': 'Development tools only',
-    'not_deployed': 'Not deployed',
-    'unclassified': 'Not classified',
-}
-# Notes the skill writes go into a published page; they must not carry an embedded artifact.
-NOTES_LIMIT = 8_000
-
-
-def _month_name(month: str) -> str:
-    year, number = month.split('-')
-    return f'{MONTH_NAMES[int(number) - 1]} {year}'
-
-
-def dependency_report_title(report: dict[str, Any]) -> str:
-    return f'Dependency report: {_month_name(report["period"]["month"])}'
-
-
-def dependency_report_body(report: dict[str, Any], run: dict[str, Any], notes: str = '') -> str:
-    """The published report: a headline any reader can stop after, then the detail and data.
-
-    Every figure is from the data. `notes` is the skill's commentary on what is still open and
-    the plan for it, placed under its own heading.
-    """
-    if '<!-- automation:artifact' in notes:
-        raise ValueError('the notes must not contain an embedded artifact')
-    if len(notes) > NOTES_LIMIT:
-        raise ValueError(f'the notes are {len(notes)} characters; keep them under {NOTES_LIMIT}')
-    period, month, ytd = report['period'], report['month'], report['year_to_date']
-    policy = report['policy']['fix_within_days']
-    name = _month_name(period['month'])
-    to_date = '' if period['complete'] else f' (to {_day(period["until"])})'
-    fixed_vulns = sum(month['advisories']['fixed'].values())
-    fixed_alerts = sum(month['fixed'].values())
-    critical_fixed = month['advisories']['fixed']['critical']
-    open_vulns = sum(month['advisories']['open_at_end'].values())
-    open_alerts = sum(month['open_at_end'].values())
-    open_start = sum(month['open_at_start'].values())
-    critical_open = month['advisories']['open_at_end']['critical']
-    within = sum(month['fixed_within_target'].values())
-    headline = (
-        f'**{name}{to_date}: {_count(fixed_vulns, "vulnerability fixed", "vulnerabilities fixed")} '
-        f'({_count(fixed_alerts, "alert")})'
-        + (f', {critical_fixed} of them critical' if critical_fixed else '')
-        + f'. {critical_open} critical {"vulnerability" if critical_open == 1 else "vulnerabilities"} '
-        f'open at the end of the month, and {open_vulns} in all ({_count(open_alerts, "alert")}, '
-        f'against {open_start} at the start of the month).'
-        + _production_sentence(report['groups'], open_vulns)
-        + (f' {within} of {fixed_alerts} fixes met their target time.' if fixed_alerts else '')
-        + '**'
-    )
-    ytd_vulns = sum(ytd['advisories']['fixed'].values())
-    lines = [
-        headline,
-        '',
-        f'Year to date: {_count(ytd_vulns, "vulnerability", "vulnerabilities")} fixed '
-        f'({_count(sum(ytd["fixed"].values()), "alert")}) since {_day(ytd["since"])}.',
-        '',
-    ]
-    lines += ['## This month', '']
-    lines += _severity_table(month, policy)
-    not_fixes = []
-    if sum(month['moved'].values()):
-        not_fixes.append(
-            f'{_count(sum(month["moved"].values()), "alert")} closed on one file while still open '
-            'on another'
-        )
-    if sum(month['dismissed'].values()):
-        not_fixes.append(f'{sum(month["dismissed"].values())} dismissed')
-    if not_fixes:
-        lines += ['', f'Not counted as fixes: {"; ".join(not_fixes)}.']
-    lines += ['', '## Where they are', '']
-    lines += _group_table(report['groups'])
-    lines += [
-        '',
-        f'## Year to date, since {_day(ytd["since"])}',
-        '',
-        '| Month | Vulnerabilities fixed | Alerts fixed | Alerts open at end | Critical open at end |',
-        '|---|---:|---:|---:|---:|',
-    ]
-    for row in report['months']:
-        lines.append(
-            f'| {_month_name(row["month"])} | {row["advisories_fixed"]} | {row["fixed"]} '
-            f'| {row["open_at_end"]} | {row["critical_open_at_end"]} |'
-        )
-    lines.append(
-        f'| **Year to date** | **{sum(ytd["advisories"]["fixed"].values())}** '
-        f'| **{sum(ytd["fixed"].values())}** | | |'
-    )
-    lines += [
-        '',
-        'A vulnerability fixed in two months is counted in each month but once in the year to '
-        'date, so the months can add up to more than the total.',
-        '',
-        "## What's still open",
-        '',
-    ]
-    if notes.strip():
-        lines += [notes.strip(), '']
-    rows = report['open']
-    if rows:
-        lines += [
-            '<details>',
-            f'<summary>Open at the end of the month, by package ({_count(len(rows), "package")})</summary>',
-            '',
-            '| Package | Most severe | Vulnerabilities | Alerts | Oldest | Group | Files |',
-            '|---|---|---:|---:|---:|---|---|',
-        ]
-        lines += [
-            f'| `{r["package"]}` ({r["ecosystem"]}) | {r["severity"].capitalize()} '
-            f'| {r["advisories"]} | {r["alerts"]} | {_days(r["oldest_days"])} '
-            f'| {_cell("; ".join(GROUP_LABELS[g] for g in r["groups"]))} '
-            f'| {_cell(", ".join(f"`{m}`" for m in r["manifests"]))} |'
-            for r in rows
-        ]
-        lines += ['', '</details>']
-    else:
-        lines.append('Nothing was open at the end of the month.')
-    lines += [
-        '',
-        '<details>',
-        '<summary>How these figures are counted</summary>',
-        '',
-        "- The source is the repository's Dependabot alert history. Periods are calendar months "
-        'in UTC, by the date an alert was closed.',
-        '- A **vulnerability** is one published advisory (a GHSA id). Dependabot raises an '
-        '**alert** for each file the vulnerable package appears in, so one vulnerability can '
-        'be several alerts. Both are given.',
-        '- An alert counts as **fixed** only if Dependabot closed it as fixed and the same '
-        "vulnerability isn't still open on another file of the same project. Dismissed alerts "
-        'are never counted as fixes.',
-        '- **Where they are** comes from the file each alert is on. '
-        + (
-            'The project lists which of its files are deployed, and how.'
-            if report['groups']['source'] == 'configured'
-            else "The project hasn't listed which of its files are deployed, so Dependabot's own "
-            'runtime/development label is used, which can be wrong.'
-        ),
-        '- **Time to fix** runs from when Dependabot raised the alert to when it closed. The '
-        'targets are ' + ', '.join(f'{s} {policy[s]} days' for s in deps.SEVERITIES) + '.',
-        '- The figures are as they stood at the end of the month, whenever the report is produced.',
-        '',
-        '</details>',
-        '',
-        f'<sub>Reported by {_run_line(run)}.</sub>',
-        '',
-    ]
-    return '\n'.join(lines)
-
-
-def _production_sentence(groups: dict[str, Any], open_vulns: int) -> str:
-    """How many of the open vulnerabilities are on production machines, if anything is open."""
-    if not open_vulns:
-        return ''
-    counts = groups['month']
-    code = counts['production']['advisories_open_at_end']
-    build = counts['production_build']['advisories_open_at_end']
-    if groups['source'] != 'configured':
-        return f' Dependabot marks {code} of them as in code that runs in production.'
-    return (
-        f" Of those, {code} {'is' if code == 1 else 'are'} in the site's own code and {build} in "
-        'build tools run on the production servers; the rest are in tools that are not deployed.'
-    )
-
-
-def _group_table(groups: dict[str, Any]) -> list[str]:
-    month, ytd = groups['month'], groups['year_to_date']
-    shown = [g for g in GROUP_LABELS if any(month[g].values()) or ytd[g]['fixed']]
-    if not shown:
-        return ['Nothing was fixed or open this month.']
-    lines = [
-        '| | Vulnerabilities fixed this month | Vulnerabilities open at end | Alerts open at end '
-        '| Critical alerts open | Vulnerabilities fixed this year |',
-        '|---|---:|---:|---:|---:|---:|',
-    ]
-    lines += [
-        f'| {GROUP_LABELS[g]} | {month[g]["advisories_fixed"]} '
-        f'| {month[g]["advisories_open_at_end"]} | {month[g]["open_at_end"]} '
-        f'| {month[g]["critical_open_at_end"]} | {ytd[g]["advisories_fixed"]} |'
-        for g in shown
-    ]
-    lines += [
-        '',
-        'A vulnerability found in files of two groups is counted in each.',
-    ]
-    return lines
-
-
-def _severity_table(summary: dict[str, Any], policy: dict[str, int]) -> list[str]:
-    severities = deps.SEVERITIES
-
-    def row(label: str, values: dict[str, Any], total: Any = None) -> str:
-        cells = ' | '.join(str(values[s]) for s in severities)
-        total = sum(values.values()) if total is None else total
-        return f'| {label} | {cells} | {total} |'
-
-    medians = {s: _days(summary['days_to_fix'][s]['median'], unit=False) for s in severities}
-    targets = {s: f'{policy[s]} days' for s in severities}
-    met = {
-        s: f'{summary["fixed_within_target"][s]} of {summary["fixed"][s]}'
-        if summary['fixed'][s]
-        else '–'
-        for s in severities
-    }
-    return [
-        '| | ' + ' | '.join(s.capitalize() for s in severities) + ' | Total |',
-        '|---|' + '---:|' * (len(severities) + 1),
-        row('Vulnerabilities fixed', summary['advisories']['fixed']),
-        row('Alerts fixed', summary['fixed']),
-        row('Target time to fix', targets, ''),
-        row('Median days to fix', medians, ''),
-        row(
-            'Fixes within target',
-            met,
-            f'{sum(summary["fixed_within_target"].values())} of {sum(summary["fixed"].values())}',
-        ),
-        row('Vulnerabilities open at end', summary['advisories']['open_at_end']),
-        row('Alerts open at end', summary['open_at_end']),
-        row('Alerts open at start', summary['open_at_start']),
-    ]
-
-
-def _days(value: float | None, unit: bool = True) -> str:
-    """Whole days for a reader: fractions of a day say nothing about how fast a fix came."""
-    if value is None:
-        return '–'
-    days = round(value)
-    return f'{days} {"day" if days == 1 else "days"}' if unit else str(days)
 
 
 def period_name(period: dict[str, str]) -> str:
@@ -972,23 +441,14 @@ def period_name(period: dict[str, str]) -> str:
     until = datetime.fromisoformat(period['until'].replace('Z', '+00:00'))
     midnight = since.time() == until.time() == time(0)
     if midnight and since.day == until.day == 1 and _months(since, until) == 1:
-        return _month_name(f'{since:%Y-%m}')
+        return month_name(f'{since:%Y-%m}')
     last = until - timedelta(days=1) if until.time() == time(0) else until
     if last.date() <= since.date():
-        return _day(since.isoformat())
-    return f'{_day(since.isoformat())} to {_day(last.isoformat())}'
+        return day_name(since.isoformat())
+    return f'{day_name(since.isoformat())} to {day_name(last.isoformat())}'
 
 
-def _months(since: datetime, until: datetime) -> int:
-    return (until.year - since.year) * 12 + until.month - since.month
-
-
-def _day(stamp: str) -> str:
-    year, month, day = stamp[:10].split('-')
-    return f'{int(day)} {MONTH_NAMES[int(month) - 1]} {year}'
-
-
-def _findings_section(findings: list[dict[str, Any]]) -> list[str]:
+def findings_section(findings: list[dict[str, Any]]) -> list[str]:
     lines = ['', '## Findings', '']
     if not findings:
         lines.append('No findings this period.')
@@ -1022,8 +482,8 @@ def review_retrospective_body(
     lines = [
         f'**{review_retrospective_title(outcomes)}.**',
         '',
-        f'{_count(len(reviews), "review")} on {_count(len({r["pr"] for r in reviews}), "PR")}, '
-        f'with {_count(len(posted), "finding")}. A finding counts as acted on when its lines '
+        f'{quantity(len(reviews), "review")} on {quantity(len({r["pr"] for r in reviews}), "PR")}, '
+        f'with {quantity(len(posted), "finding")}. A finding counts as acted on when its lines '
         'changed in a later commit, or a follow-up review found it addressed.',
     ]
     if posted:
@@ -1051,11 +511,11 @@ def review_retrospective_body(
                 tally = Counter(_reaction(f) for f in group)
                 resolved = sum(1 for f in group if (f.get('thread') or {}).get('resolved'))
                 lines.append(
-                    f'| {_cell(value)} | {len(group)} | {tally["acted on"]} | {tally["declined"]} '
+                    f'| {cell(value)} | {len(group)} | {tally["acted on"]} | {tally["declined"]} '
                     f'| {tally["withdrawn"]} | {tally["no sign"]} | {resolved} |'
                 )
-    lines += _findings_section(findings)
-    lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
+    lines += findings_section(findings)
+    lines += ['', f'<sub>Reported by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
 
 
@@ -1078,7 +538,7 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
     lines = [
         f'**{triage_title(environment, run)}.**',
         '',
-        f'{_count(len(findings), "finding")} from the unresolved errors in {environment}, each '
+        f'{quantity(len(findings), "finding")} from the unresolved errors in {environment}, each '
         'waiting for a decision. Errors already in an open PR or triage issue are left out. A '
         'fixable finding is fixed only once approved, one by one; a finding that needs analysis '
         'is investigated first.',
@@ -1100,7 +560,7 @@ def triage_body(environment: str, findings: list[dict[str, Any]], run: dict[str,
                 f'- **{finding["title"]}** ({refs}; {weight}; `{finding["id"]}`). '
                 f'{finding["claim"].strip()}'
             )
-    lines += ['', f'<sub>Opened by {_run_line(run)}.</sub>', '']
+    lines += ['', f'<sub>Opened by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
 
 
@@ -1118,10 +578,10 @@ def sentry_retrospective_body(
     lines = [
         f'**{sentry_retrospective_title(outcomes)}.**',
         '',
-        f'{_count(len(prs), "fix PR")}: {signals["met"]} working (quiet for '
+        f'{quantity(len(prs), "fix PR")}: {signals["met"]} working (quiet for '
         f'{outcomes["policy"]["quiet_after_days"]} days after merge), {signals["not_met"]} not '
         f'working (errors after the fix was deployed), {signals["pending"]} still being watched, '
-        f'{signals["not_applicable"]} not merged. {_count(len(triage), "triage issue")}, '
+        f'{signals["not_applicable"]} not merged. {quantity(len(triage), "triage issue")}, '
         f'{sum(1 for t in triage if t["state"] == "open")} still open.',
         '',
         '## Fix PRs',
@@ -1136,7 +596,7 @@ def sentry_retrospective_body(
             issues = pr['signal']['issues']
             late = [i['short_id'] for i in issues if i['after_fix']]
             lines.append(
-                f'| #{pr["number"]} | {_pr_outcome(pr)} | {", ".join(i["short_id"] for i in issues) or "–"} '
+                f'| #{pr["number"]} | {pr_outcome(pr)} | {", ".join(i["short_id"] for i in issues) or "–"} '
                 f'| {pr["signal"]["status"].replace("_", " ")} | {", ".join(late) or "–"} |'
             )
     else:
@@ -1163,11 +623,11 @@ def sentry_retrospective_body(
         lines += ['', '## Triage issues', '']
         for issue in triage:
             lines.append(
-                f'- #{issue["number"]} ({issue["state"]}, {_count(len(issue["findings"]), "finding")}, '
+                f'- #{issue["number"]} ({issue["state"]}, {quantity(len(issue["findings"]), "finding")}, '
                 f'opened {issue["created_at"][:10]})'
             )
-    lines += _findings_section(findings)
-    lines += ['', f'<sub>Reported by {_run_line(run)}.</sub>', '']
+    lines += findings_section(findings)
+    lines += ['', f'<sub>Reported by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
 
 
@@ -1179,7 +639,7 @@ def _reaction(finding: dict[str, Any]) -> str:
     return 'no sign'
 
 
-def _pr_outcome(pr: dict[str, Any]) -> str:
+def pr_outcome(pr: dict[str, Any]) -> str:
     if pr['state'] == 'merged':
         return 'merged after edits' if pr['edited'] else 'merged'
     if pr['state'] == 'closed':
@@ -1188,80 +648,46 @@ def _pr_outcome(pr: dict[str, Any]) -> str:
     return 'open' + (f' ({", ".join(notes)})' if notes else '')
 
 
-def _ci_text(ci: dict[str, list[str]]) -> str:
-    if ci['failed']:
-        return 'failed: ' + ', '.join(ci['failed'])
-    if ci['pending']:
-        return 'pending'
-    return 'passed' if ci['passed'] else 'none'
-
-
-def _count(number: int, noun: str, plural: str | None = None) -> str:
+def quantity(number: int, noun: str, plural: str | None = None) -> str:
     return f'{number} {noun if number == 1 else plural or noun + "s"}'
-
-
-def _number(value: float | None) -> str:
-    if value is None:
-        return '–'
-    return f'{value:g}'
 
 
 # --- Runs ------------------------------------------------------------------------------------
 
 
-def stopped_record(run: dict[str, Any], pr: int, missing: list[dict[str, Any]]) -> dict[str, Any]:
-    """The record of a run that stopped for an open upgrade PR, which the run keeps beside its
-    run.json for the retrospective (`collect.stopped_runs`)."""
-    return {
-        **published(run, 'stopped_pr_open'),
-        'pr': pr,
-        'alerts_not_covered': [a['number'] for a in missing],
-    }
+def run_line(run: dict[str, Any]) -> str:
+    return f'run `{run["id"]}`, started by {run_details(run)}'
 
 
-def stopped_comment(run: dict[str, Any], pr: int, missing: list[dict[str, Any]]) -> str:
-    """The comment a run leaves on the open upgrade PR it stopped for.
-
-    The PR itself is not changed: a reviewer part-way through it would not notice a new
-    commit, so the run says what it saw instead, where the reviewer will see it. A hidden line
-    marks it as the run's record, not something a person said.
-    """
-    lines = [
-        f'**Run `{run["id"]}` stopped without changing this PR.**',
-        '',
-        f'Started by {_run_details(run)}. One upgrade PR is open at a time, so it opened no new '
-        'PR and left this one as it is.',
-        '',
-    ]
-    if missing:
-        noun = 'alert is' if len(missing) == 1 else 'alerts are'
-        tally = Counter(a['severity'] for a in missing)
-        counts = ', '.join(f'{tally[s]} {s}' for s in deps.SEVERITIES if tally[s])
-        lines += [
-            f'{len(missing)} open {noun} not covered by this PR ({counts}). The first run after '
-            'this PR is merged or closed picks them up.',
-            '',
-            '<details>',
-            f'<summary>The {len(missing)} {"alert" if len(missing) == 1 else "alerts"}</summary>',
-            '',
-            '| Severity | Alert | Package |',
-            '|---|---:|---|',
-        ]
-        lines += [
-            f'| {a["severity"].capitalize()} | #{a["number"]} | `{a["package"]}` |' for a in missing
-        ]
-        lines += ['', '</details>']
-    else:
-        lines.append('Every open alert is covered by this PR, or listed in it as left out.')
-    lines += ['', posts.record(run['id'], 'stopped_pr_open'), '']
-    return '\n'.join(lines)
+# --- Helpers -----------------------------------------------------------------------------------
 
 
-def _run_line(run: dict[str, Any]) -> str:
-    return f'run `{run["id"]}`, started by {_run_details(run)}'
+def cell(text: str) -> str:
+    return text.replace('|', '\\|').replace('\n', ' ')
 
 
-def _run_details(run: dict[str, Any]) -> str:
+FINDING_GROUPS = (
+    ('skill_change', 'Proposed changes to the workflow'),
+    ('investigate', 'For the project'),
+    ('external', 'Waiting on others'),
+)
+
+
+def month_name(month: str) -> str:
+    year, number = month.split('-')
+    return f'{MONTH_NAMES[int(number) - 1]} {year}'
+
+
+def _months(since: datetime, until: datetime) -> int:
+    return (until.year - since.year) * 12 + until.month - since.month
+
+
+def day_name(stamp: str) -> str:
+    year, month, day = stamp[:10].split('-')
+    return f'{int(day)} {MONTH_NAMES[int(month) - 1]} {year}'
+
+
+def run_details(run: dict[str, Any]) -> str:
     sha = run['produced_by']['automation_sha']
     sha = sha[:10] + (' with uncommitted changes' if sha.endswith('-dirty') else '')
     produced_by = run['produced_by']
@@ -1277,13 +703,22 @@ def _run_details(run: dict[str, Any]) -> str:
     return f'{run["started_by"]} ({run["trigger"]}) at {run["started_at"]}, {skill}, {mason}'
 
 
-# --- Helpers -----------------------------------------------------------------------------------
-
-
 def _plural(severity: str, number: int) -> str:
     word = {'suggestion': 'suggestion', 'nit': 'nit'}.get(severity, severity)
     return word + ('s' if number != 1 and severity in ('suggestion', 'nit') else '')
 
 
-def _cell(text: str) -> str:
-    return text.replace('|', '\\|').replace('\n', ' ')
+MONTH_NAMES = (
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+)

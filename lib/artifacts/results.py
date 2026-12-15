@@ -29,8 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import assessment, discussions, packs, paths, posts, schedules, targets, validate
-from . import render as markdown
+from . import discussions, packs, paths, posts, schedules, targets, validate
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'previous'
@@ -59,22 +58,6 @@ REVIEW = targets.NEEDS['review']
 # The review a `review` target posts: the GitHub API payload the run rendered beside review.json.
 PAYLOAD = 'payload.json'
 
-
-def _assessment_changes(
-    previous: dict[str, Any], current: dict[str, Any], run: dict[str, Any]
-) -> str:
-    changes = assessment.changes(previous, current)
-    if not any(changes.values()):
-        return ''  # a daily assessment that found nothing new adds no comment
-    return markdown.assessment_comment(changes, current, run)
-
-
-# A schema whose result says, when published again, what changed since the copy there: its
-# renderer, from the artifact in the version that copy was made from to the current one, or ''
-# when nothing did.
-CHANGES: dict[str, Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], str]] = {
-    assessment.SCHEMA: _assessment_changes,
-}
 
 Gh = Callable[..., str]
 
@@ -404,7 +387,7 @@ def changes_since(result: Result, saved_at: str) -> str | None:
     run_record = _json(result.path / RUN)
     if old is None or not isinstance(run_record, dict):
         return None
-    for schema, renderer in {**CHANGES, **packs.changes()}.items():
+    for schema, renderer in packs.changes().items():
         current, previous = _held(result.path, schema), _held(old, schema)
         if current is not None and previous is not None:
             return renderer(previous, current, run_record)

@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from . import diff as diff_module
-from ._check import ENVELOPE_FIELDS, SHA_PATTERN, SLUG_PATTERN, Checker, check_envelope
+from .checker import ENVELOPE_FIELDS, SHA_PATTERN, SLUG_PATTERN, Checker, check_envelope
 from .run import ID_PATTERN as RUN_ID_PATTERN
 
 SCHEMA = 'review/1'

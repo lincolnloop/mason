@@ -19,31 +19,23 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 
 ### Packs
 
-- **A pack is skills plus the code they need:** collectors, schemas and commands, versioned
-  together. A pack whose skills use only mason's generic commands is skills alone.
-- **The boundary first, in this repository.** The engine names no workflow: what it knows of
-  one today (the Sentry fix workflows, the report and outcome commands) moves into that
-  workflow's declarations or its pack. Each workflow's skill, collector and schema are grouped
-  as a pack, and a test keeps the engine from naming any.
-- **The pack format:** a Python package adding its commands and schemas
-  to `mason` (`uv tool install mason --with <pack>`), its skills installed with `mason skills
-  install`, one version range for both, which `mason doctor` checks.
-- **Dependencies is the first pack.** Its four workflows work as a unit: the upgrades act on
-  the assessment's findings, the report counts with the retrospective's rules, and the
-  retrospective judges the upgrade pull requests. The pack holds:
-  - the skills `dependency-assessment`, `dependency-upgrades`, `dependency-major-upgrades`,
-    `dependency-report` and `dependency-retrospective`;
-  - the commands only they use (`alerts`, `deps-diff`, `alerts-closed`, `render-assessment`,
-    `render-stopped`, `collect-report`, `collect-outcomes` and their renderers);
-  - the schemas `assessment/1`, `dependency-report/1` and `outcomes/2`;
-  - the code behind them (`deps.py`, `assessment.py`, `outcomes.py`, `report.py`, and the
-    dependency parts of `collect.py` and `render.py`).
+The pack format and the first pack, `dependencies`, are built (`packaging.md` §4.5). Still to
+do:
 
-  It is installed, versioned and checked by `mason doctor` as one, and the hand-off from the
-  assessment to the upgrades becomes the pack's own contract rather than the engine's.
+- **The Sentry and code review packs,** moved out of the engine as the dependencies pack was:
+  the Sentry workflows' commands (`sentry-issues`, `sentry-event`, `render-triage`,
+  `collect-sentry-outcomes`, `render-sentry-retrospective`), schema (`sentry-outcomes/2`) and
+  code (`sentry.py`, `sentry_outcomes.py`); the code review's (`review-context`,
+  `annotate-diff`, `render-review`, `collect-review-outcomes`,
+  `render-review-retrospective`; `review/1`, `review-outcomes/1`; `review.py`,
+  `review_context.py`, `review_outcomes.py`, `diff.py`). Their renderers leave `render.py`.
+- **The engine names no workflow,** once they are out: what it still knows of one (the Sentry
+  settings `mason config` reads, the workflow names in its help text and examples) moves into
+  the workflow's declarations or its pack, and a test keeps the engine from naming any.
   `skill-changes` stays in mason, since it acts on every pack's retrospective, as do the store,
-  publishing, the inbox, scheduling and the generic commands (`keep`, `results get`,
-  `findings`, `validate`).
+  publishing, the inbox, scheduling and the generic commands.
+- **Detectors from packs** (an open question below): the dependency settings' detectors are
+  still the engine's.
 - **mason's own packs move to their own repositories** (dependencies, Sentry, code review,
   assessment) once their commands and schemas stop changing every release. Until then they ship
   with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's

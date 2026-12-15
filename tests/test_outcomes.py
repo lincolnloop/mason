@@ -6,7 +6,10 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from artifacts import collect, embed, outcomes, render
+from mason_dependencies import github, outcomes
+from mason_dependencies import render as dependency_render
+
+from artifacts import embed
 
 from . import ROOT
 from .fixtures import CHANGE, FINDING, RUN, make
@@ -440,9 +443,9 @@ class PackageTests(unittest.TestCase):
             'https://github.com/request/request/tree/main',
             'git@github.com:request/request.git',
         ):
-            self.assertEqual(collect.github_repo(url), 'request/request', url)
-        self.assertIsNone(collect.github_repo('https://gitlab.com/x/y'))
-        self.assertIsNone(collect.github_repo('https://github.com/sponsors/someone'))
+            self.assertEqual(github.github_repo(url), 'request/request', url)
+        self.assertIsNone(github.github_repo('https://gitlab.com/x/y'))
+        self.assertIsNone(github.github_repo('https://github.com/sponsors/someone'))
 
     def test_pypi_prefers_the_source_link(self) -> None:
         urls = {
@@ -451,13 +454,13 @@ class PackageTests(unittest.TestCase):
             'Source': 'https://github.com/pypa/virtualenv',
         }
         data = {'info': {'version': '1.0', 'project_urls': urls}, 'releases': {}}
-        self.assertEqual(collect._pypi(data)['repository'], 'https://github.com/pypa/virtualenv')
+        self.assertEqual(github._pypi(data)['repository'], 'https://github.com/pypa/virtualenv')
 
     def test_registry_failure_is_recorded(self) -> None:
         def fail(url: str) -> dict:
             raise OSError('timed out')
 
-        record = collect.package_health('pip', 'django', 1, fail)
+        record = github.package_health('pip', 'django', 1, fail)
         self.assertEqual(record['error'], 'registry: timed out')
         self.assertIsNone(record['latest'])
 
@@ -470,7 +473,7 @@ class PackageTests(unittest.TestCase):
             },
             'releases': {'1.0': [{'upload_time_iso_8601': '2019-01-01T00:00:00Z'}]},
         }
-        result = collect._pypi(data)
+        result = github._pypi(data)
         self.assertEqual(result['deprecated'], 'classified as Inactive on PyPI')
         self.assertEqual(result['repository'], 'https://github.com/a/b')
 
@@ -494,7 +497,7 @@ class PackageTests(unittest.TestCase):
         )
         prs = [{'body': embed.embed(eol)}]
         self.assertEqual(
-            collect.packages_to_check(alerts, prs), [('pip', 'django', 0), ('pip', 'pkg1', 2)]
+            github.packages_to_check(alerts, prs), [('pip', 'django', 0), ('pip', 'pkg1', 2)]
         )
 
     def test_packages_as_of_the_period_end(self) -> None:
@@ -508,7 +511,7 @@ class PackageTests(unittest.TestCase):
             alert(3, 'high', 'fixed', '2026-11-01T00:00:00Z', fixed_at='2026-11-10T00:00:00Z'),
         ]
         later = {'createdAt': '2026-12-04T00:00:00Z', 'body': embed.embed(FINDING)}
-        self.assertEqual(collect.packages_to_check(alerts, [later], until), [('pip', 'pkg2', 1)])
+        self.assertEqual(github.packages_to_check(alerts, [later], until), [('pip', 'pkg2', 1)])
 
     def test_revert_package(self) -> None:
         self.assertEqual(outcomes.revert_package('Revert "Upgrade qs to 6.17.1"'), 'qs')
@@ -577,7 +580,7 @@ class ArtifactTests(unittest.TestCase):
             source={'process': 'dependency-retrospective', 'refs': ['#40']},
             evidence=[{'ref': '#40', 'note': 'edited', 'status': 'verified'}],
         )
-        body = render.retrospective_body(result, [skill_change], RETRO_RUN)
+        body = dependency_render.retrospective_body(result, [skill_change], RETRO_RUN)
         self.assertTrue(body.startswith('**Dependency retrospective: October 2026.**'))
         self.assertIn(
             '2 upgrade PRs: 1 merged (1 after edits), 0 closed without merging, 1 open (1 stale).',
@@ -603,7 +606,7 @@ class ArtifactTests(unittest.TestCase):
             [pr['workflow'] for pr in result['prs']],
             ['dependency-upgrades', 'dependency-major-upgrades'],
         )
-        body = render.retrospective_body(result, [], RETRO_RUN)
+        body = dependency_render.retrospective_body(result, [], RETRO_RUN)
         self.assertIn('2 upgrade PRs (1 of them major upgrades): 1 merged', body)
         self.assertIn('| PR | Upgrade | Started by |', body)
         self.assertIn('| #41 | Major |', body)
@@ -612,7 +615,7 @@ class ArtifactTests(unittest.TestCase):
         self.assertTrue(any('$.prs[0].workflow' in e for e in outcomes.validate(bad)))
 
     def test_report_with_no_prs(self) -> None:
-        body = render.retrospective_body(build(), [], RETRO_RUN)
+        body = dependency_render.retrospective_body(build(), [], RETRO_RUN)
         self.assertIn('No upgrade PRs in this period. 0 alerts fixed', body)
         self.assertIn('No findings this period.', body)
 

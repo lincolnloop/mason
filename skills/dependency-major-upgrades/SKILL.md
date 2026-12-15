@@ -3,7 +3,7 @@ name: dependency-major-upgrades
 description: 'This skill should be used when asked to "run the major dependency upgrades", "make the major upgrade I approved", "upgrade <package> off its end-of-life line" or "ship the approved dependency upgrade" in a project, interactively or unattended (from a scheduler or another agent). It takes the most urgent major upgrade a person has approved (a major bump or a move off an end-of-life line, which dependency-assessment raises for critical and high alerts), checks it still holds, makes the upgrade with the code changes it needs, and keeps the change, with package and alert tables derived from the lockfiles, for mason to open as one pull request. It never makes an upgrade nobody approved, and never merges.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.8,<0.9'
+  mason-requires: '>=0.8,<0.10'
   mason-task: 'Run the major dependency upgrades for this project'
   mason-schedule: 'daily 07:30'
   mason-kind: 'check'

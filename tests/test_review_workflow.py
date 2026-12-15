@@ -3,6 +3,8 @@
 import unittest
 from datetime import UTC, datetime
 
+from mason_dependencies import render as dependency_render
+
 from artifacts import embed, posts, render, review_context, review_outcomes
 
 from .fixtures import (
@@ -112,7 +114,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual([s['body'] for s in context['said_since']], ['F1 is fine.'])
 
     def test_a_workflows_record_is_not_something_a_person_said(self) -> None:
-        stopped = render.stopped_comment(RUN, 7, [])
+        stopped = dependency_render.stopped_comment(RUN, 7, [])
         context = review_context.build(
             pr(
                 comments=[

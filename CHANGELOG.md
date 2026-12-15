@@ -3,6 +3,14 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased (0.9)
+
+- Packs: a pack is workflows' skills with the commands, schemas and code only they use, a Python
+  package that mason finds by entry point (`mason.packs`) and adds to itself. `mason doctor`
+  checks each one. The dependency workflows are the first: their commands, schemas and code
+  move out of the engine into `mason_dependencies`, installed with mason as before, so nothing
+  changes for a developer. Every skill now runs under 0.9.
+
 ## 0.8.0
 
 Running the workflows every day: fixes go out faster, and the inbox is one place for what needs

@@ -41,6 +41,7 @@ work. What is planned is in `roadmap.md`.
 | Layer | What | Where |
 |---|---|---|
 | Engine | the `mason` command: config, collectors, renderers, validators, publishing, locks, the headless runner | installed per developer as a tool, from a release tag |
+| Packs | a set of workflows' skills with the commands, schemas and code only they use (§4.5) | installed with the engine; mason's own ship in its repository |
 | Developer state | settings per project, run records, logs, clones and worktrees, and the store of results | the developer's home directory (§5, §6) |
 | Published output | PRs, reviews, issues, discussions, files, written for people, each with a hidden reference to its result | the project's GitHub repository, or wherever the settings send a result |
 
@@ -139,6 +140,32 @@ npx skills add example-org/team-skills -g --skill dependency-report # replaces o
 - Before replacing, try the extension points: settings (§5), and the project's own documents,
   which skills already read.
 
+### 4.5 Packs
+
+A pack is workflows' skills with the code only they need: commands, schemas, collectors and
+renderers, versioned together. The engine knows no workflow by name; what one needs beyond the
+generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
+
+- **A pack is a Python package** that declares itself in the `mason.packs` entry point group,
+  naming a `Pack` (`lib/artifacts/packs.py`): its name, the mason versions it works with, its
+  skills, its schemas' validators and pages, a function that adds its commands, and the
+  renderers that say what changed when one of its results is published again.
+- **mason adds what it brings:** its commands to `mason`, its schemas to `mason validate` and
+  `mason schema`. A pack that can't be loaded doesn't break mason: `mason doctor` reports it,
+  and checks each pack is for this mason.
+- **The engine never imports a pack,** and a test holds it to that. A pack uses the engine's
+  public modules: `command` for what every command shares (errors, loading artifacts, the
+  project, a retrospective's period), `checker` for validating its schemas, and `render`,
+  `collect` and `pr_records` for what every workflow's output shares.
+- **mason's own packs ship in its repository,** as packages beside the engine
+  (`lib/mason_<pack>`), built and installed with it and declared in its `pyproject.toml`, and
+  their skills stay under `skills/`, where `npx skills` finds them. They move to repositories of
+  their own once their commands and schemas stop changing every release.
+
+| Pack | Skills | Schemas | Commands |
+|---|---|---|---|
+| `dependencies` (`mason_dependencies`) | `dependency-assessment`, `dependency-upgrades`, `dependency-major-upgrades`, `dependency-report`, `dependency-retrospective` | `assessment/1`, `dependency-report/1`, `outcomes/2` | `alerts`, `build-assessment`, `check-assessment`, `render-assessment`, `render-assessment-comment`, `hand-upgrades`, `deps-diff`, `alerts-closed`, `render-stopped`, `collect-report`, `render-report`, `collect-outcomes`, `render-retrospective` |
+
 ## 5. Settings
 
 Per developer, outside every repository:
@@ -218,3 +245,8 @@ mason run dependency-report --project acme/app --unattended # headless
    project names stay local.
 5. **A project-root `mason.toml` is still read,** with a note saying where to move it: the
    settings were kept in the project before 0.1.
+6. **A pack is a Python package found by entry point,** not a directory mason scans. Python
+   already installs, versions and resolves packages, and `uv tool install mason --with <pack>`
+   adds one to mason's environment. mason's own packs are separate packages in its repository,
+   rather than parts of the engine, so moving one to its own repository is a move, not a
+   rename.

@@ -3,7 +3,7 @@
 import re
 from typing import Any
 
-from ._check import ENVELOPE_FIELDS, SLUG_PATTERN, Checker, check_envelope
+from .checker import ENVELOPE_FIELDS, SLUG_PATTERN, Checker, check_envelope
 
 SCHEMA = 'finding/1'
 
