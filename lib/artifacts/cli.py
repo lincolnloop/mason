@@ -29,6 +29,7 @@ from . import (
     keep,
     ledger,
     lock,
+    migrate,
     notes,
     pack_install,
     packs,
@@ -82,11 +83,6 @@ def main(argv: list[str] | None = None) -> int:
         '--not-in-this-pr', type=Path, nargs='*', default=[], help="the pass's other findings"
     )
     cmd.add_argument('--issue', help="the run's published issue, which the PR refers to (Refs)")
-    cmd.add_argument(
-        '--unassessed',
-        type=Path,
-        help='the alerts opened after the assessment (check-assessment --unassessed), to list',
-    )
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -149,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cmd = commands.add_parser('extract', help='print the artifacts embedded in markdown as JSON')
     cmd.add_argument('input', type=Path, nargs='?', help='markdown (default: stdin)')
-    cmd.add_argument('--schema', help='only artifacts of this schema, e.g. change/1')
+    cmd.add_argument('--schema', help='only artifacts of this schema, e.g. change/2')
     cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser(
@@ -391,6 +387,13 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     cmd = commands.add_parser(
+        'migrate',
+        help='rewrite the results mason keeps in the current formats, after an upgrade that '
+        'changed one',
+    )
+    cmd.add_argument('--dry-run', action='store_true', help='say what would change, change nothing')
+
+    cmd = commands.add_parser(
         'results',
         help="a project's results, and where each was published; `get` hands one to a workflow; "
         '`show`, `diff` and `open` review one',
@@ -575,12 +578,12 @@ def _open_findings(args: argparse.Namespace) -> str:
 
 
 def _render_change(args: argparse.Namespace) -> str:
-    (change,) = command.load(args.file, schema='change/1')
+    (change,) = command.load(args.file, schema='change/2')
     (record,) = command.load(args.run, schema='run/1')
     if change['run'] != record['id']:
         raise Refused(f'change.run is {change["run"]!r}, but {args.run} is run {record["id"]!r}')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
-    others = [f for path in args.not_in_this_pr for f in command.load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/2')]
+    others = [f for path in args.not_in_this_pr for f in command.load(path, schema='finding/2')]
     addressed = {f['id'] for f in findings}
     if set(change['findings']) != addressed:
         missing = sorted(set(change['findings']) - addressed)
@@ -590,21 +593,16 @@ def _render_change(args: argparse.Namespace) -> str:
             + (f'; missing: {", ".join(missing)}' if missing else '')
             + (f'; not listed in the change: {", ".join(extra)}' if extra else '')
         )
-    unassessed: list[dict[str, Any]] = []
-    if args.unassessed is not None:
-        try:
-            unassessed = json.loads(command.read(args.unassessed))
-        except json.JSONDecodeError as exc:
-            raise Refused(f'{args.unassessed}: is not valid JSON: {exc}') from exc
-        if not isinstance(unassessed, list) or not all(
-            isinstance(a, dict) and {'number', 'package', 'severity'} <= set(a) for a in unassessed
-        ):
-            raise Refused(
-                f'{args.unassessed}: not a list of alerts (check-assessment --unassessed)'
-            )
     try:
-        return render.change_body(change, findings, record, others, args.issue, unassessed)
+        return render.change_body(change, findings, record, others, args.issue)
     except ValueError as exc:
+        raise Refused(str(exc)) from exc
+
+
+def _migrate(args: argparse.Namespace) -> str:
+    try:
+        return migrate.run(dry_run=args.dry_run).render(args.dry_run)
+    except migrate.MigrateError as exc:
         raise Refused(str(exc)) from exc
 
 
@@ -743,6 +741,7 @@ def _doctor(args: argparse.Namespace) -> str:
     except skills.SkillError as exc:
         raise Refused(str(exc)) from exc
     checks += doctor.check_skills(found, version.package_version(), args.workflow)
+    checks += doctor.check_store(migrate.pending())
     checks += doctor.check_packs(
         packs.installed(), version.package_version(), getattr(args, 'pack_problems', ())
     )
@@ -1859,6 +1858,7 @@ COMMANDS = {
     'findings': _findings,
     'save-result': _save_result,
     'publish': _publish,
+    'migrate': _migrate,
     'results': _results,
     'note': _note,
     'run-end': _run_end,

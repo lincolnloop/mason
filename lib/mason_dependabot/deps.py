@@ -22,11 +22,10 @@ from typing import Any
 
 # A Dependabot alert's severities, most severe first.
 SEVERITIES = ('critical', 'high', 'medium', 'low')
-# A version's release numbers, and anything after them: 'v1.2.3rc1' -> '1.2.3', 'rc1'.
-VERSION = re.compile(r'^v?(\d+(?:\.\d+)*)(.*)$')
 WORKTREE = 'WORKTREE'
 
 PIP_LINE = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)')
+# A version's release numbers, and anything after them: 'v1.2.3rc1' -> '1.2.3', 'rc1'.
 VERSION = re.compile(r'^v?(\d+(?:\.\d+)*)(.*)$')
 CONSTRAINT = re.compile(r'^(>=|<=|>|<|=|==)?\s*(\S+)$')
 
@@ -344,9 +343,9 @@ def version_key(version: str) -> tuple[Any, ...]:
     release and a post-release ('.post1') after it. Anything else raises ValueError rather
     than guess.
     """
-    release = _release(version)
+    numbers = release(version)
     suffix = VERSION.match(version.strip()).group(2)  # type: ignore[union-attr]
-    padded = release + (0,) * (6 - len(release))
+    padded = numbers + (0,) * (6 - len(numbers))
     suffix = suffix.split('+', 1)[0]  # local/build metadata doesn't order
     if not suffix:
         return (padded, 1, '')
@@ -357,8 +356,28 @@ def version_key(version: str) -> tuple[Any, ...]:
     raise ValueError(f'cannot order version {version!r}')
 
 
-def _release(version: str) -> tuple[int, ...]:
+def release(version: str) -> tuple[int, ...]:
     match = VERSION.match(version.strip())
     if match is None:
         raise ValueError(f'cannot order version {version!r}')
     return tuple(int(part) for part in match.group(1).split('.'))
+
+
+# A first release number this large is a year (2026.10.18) or a date (20261018): calendar
+# versioning, where a new year says nothing about compatibility.
+CALENDAR_VERSION_FROM = 1990
+
+
+def is_major(before: str | None, after: str | None) -> bool:
+    """A change of the first release number (0.x counts the second; calendar versions never do)."""
+    if before is None or after is None:
+        return False
+    try:
+        old, new = release(before), release(after)
+    except ValueError:
+        return False
+    if old[0] >= CALENDAR_VERSION_FROM and new[0] >= CALENDAR_VERSION_FROM:
+        return False
+    if old[0] == 0 and new[0] == 0:
+        return old[1:2] != new[1:2]
+    return old[0] != new[0]

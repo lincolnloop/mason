@@ -31,23 +31,23 @@ def alert(number: int, package: str, severity: str = 'high', ecosystem: str = 'p
     }
 
 
-def finding(fid: str, package: str, refs: list[int], classification: str, **dependency) -> dict:
+def finding(fid: str, package: str, refs: list[int], classification: str, **extra) -> dict:
     return make(
         FINDING,
         id=fid,
         fingerprint=f'deps/pip/{package}',
         source={'process': 'dependency-assessment', 'refs': [f'dependabot#{n}' for n in refs]},
-        kind='dependency' if classification == 'easy' else 'investigate',
+        kind='dependabot.upgrade' if classification == 'easy' else 'investigate',
         title=f'{package} has a fixed vulnerability',
-        dependency={
+        dependabot={
             'ecosystem': 'pip',
             'package': package,
             'installed': '1.0.0',
             'fixed': None if classification == 'no_fix' else '2.0.0',
             'manifests': ['requirements/base.txt'],
             'classification': classification,
-            **dependency,
         },
+        **extra,
     )
 
 
@@ -103,8 +103,8 @@ class BuildTests(unittest.TestCase):
         self.assertIn('#50, given as already fixed, is not open', message)
 
     def test_a_covering_finding_needs_a_dependency_block(self) -> None:
-        bare = make(finding('dependabot-2026-11-x', 'x', [4], 'easy'), dependency=...)
-        with self.assertRaisesRegex(assessment.AssessmentError, 'has no dependency block'):
+        bare = make(finding('dependabot-2026-11-x', 'x', [4], 'easy'), dependabot=...)
+        with self.assertRaisesRegex(assessment.AssessmentError, 'has no dependabot block'):
             build(findings=[*FINDINGS, bare], already_fixed=())
 
 

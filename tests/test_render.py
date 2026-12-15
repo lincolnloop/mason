@@ -149,7 +149,8 @@ class ChangeBodyTests(unittest.TestCase):
             {'number': 31, 'package': 'qs', 'severity': 'medium'},
             {'number': 30, 'package': 'django', 'severity': 'critical'},
         ]
-        body = render.change_body(CHANGE, [FINDING], RUN, unassessed=unassessed)
+        change = make(CHANGE, dependabot={'unassessed': unassessed})
+        body = render.change_body(change, [FINDING], RUN)
         self.assertIn('## Awaiting assessment', body)
         self.assertIn('2 alerts opened after the assessment this PR was made from', body)
         self.assertLess(body.index('#30'), body.index('#31'))  # most severe first
@@ -195,57 +196,59 @@ class ChangeBodyTests(unittest.TestCase):
     def test_dependency_tables_are_derived(self) -> None:
         change = make(
             CHANGE,
-            dependencies=[
-                {
-                    'ecosystem': 'pip',
-                    'package': 'pillow',
-                    'before': '12.1.0',
-                    'after': '13.0.0',
-                    'manifests': ['requirements/base.txt'],
-                    'direct': True,
-                    'via': [],
-                    'copy': None,
-                },
-                {
-                    'ecosystem': 'pip',
-                    'package': 'certifi',
-                    'before': '2025.1.31',
-                    'after': '2026.10.18',
-                    'manifests': ['requirements/base.txt', 'requirements/dev.txt'],
-                    'direct': False,
-                    'via': ['requests'],
-                    'copy': None,
-                },
-                {
-                    'ecosystem': 'npm',
-                    'package': 'qs',
-                    'before': '6.16.0',
-                    'after': '6.17.1',
-                    'manifests': ['client/package-lock.json'],
-                    'direct': False,
-                    'via': ['url'],
-                    'copy': 'url > qs',
-                },
-                {
-                    'ecosystem': 'pip',
-                    'package': 'python-discovery',
-                    'before': None,
-                    'after': '1.9.4',
-                    'manifests': ['requirements/dev.txt'],
-                    'direct': False,
-                    'via': ['virtualenv'],
-                    'copy': None,
-                },
-            ],
-            alerts={
-                'open_before': {'critical': 2, 'high': 3, 'medium': 1, 'low': 0},
-                'closed': [
-                    {'number': 7, 'package': 'pillow', 'severity': 'critical'},
-                    {'number': 9, 'package': 'qs', 'severity': 'medium'},
+            dependabot=dict(
+                dependencies=[
+                    {
+                        'ecosystem': 'pip',
+                        'package': 'pillow',
+                        'before': '12.1.0',
+                        'after': '13.0.0',
+                        'manifests': ['requirements/base.txt'],
+                        'direct': True,
+                        'via': [],
+                        'copy': None,
+                    },
+                    {
+                        'ecosystem': 'pip',
+                        'package': 'certifi',
+                        'before': '2025.1.31',
+                        'after': '2026.10.18',
+                        'manifests': ['requirements/base.txt', 'requirements/dev.txt'],
+                        'direct': False,
+                        'via': ['requests'],
+                        'copy': None,
+                    },
+                    {
+                        'ecosystem': 'npm',
+                        'package': 'qs',
+                        'before': '6.16.0',
+                        'after': '6.17.1',
+                        'manifests': ['client/package-lock.json'],
+                        'direct': False,
+                        'via': ['url'],
+                        'copy': 'url > qs',
+                    },
+                    {
+                        'ecosystem': 'pip',
+                        'package': 'python-discovery',
+                        'before': None,
+                        'after': '1.9.4',
+                        'manifests': ['requirements/dev.txt'],
+                        'direct': False,
+                        'via': ['virtualenv'],
+                        'copy': None,
+                    },
                 ],
-                'already_fixed': [],
-                'undecided': [{'number': 12, 'package': 'odd', 'severity': 'high'}],
-            },
+                alerts={
+                    'open_before': {'critical': 2, 'high': 3, 'medium': 1, 'low': 0},
+                    'closed': [
+                        {'number': 7, 'package': 'pillow', 'severity': 'critical'},
+                        {'number': 9, 'package': 'qs', 'severity': 'medium'},
+                    ],
+                    'already_fixed': [],
+                    'undecided': [{'number': 12, 'package': 'odd', 'severity': 'high'}],
+                },
+            ),
         )
         body = render.change_body(change, [FINDING], RUN)
         self.assertIn('| `pillow` | 12.1.0 | 13.0.0 **(major)** | `requirements/base.txt` |', body)
@@ -266,24 +269,21 @@ class ChangeBodyTests(unittest.TestCase):
             fingerprint='deps/pip/django',
             kind='investigate',
             title='Django 5.1 is EOL',
-            dependency={
+            dependabot={
                 **DEPENDENCY,
                 'package': 'django',
                 'classification': 'eol',
                 'fixed': None,
-                'tracked_by': None,
             },
+            tracked_by=None,
         )
         vite = make(
             eol,
             id='deps-vite',
             title='Vite 5 is EOL',
             source={'process': 'dependency-upgrades', 'refs': ['dependabot#1', 'dependabot#2']},
-            dependency={
-                **eol['dependency'],
-                'package': 'vite',
-                'tracked_by': 'https://github.com/o/r/tree/next-frontend',
-            },
+            dependabot={**eol['dependabot'], 'package': 'vite'},
+            tracked_by='https://github.com/o/r/tree/next-frontend',
         )
         broken = make(
             FINDING,

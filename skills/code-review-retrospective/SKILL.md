@@ -3,11 +3,11 @@ name: code-review-retrospective
 description: 'This skill should be used when asked to "run the code review retrospective", "how are the automated reviews doing", "what do people do with the review findings" or "improve the code review skill" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over code-review: a script collects what happened to every finding the reviews posted over a period (whether the flagged lines changed, what a follow-up review concluded, what people replied), and this skill judges which findings people found right, wrong or not worth it. It opens one report issue, proposes changes to the review skill as findings when a pattern holds across PRs (a person approves each one for skill-changes to make), and proposes project rules where the project disagrees with the review.'
 version: 1.9.2
 metadata:
-  mason-requires: '>=0.7,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the code review retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
-  mason-produces: 'review-outcomes/1, finding/1'
+  mason-produces: 'review-outcomes/1, finding/2'
   mason-category: 'reviews'
 ---
 
@@ -67,7 +67,7 @@ mason's copy of it, not the published report:
 
 ```sh
 mason results get code-review-retrospective --latest --schema review-outcomes/1 --project <project> -o $RUN/previous.json
-mason results get code-review-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
+mason results get code-review-retrospective --latest --schema finding/2 --project <project> -o $RUN/previous-findings.json
 ```
 
 If there is one, its `period.until` is this run's `--since`, and its findings are the previous
@@ -140,7 +140,7 @@ A fingerprint that was in the previous retrospective and is still true is recurr
 
 ## Step 5: Write the findings and open the report
 
-Write each as a `finding/1` in `$RUN/findings/`, with `source.process` set to
+Write each as a `finding/2` in `$RUN/findings/`, with `source.process` set to
 `code-review-retrospective`, and refs and evidence as `#<PR>`, `#<PR> F<n>` or a commit SHA.
 Validate each with `mason validate`. Then:
 

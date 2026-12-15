@@ -6,7 +6,7 @@ reviews were received, with the code they need.
 - `code-review-retrospective` collects what people did with each finding
   (`review-outcomes/1`) and proposes changes to the review.
 
-`review/1` stays mason's: it is the contract of the `review` target, as `change/1` is of the
+`review/1` stays mason's: it is the contract of the `review` target, as `change/2` is of the
 `pull-request` target. mason adds the pack's commands and schema to its own (artifacts/packs.py).
 """
 

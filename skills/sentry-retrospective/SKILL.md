@@ -3,11 +3,11 @@ name: sentry-retrospective
 description: 'This skill should be used when asked to "run the Sentry retrospective", "did the Sentry fixes work", "are the errors coming back" or "how are we doing on Sentry errors" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over sentry-errors and sentry-fixes: a script checks, for every fix PR, whether its Sentry issues stopped after the merge, counts the fixes by class of error, and collects the triage issues and what is still unresolved. This skill judges why fixes didn''t work, what keeps recurring, and what the project should change so the same class of error doesn''t ship again. It opens one report issue, and proposes skill changes as findings when the evidence warrants it, which a person approves one by one for skill-changes to make.'
 version: 1.8.3
 metadata:
-  mason-requires: '>=0.7,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the Sentry retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
-  mason-produces: 'sentry-outcomes/2, finding/1'
+  mason-produces: 'sentry-outcomes/2, finding/2'
   mason-category: 'errors'
   mason-env: 'SENTRY_AUTH_TOKEN'
 ---
@@ -81,7 +81,7 @@ mason's copy of it, not the published report:
 
 ```sh
 mason results get sentry-retrospective --latest --schema sentry-outcomes/2 --project <project> -o $RUN/previous.json
-mason results get sentry-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
+mason results get sentry-retrospective --latest --schema finding/2 --project <project> -o $RUN/previous-findings.json
 ```
 
 If there is one, its `period.until` is this run's `--since`, and its findings are the previous
@@ -156,7 +156,7 @@ A fingerprint in the previous retrospective's findings that is still true is rec
 
 ## Step 5: Write the findings and open the report
 
-Write each as a `finding/1` in `$RUN/findings/`, with `source.process` set to
+Write each as a `finding/2` in `$RUN/findings/`, with `source.process` set to
 `sentry-retrospective`, refs and evidence as `#<PR>`, `#<issue>` or Sentry short ids. Validate
 each. Then:
 

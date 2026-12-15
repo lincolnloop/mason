@@ -138,7 +138,7 @@ def acted_on(repo: str, workflow: str, env: Mapping[str, str] | None = None) -> 
     done: set[str] = set()
     for result in results.listing(repo, workflow, env):
         try:
-            changes = results.artifacts(result, 'change/1')
+            changes = results.artifacts(result, 'change/2')
         except results.ResultError:
             continue
         for change in changes:
@@ -171,12 +171,12 @@ def candidates(
 
 def for_a_person(found: Mapping[str, Any]) -> bool:
     """A critical finding for a person to deal with when no workflow acts on it: not waiting
-    on someone else, and not tracked elsewhere yet (a dependency finding whose `tracked_by`
-    links an issue or pull request)."""
+    on someone else, and not tracked elsewhere yet (its `tracked_by` links an issue or pull
+    request)."""
     return (
         found.get('severity') == 'critical'
         and found.get('kind') not in NOT_FOR_A_PERSON
-        and not (found.get('dependency') or {}).get('tracked_by')
+        and not found.get('tracked_by')
     )
 
 

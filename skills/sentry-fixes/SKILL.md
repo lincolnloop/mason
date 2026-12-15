@@ -3,11 +3,11 @@ name: sentry-fixes
 description: 'This skill should be used when asked to "run the Sentry fixes", "fix the approved Sentry errors", "fix the Sentry finding I approved" or "ship the Sentry fix" in a project, interactively or unattended (from a scheduler or another agent). It takes the most valuable Sentry finding a person has approved (from the triage sentry-errors keeps in mason), checks it still holds, writes a test that reproduces the error, fixes the cause, and keeps the change, with a signal the retrospective checks (that the errors stop), for mason to open as one pull request that refers to the triage. It never fixes a finding nobody approved.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.7,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the Sentry fixes for this project'
   mason-schedule: 'daily 08:00'
   mason-kind: 'check'
-  mason-produces: 'change/1, finding/1'
+  mason-produces: 'change/2, finding/2'
   mason-category: 'errors'
   mason-acts-on: 'sentry-errors: code_fix'
   mason-approval: 'each'
@@ -133,7 +133,7 @@ Write `$RUN/change.json` (`mason schema change`):
 - `blast_radius`: what the change touches, and what it deliberately doesn't;
 - `verified`, `not_verified`: each check, as `../dependency-upgrades/SKILL.md` Step 4 records
   them;
-- `success_signal`: `sentry_quiet`, with the finding's short ids as `refs`, and
+- `success_signal`: `sentry.errors_quiet`, with the finding's short ids as `refs`, and
   `check_after_days` from `quiet_after_days`. The Sentry retrospective checks it;
 - `revert`.
 

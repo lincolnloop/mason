@@ -3,13 +3,13 @@ name: dependency-major-upgrades
 description: 'This skill should be used when asked to "run the major dependency upgrades", "make the major upgrade I approved", "upgrade <package> off its end-of-life line" or "ship the approved dependency upgrade" in a project, interactively or unattended (from a scheduler or another agent). It takes the most urgent major upgrade a person has approved (a major bump or a move off an end-of-life line, which dependency-assessment raises for critical and high alerts), checks it still holds, makes the upgrade with the code changes it needs, and keeps the change, with package and alert tables derived from the lockfiles, for mason to open as one pull request. It never makes an upgrade nobody approved, and never merges.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.8,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the major dependency upgrades for this project'
   mason-schedule: 'daily 07:30'
   mason-kind: 'check'
-  mason-produces: 'change/1, finding/1'
+  mason-produces: 'change/2, finding/2'
   mason-category: 'dependencies'
-  mason-acts-on: 'dependency-assessment: major_upgrade'
+  mason-acts-on: 'dependency-assessment: dependabot.major_upgrade'
   mason-approval: 'each'
   mason-tools: 'Bash(make *), Bash(npm *), Bash(pip-compile *)'
   mason-github: 'alerts'
@@ -18,7 +18,7 @@ metadata:
 # Major dependency upgrades
 
 Makes one major upgrade a person approved, as one pull request. `dependency-assessment`
-(`../dependency-assessment/SKILL.md`) raises a `major_upgrade` finding for each major bump or
+(`../dependency-assessment/SKILL.md`) raises a `dependabot.major_upgrade` finding for each major bump or
 end-of-life line that a critical or high alert needs; `mason inbox` lists them, and a person
 approves each one they want made (`mason approve dependency-assessment/<key>#<id>`). This skill
 acts on those, and on nothing else. A major upgrade can change behaviour, so unlike the easy
@@ -85,7 +85,7 @@ report: `mason defer <RUN> --action '<what to do>' --reason '<why it needs a per
 mason findings --for dependency-major-upgrades --project <project> -o $RUN/approved.json
 ```
 
-It lists the `major_upgrade` findings a person approved and no kept change of this workflow has
+It lists the `dependabot.major_upgrade` findings a person approved and no kept change of this workflow has
 acted on, most severe first. Each entry has the finding (`finding`), its address (`ref`), the
 assessment it is in (`result`), and where that was published (`published`). If it is empty,
 there is nothing to do: end the run `nothing_to_do` (Step 7).
@@ -107,7 +107,7 @@ The approval was for the finding as the assessment saw it. Before changing anyth
 - **Are its alerts still open?** `mason alerts $PROJECT -o $RUN/alerts.json`, and look for
   every `dependabot#<N>` in the finding's `source.refs`.
 - **Is the package still at `installed` on the main branch?** Read the manifests in
-  `dependency.manifests` at `origin/<main_branch>`.
+  `dependabot.manifests` at `origin/<main_branch>`.
 
 If its alerts are all closed, or the package has moved on, change nothing. Dismissing it is the
 person's: interactive, propose `mason dismiss <ref> --project <project> --reason '<why>'`;
@@ -148,7 +148,8 @@ change defeated it, so the person can decide. End the run `failed`.
 Derive the package and alert tables exactly as `../dependency-upgrades/SKILL.md` Step 5 does
 (`mason deps-diff` and `mason alerts-closed`, with the same flags), into `$RUN/deps.json` and
 `$RUN/alerts-closed.json`, and merge them into `$RUN/change.json` with a script
-(`mason schema change`):
+(`mason schema change`), under `dependabot` as `dependencies` and `alerts` (`mason schema
+dependabot-terms`):
 
 - `run`, `findings` (the finding's id), `branch`, `head_sha` (`git rev-parse HEAD`);
 - `summary`: the PR's title, e.g. `Upgrade <package> from <major> to <major>`;
@@ -156,7 +157,7 @@ Derive the package and alert tables exactly as `../dependency-upgrades/SKILL.md`
 - `blast_radius`: the manifests touched, and each breaking change with what it changed in the
   project, and what it deliberately didn't;
 - `verified`, `not_verified`: each check, as Step 4 recorded it;
-- `success_signal`: `alerts_closed`, with every alert number in `alerts-closed.json`'s `closed`
+- `success_signal`: `dependabot.alerts_closed`, with every alert number in `alerts-closed.json`'s `closed`
   list as `refs`; `check_after_days`: 1;
 - `revert`: the upgrade and its code changes revert together, as one range of commits.
 

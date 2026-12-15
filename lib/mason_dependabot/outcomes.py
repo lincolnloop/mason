@@ -99,7 +99,7 @@ def validate(artifact: Any) -> list[str]:
 
 def _check_pr(checker: Checker, value: Any, path: str) -> None:
     # `workflow` came in 0.8, with the major upgrades; earlier outcomes have only the upgrades'.
-    if checker.object(value, path, api.PR_FIELDS, optional=('workflow',)):
+    if checker.object(value, path, (*api.PR_FIELDS, 'alerts_closed'), optional=('workflow',)):
         checker.integer(value.get('number'), f'{path}.number', minimum=1)
         if 'workflow' in value:
             checker.string(value.get('workflow'), f'{path}.workflow')
@@ -150,9 +150,7 @@ def build(
     `stopped` is the records of the runs that stopped for an open PR, kept on this machine; runs
     from before 0.7 left theirs as a comment on the PR, which is read as well."""
     prs = [
-        pr
-        for pr in (api.pr_record(raw, until, policy) for raw in raw_prs)
-        if api.in_period(pr, since)
+        pr for pr in (_record(raw, until, policy) for raw in raw_prs) if api.in_period(pr, since)
     ]
     merged_closes = {n for pr in prs if pr['state'] == 'merged' for n in pr['alerts_closed']}
     return {
@@ -403,3 +401,13 @@ def revert_package(subject: str) -> str | None:
         return None
     rest = subject[len(prefix) :]
     return rest.split(' to ', 1)[0] if ' to ' in rest else None
+
+
+def _record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> dict[str, Any]:
+    """mason's record of a pull request, with the alerts its change closes."""
+    changes = api.artifacts_in(raw, 'change/2')
+    alerts = ((changes[0].get('dependabot') or {}).get('alerts') or {}) if changes else {}
+    return {
+        **api.pr_record(raw, until, policy),
+        'alerts_closed': [a['number'] for a in alerts.get('closed', [])],
+    }

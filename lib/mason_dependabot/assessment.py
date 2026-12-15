@@ -30,7 +30,7 @@ ALERT_FIELDS = (
     'finding',
 )
 # Ordered as the dependency-upgrades skill classifies: the first that applies wins. The same as
-# finding/1's `dependency.classification`.
+# a finding's `dependabot.classification` (terms.py).
 CLASSIFICATIONS = ('already_fixed', 'no_fix', 'eol', 'blocked', 'major', 'easy')
 REF = re.compile(r'^dependabot#(\d+)$')
 
@@ -75,9 +75,9 @@ def build(
         problems.append(f'alert #{number}, given as already fixed, is not open')
     for item in findings:
         if item['id'] in {o for owners in claimed.values() for o in owners} and not item.get(
-            'dependency'
+            'dependabot'
         ):
-            problems.append(f'finding {item["id"]} covers alerts but has no dependency block')
+            problems.append(f'finding {item["id"]} covers alerts but has no dependabot block')
     if problems:
         raise AssessmentError('\n'.join(problems))
     by_id = {item['id']: item for item in findings}
@@ -93,7 +93,7 @@ def build(
                 'manifest': alert['dependency'].get('manifest_path') or '',
                 'severity': summary['severity'],
                 'classification': (
-                    by_id[owner]['dependency']['classification'] if owner else 'already_fixed'
+                    by_id[owner]['dependabot']['classification'] if owner else 'already_fixed'
                 ),
                 'finding': owner,
             }

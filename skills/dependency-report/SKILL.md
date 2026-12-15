@@ -3,7 +3,7 @@ name: dependency-report
 description: 'This skill should be used when asked to "run the dependency report", "write the monthly security report", "report the vulnerabilities fixed this month", "publish the dependency report for <month>" or "backfill the dependency reports", in a project, interactively or unattended (from a scheduler or another agent). A script counts one calendar month of the Dependabot alert history: vulnerabilities and alerts fixed, still open, and time to fix against targets, for the month and the year so far. This skill adds a plain-language account of what is still open and the plan for it, keeps the report as mason''s copy, and publishes it where the project''s settings say (by default a new post in its Discussions), for the people the project answers to.'
 version: 1.11.0
 metadata:
-  mason-requires: '>=0.8,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the dependency report for this project'
   mason-schedule: 'monthly day 2 06:00'
   mason-kind: 'report'
@@ -107,7 +107,7 @@ would make the month look better than it was. So:
    for example everything held back by one old build tool, or every alert on one unsupported
    version line. Start from the assessment for that month: mason's copy of the last one made in
    it (for the current month, the latest so far),
-   `mason results get dependency-assessment/<YYYY-MM> --schema finding/1 --project <project> -o $RUN/assessed-<YYYY-MM>.json`.
+   `mason results get dependency-assessment/<YYYY-MM> --schema finding/2 --project <project> -o $RUN/assessed-<YYYY-MM>.json`.
    Its findings give each package's classification and tracked work. A month from before mason
    kept results has none: work from the project's records alone. Then check the cause against the project's own records as they
    stood at `period.until`:

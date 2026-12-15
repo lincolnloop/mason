@@ -11,7 +11,7 @@ result, or a table that says, for each target, when:
 A target is `issue`, `discussion[:<category>]`, `file:<directory>` or `pdf:<directory>`, for any
 result; `review`, which posts a code review on its pull request, for a result holding `review/1`;
 or `pull-request`, which opens the pull request for a branch the run pushed, for a result holding
-`change/1` (docs/workflows.md §8.1).
+`change/2` (docs/workflows.md §8.1).
 """
 
 from datetime import datetime
@@ -21,7 +21,7 @@ from . import schedules
 
 KINDS = ('discussion', 'issue', 'file', 'pdf', 'review', 'pull-request')
 # Targets that publish one kind of result, by the schema it must hold.
-NEEDS = {'review': 'review/1', 'pull-request': 'change/1'}
+NEEDS = {'review': 'review/1', 'pull-request': 'change/2'}
 ON_SAVE, MANUAL = 'on-save', 'manual'
 HINT = (
     'a target is issue, discussion[:<category>], file:<directory>, pdf:<directory>, review or '

@@ -9,7 +9,7 @@ class EmbedTests(unittest.TestCase):
     def test_round_trip(self) -> None:
         text = f'Some PR text.\n\n{embed.embed(CHANGE)}\n\n{embed.embed(FINDING, "finding x")}\n'
         self.assertEqual(embed.extract(text), [CHANGE, FINDING])
-        self.assertEqual(embed.extract(text, 'finding/1'), [FINDING])
+        self.assertEqual(embed.extract(text, 'finding/2'), [FINDING])
 
     def test_strings_with_fences_survive(self) -> None:
         change = make(CHANGE, effect='Has ```code``` and\n```\nfenced\n``` text')
@@ -36,8 +36,8 @@ class EmbedTests(unittest.TestCase):
             embed.extract(block)
 
     def test_marker_must_match_schema(self) -> None:
-        block = embed.embed(FINDING).replace('artifact finding/1', 'artifact change/1')
-        with self.assertRaisesRegex(ValueError, 'marked change/1'):
+        block = embed.embed(FINDING).replace('artifact finding/2', 'artifact change/2')
+        with self.assertRaisesRegex(ValueError, 'marked change/2'):
             embed.extract(block)
 
 

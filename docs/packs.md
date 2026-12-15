@@ -90,6 +90,7 @@ PACK = Pack(
 | `schema_pages` | the directory of the schemas' pages, `<name>.md` each |
 | `commands` | a function that adds its commands to mason's (§5) |
 | `changes` | optional: for a schema whose result is published again to the same issue, a function of the previous artifact, the current one and the run, returning what changed for the comment mason adds, or `''` when nothing did |
+| `finding_terms`, `change_terms` | optional: what the pack adds to mason's findings and changes (§6.1) |
 
 ## 5. Commands
 
@@ -194,6 +195,64 @@ A workflow that keeps a result names its schemas in the skill's `mason-produces`
 (`'todos/1'`): `mason keep` refuses a result that doesn't hold the first, and validates every
 artifact in it.
 
+### 6.1 Findings and changes
+
+A workflow that finds things for a person to decide on writes mason's `finding/2`, and one that
+opens a pull request writes `change/2` (`mason schema finding`, `mason schema change`): the
+inbox, approvals, `mason findings` and the pull request's body already know them. A pack that
+needs more than they hold doesn't define its own: it adds to them, under its name.
+
+- **What a finding is about** goes under a key named after the pack: the dependabot pack's
+  findings carry the package as `"dependabot": {...}`. mason refuses a key no installed pack
+  claims.
+- **A kind a workflow of the pack acts on** is written `<pack>.<kind>`, as
+  `dependabot.upgrade`. Use mason's kinds for everything they already say (`investigate`,
+  `external`, `code_fix`, ...): a pack's finding that only needs a person is `investigate`,
+  with its subject under the pack's key, and mason treats it as it treats any other.
+- **A change's own tables** go under the pack's key, and its success signal is `manual` or
+  `<pack>.<signal>`, which the pack's retrospective checks.
+
+```python
+from artifacts.api import ChangeTerms, Checker, FindingTerms
+
+
+def check(checker: Checker, finding: dict, path: str) -> None:
+    """The pack's rules: its key, and what its kinds need."""
+    todo = finding.get('todos')
+    if finding.get('kind') == 'todos.remove' and not isinstance(todo, dict):
+        checker.error(f'{path}.todos', 'is required when kind is todos.remove')
+    elif todo is not None and checker.object(todo, f'{path}.todos', ('path', 'line')):
+        checker.string(todo.get('path'), f'{path}.todos.path')
+
+
+FINDINGS = FindingTerms(kinds=('remove',), check=check)
+CHANGES = ChangeTerms(
+    signals=('gone',),
+    signal=lambda project, signal, when: [f'The TODOs are gone {when}: `mason collect-todos`.'],
+)
+```
+
+| `FindingTerms` | What it is |
+|---|---|
+| `kinds` | its kinds, without the prefix |
+| `check` | `(checker, finding, path)`: called for a finding that has the pack's key or one of its kinds, after mason's own checks |
+| `summary` | optional: `(finding) -> (what, count, noun)`, such as `('eol', 3, 'alert')`, for where a PR body lists a finding it leaves out; `None` for mason's default |
+
+| `ChangeTerms` | What it is |
+|---|---|
+| `signals` | its signals, without the prefix |
+| `check` | `(checker, change, path)`: called for a change that has the pack's key or one of its signals |
+| `sections` | optional: `(change) -> lines`, its sections of the PR body, after the findings |
+| `signal` | optional: `(project, signal, when) -> lines`, how a reviewer checks one of its signals, under "How we will know it worked" |
+
+Describe them on a page of the pack's (`schemas/<pack>-terms.md`), with examples, as
+`dependabot-terms.md` does. A skill names a pack's kind in `mason-acts-on` as it is written:
+`'todo-report: todos.remove'`.
+
+A change to what a pack's key holds follows the rules for a schema's version: adding an
+optional field is fine, anything else is a new version of mason's schema, with a migration
+(`workflows.md` §7.6), so keep the key to what the pack's own commands and rendering need.
+
 ## 7. Skills
 
 A pack's skills are workflow skills like any other (`workflows.md` §2):
@@ -253,7 +312,7 @@ whose changelog says so. `help(artifacts.api)` lists it:
 
 | For | Names |
 |---|---|
-| Declaring a pack | `Pack` |
+| Declaring a pack | `Pack`, and `FindingTerms` and `ChangeTerms` for what it adds to findings and changes |
 | Commands | `Refused`, `project_dir` and `PROJECT_HELP`, `load_artifacts` and `read_input` for the files a command reads, `period` for a retrospective's period, `store_name` |
 | Schemas | `Checker`, `check_envelope`, `ENVELOPE_FIELDS`, `SHA_PATTERN`, `RUN_ID_PATTERN`, and `validate`, for an artifact of any schema, the pack's own included |
 | A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |

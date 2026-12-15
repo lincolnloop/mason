@@ -3,13 +3,13 @@ name: dependency-upgrades
 description: 'This skill should be used when asked to "run the dependency upgrades", "do the Dependabot pass", "apply the easy security upgrades" or "ship the easy dependency fixes" in a project, interactively or unattended (from a scheduler or another agent). It reads the latest dependency assessment (written by dependency-assessment, from mason''s store), lists any alerts opened since it was made as awaiting assessment, applies the easy upgrades one commit per package, pushes the branch, and keeps the change, whose package and alert tables are derived from the lockfiles, for mason to open as one pull request. It never merges: the PR is the hand-off to whoever does.'
 version: 3.8.0
 metadata:
-  mason-requires: '>=0.8,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the dependency upgrades for this project'
   mason-schedule: 'daily 07:00'
   mason-kind: 'check'
-  mason-produces: 'change/1, finding/1'
+  mason-produces: 'change/2, finding/2'
   mason-category: 'dependencies'
-  mason-acts-on: 'dependency-assessment: dependency'
+  mason-acts-on: 'dependency-assessment: dependabot.upgrade'
   mason-approval: 'none'
   mason-tools: 'Bash(make *), Bash(npm *), Bash(pip-compile *)'
   mason-github: 'alerts'
@@ -192,7 +192,7 @@ from wherever it was published:
 
 ```sh
 mason results get dependency-assessment --latest --schema assessment/1 --project <project> -o $RUN/assessment.json
-mason results get dependency-assessment --latest --schema finding/1 --project <project> -o $RUN/assessed-findings.json
+mason results get dependency-assessment --latest --schema finding/2 --project <project> -o $RUN/assessed-findings.json
 ```
 
 If there is none, stop: run the dependency assessment first. Then check the assessment still
@@ -216,7 +216,7 @@ mason findings --for dependency-upgrades --project <project> -o $RUN/todo.json
 
 (An urgent run, Step 1 item 5, takes `$RUN/urgent.json` as its `todo.json` instead.)
 
-It lists the `dependency` findings of the latest assessment that nobody has dismissed (`mason
+It lists the `dependabot.upgrade` findings of the latest assessment that nobody has dismissed (`mason
 dismiss <ref>` is how a person keeps a package out, for a reason the assessment can't see), most
 severe first. Each entry has the finding (`finding`) and its address (`ref`). Those are this
 run's work, in that order, critical first, so the most urgent are in even if the run has to stop
@@ -317,14 +317,17 @@ mason deps-diff --repo . --base origin/<main_branch> --head HEAD <flags> -o $RUN
 mason alerts-closed --repo . --base origin/<main_branch> --head HEAD --alerts $RUN/alerts.json <flags> -o $RUN/alerts-closed.json
 ```
 
-Write `$RUN/change.json` (see `mason schema change`). **Merge the two derived files in with a
-script** (e.g. `python3 -c` with `json`), rather than copying their contents by hand.
+Write `$RUN/change.json` (see `mason schema change`). **Merge the derived files in with a
+script** (e.g. `python3 -c` with `json`), rather than copying their contents by hand, under
+`dependabot` (`mason schema dependabot-terms`): `deps.json` as `dependencies`,
+`alerts-closed.json` as `alerts`, and `$RUN/unassessed.json`, when it lists any, as
+`unassessed`.
 
 - `run`: the run's `id`, from `$RUN/run.json`.
 - `head_sha`: `git rev-parse HEAD`, the commit the PR is opened at. A retrospective compares it
   with the merged head to see whether anyone changed the PR first.
-- `findings`: the ids of the `dependency` findings.
-- `success_signal`: `alerts_closed`, with every alert number in `alerts-closed.json`'s `closed`
+- `findings`: the ids of the `dependabot.upgrade` findings.
+- `success_signal`: `dependabot.alerts_closed`, with every alert number in `alerts-closed.json`'s `closed`
   list as `refs`. `check_after_days`: 1.
 - `effect`: how many alerts close, by severity, in a sentence.
 - `blast_radius`: the manifests touched, and which are dev-only.
@@ -338,7 +341,7 @@ PR merges.
 
 ```sh
 mason render-change $RUN/change.json --run $RUN/run.json --findings <dependency findings> \
-  --not-in-this-pr <every other finding> --unassessed $RUN/unassessed.json -o $RUN/body.md
+  --not-in-this-pr <every other finding> -o $RUN/body.md
 git push -u origin HEAD
 ```
 

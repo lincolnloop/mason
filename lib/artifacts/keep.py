@@ -8,7 +8,7 @@ publishing: a result with data and no body is kept, and a publish that fails lea
 The manifest may be a list, for a run that makes several results (a backfill of several
 months).
 
-A workflow declares what its result holds (`mason-produces: 'assessment/1, finding/1'`): the
+A workflow declares what its result holds (`mason-produces: 'assessment/1, finding/2'`): the
 first schema must be there, the others may be. A workflow that declares it and ends `done`
 without a result is refused, so a skill swapped for another can't leave a run without one.
 

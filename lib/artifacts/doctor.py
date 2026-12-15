@@ -249,6 +249,13 @@ def check_packs(found: Any, engine: str, commands: Sequence[tuple[str, str]] = (
     return checks
 
 
+def check_store(pending: int) -> list[Check]:
+    """Whether the store needs `mason migrate`: nothing reads a format a migration replaced."""
+    if not pending:
+        return []
+    return [Check('store', FAIL, f'{pending} artifacts in an old format: run `mason migrate`')]
+
+
 def check_skills(
     found: Sequence[skills.Skill], engine: str, workflow: str | None = None
 ) -> list[Check]:

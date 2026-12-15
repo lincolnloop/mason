@@ -61,18 +61,18 @@ def hand_upgrades(
         )  # fmt: skip
         or '[]'
     )
-    wanted = [f for f in findings if f.get('dependency')]
+    wanted = [f for f in findings if f.get('dependabot')]
     found: dict[str, str] = {}
     for pr in listed:
         if any(label.get('name') == 'automation' for label in pr.get('labels') or []):
             continue
         changed = {f.get('path', '') for f in pr.get('files') or []}
-        candidates = [f for f in wanted if _beside(changed, f['dependency'].get('manifests', []))]
+        candidates = [f for f in wanted if _beside(changed, f['dependabot'].get('manifests', []))]
         if not candidates:
             continue
         added = _added_lines(run_gh('pr', 'diff', str(pr['number']), '--repo', repo))
         for finding in candidates:
-            dependency = finding['dependency']
+            dependency = finding['dependabot']
             if finding['id'] not in found and _names(
                 dependency['ecosystem'], dependency['package'], added
             ):
@@ -177,8 +177,8 @@ def packages_to_check(
     for raw in raw_prs:
         if until and raw.get('createdAt') and api.parse_time(raw['createdAt']) >= until:
             continue
-        for finding in api.artifacts_in(raw, 'finding/1'):
-            dependency = finding.get('dependency')
+        for finding in api.artifacts_in(raw, 'finding/2'):
+            dependency = finding.get('dependabot')
             if dependency:
                 counts.setdefault((dependency['ecosystem'], dependency['package']), 0)
     return sorted((eco, name, n) for (eco, name), n in counts.items() if eco in ('pip', 'npm'))

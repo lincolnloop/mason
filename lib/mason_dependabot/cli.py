@@ -265,7 +265,7 @@ def _render_retrospective(args: argparse.Namespace) -> str:
     (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     try:
         return render.retrospective_body(collected, findings, record)
     except ValueError as exc:
@@ -349,7 +349,7 @@ def _build_assessment(args: argparse.Namespace) -> str:
         ).stdout.strip()  # fmt: skip
     except subprocess.CalledProcessError as exc:
         raise Refused(f'cannot read origin/{main}: {exc.stderr.strip()}') from exc
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     try:
         result = assessment.build(
             repo=config['repo']['name'],
@@ -373,7 +373,7 @@ def _render_assessment(args: argparse.Namespace) -> str:
     if args.title:
         return render.assessment_title(data) + '\n'
     (record,) = api.load_artifacts(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     missing = set(data['findings']) - {f['id'] for f in findings}
     if missing:
         raise Refused(f'the assessment names findings not given: {", ".join(sorted(missing))}')

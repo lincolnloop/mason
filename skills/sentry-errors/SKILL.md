@@ -3,11 +3,11 @@ name: sentry-errors
 description: 'This skill should be used when asked to "triage Sentry for production", "run the Sentry triage", "run the Sentry pass", "look at the unresolved errors" or "what is Sentry reporting" in a project, interactively or unattended (from a scheduler or another agent). It reads one environment''s unresolved Sentry issues through the API (without personal data), groups them by root cause, checks each group''s releases and history, looks for groups that share a cause, and records every group as a finding, with a verdict: fixable, needs analysis, or not ours. It keeps the triage as mason''s copy and publishes it as an issue. It changes no code: sentry-fixes fixes the findings a person approves, one by one.'
 version: 2.0.0
 metadata:
-  mason-requires: '>=0.7,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the Sentry errors workflow for this project'
   mason-schedule: 'weekly mon 07:00'
   mason-kind: 'check'
-  mason-produces: 'finding/1'
+  mason-produces: 'finding/2'
   mason-category: 'errors'
   mason-env: 'SENTRY_AUTH_TOKEN'
 ---
@@ -145,7 +145,7 @@ Skip a group whose fingerprint is in `$RUN/open.json`, saying so in the report.
 
 ## Step 5: Write a finding for each group
 
-Write one `finding/1` per group to `$RUN/findings/<id>.json` (`mason schema finding`):
+Write one `finding/2` per group to `$RUN/findings/<id>.json` (`mason schema finding`):
 - `fingerprint`: `<class>/<area>/<slug>`, stable across runs, so the same cause found again is
   recognised (`missing-guard/shop/cancel-unknown-order-500`). The class says what kind of error
   it is, and the Sentry retrospective counts fixes by it, so choose the closest:

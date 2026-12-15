@@ -37,7 +37,6 @@ PR_FIELDS = (
     'run',
     'edited',
     'ci',
-    'alerts_closed',
     'findings',
     'comments',
 )
@@ -45,9 +44,9 @@ PR_FIELDS = (
 
 def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> dict[str, Any]:
     artifacts = posts.of(raw)
-    change = next((a for a in artifacts if a.get('schema') == 'change/1'), None)
+    change = next((a for a in artifacts if a.get('schema') == 'change/2'), None)
     run = next((a for a in artifacts if a.get('schema') == 'run/1'), None)
-    findings = [a for a in artifacts if a.get('schema') == 'finding/1']
+    findings = [a for a in artifacts if a.get('schema') == 'finding/2']
     in_pr = set(change['findings']) if change else set()
     state = raw['state'].lower()
     created = parse(raw['createdAt'])
@@ -72,9 +71,6 @@ def pr_record(raw: dict[str, Any], until: datetime, policy: dict[str, Any]) -> d
         # Someone pushed to the PR after it was opened (for a merged PR: before merging it).
         'edited': None if opened_at is None else raw.get('headRefOid') != opened_at,
         'ci': _ci(raw.get('statusCheckRollup') or []),
-        'alerts_closed': (
-            [a['number'] for a in change.get('alerts', {}).get('closed', [])] if change else []
-        ),
         'findings': {
             'in_pr': sorted(in_pr),
             'left_out': sorted(f['id'] for f in findings if f['id'] not in in_pr),

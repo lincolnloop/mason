@@ -44,6 +44,11 @@ def validate(artifact: Any, diff_text: str | None = None) -> list[str]:
 
     every = {**VALIDATORS, **packs.validators()}
     validator = every.get(schema)
+    from . import migrate
+
+    if validator is None and migrate.replaced(schema):
+        new = migrate.upgrade(artifact).get('schema')
+        return [f'$.schema: {schema} is now {new}: run `mason migrate` to rewrite the store']
     if validator is None:
         known = ', '.join(sorted([*every, review.SCHEMA]))
         return [f'$.schema: must be one of {known}, got {schema!r}']

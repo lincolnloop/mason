@@ -10,7 +10,7 @@ from collections import Counter
 from datetime import datetime, time, timedelta
 from typing import Any, Literal
 
-from .change import ALERT_SEVERITIES, is_major
+from . import packs
 
 ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
 
@@ -167,12 +167,9 @@ def change_body(
     run: dict[str, Any],
     not_in_this_pr: list[dict[str, Any]] = (),  # type: ignore[assignment]
     issue: str | None = None,
-    unassessed: list[dict[str, Any]] = (),  # type: ignore[assignment]
 ) -> str:
-    """The pull request body for a change.
-
-    `unassessed` are alerts that opened after the assessment the change was made from: listed
-    as awaiting assessment, so the fixes already assessed go out without waiting for them.
+    """The pull request body for a change. A pack whose key the change has adds its sections
+    after the findings (packs.ChangeTerms).
 
     `findings` are the ones this change addresses. `not_in_this_pr` are the pass's other
     findings, listed so the PR says what it deliberately leaves out. `run` is the run that
@@ -190,10 +187,9 @@ def change_body(
     errors = [f for f in findings if f.get('impact')]
     if errors:
         lines += ['', *_errors_table(errors)]
-    if change.get('dependencies'):
-        lines += ['', *_dependency_table(change['dependencies'])]
-    if change.get('alerts'):
-        lines += ['', *_alert_table(change['alerts'])]
+    for name, terms in packs.change_terms().items():
+        if name in change and terms.sections:
+            lines += ['', *terms.sections(change)]
 
     lines += ['', '## What it touches', '']
     lines += [f'- {item}' for item in change['blast_radius']]
@@ -213,87 +209,12 @@ def change_body(
 
     if not_in_this_pr:
         lines += ['', '## Not in this PR', '', *_left_out(not_in_this_pr)]
-    if unassessed:
-        order = {severity: index for index, severity in enumerate(ALERT_SEVERITIES)}
-        rows = sorted(unassessed, key=lambda a: (order.get(a['severity'], 9), a['number']))
-        lines += [
-            '',
-            '## Awaiting assessment',
-            '',
-            f'{quantity(len(rows), "alert")} opened after the assessment this PR was made from. The '
-            'next assessment classifies them, and a later upgrade PR picks up the easy ones.',
-            '',
-            '| Severity | Alert | Package |',
-            '|---|---:|---|',
-            *(
-                f'| {a["severity"].capitalize()} | #{a["number"]} | `{a["package"]}` |'
-                for a in rows
-            ),
-        ]
     if issue:
         lines += ['', f'Refs {issue}']
 
     lines += ['', '## Revert', '', change['revert'].strip(), '']
     lines += [f'<sub>Opened by {run_line(run)}.</sub>', '']
     return '\n'.join(lines)
-
-
-def _dependency_table(dependencies: list[dict[str, Any]]) -> list[str]:
-    lines = [
-        '## Package upgrades',
-        '',
-        '| Package | Before | After | Manifests |',
-        '|---|---|---|---|',
-    ]
-    for dep in dependencies:
-        name = f'`{dep["package"]}`'
-        notes = []
-        if dep['copy']:
-            notes.append(f'nested copy: {dep["copy"]}')
-        elif not dep['direct']:
-            notes.append(f'transitive, via {", ".join(dep["via"])}' if dep['via'] else 'transitive')
-        if dep['before'] is None:
-            notes.append('new')
-        if dep['after'] is None:
-            notes.append('removed')
-        if notes:
-            name += f' *({"; ".join(notes)})*'
-        after = dep['after'] or '–'
-        if is_major(dep['before'], dep['after']):
-            after += ' **(major)**'
-        manifests = ', '.join(f'`{m}`' for m in dep['manifests'])
-        lines.append(f'| {name} | {dep["before"] or "–"} | {after} | {manifests} |')
-    return lines
-
-
-def _alert_table(alerts: dict[str, Any]) -> list[str]:
-    open_before = alerts['open_before']
-    closed = Counter(a['severity'] for a in alerts['closed'])
-    total_open = sum(open_before.values())
-    lines = [
-        '## Dependabot alerts addressed',
-        '',
-        f'{len(alerts["closed"])} of the {total_open} open alerts close when this merges.',
-        '',
-        '| Severity | Open now | Closed by this PR | Still open |',
-        '|---|---:|---:|---:|',
-    ]
-    for severity in ALERT_SEVERITIES:
-        before = open_before[severity]
-        lines.append(
-            f'| {severity.capitalize()} | {before} | {closed[severity]} | {before - closed[severity]} |'
-        )
-    lines.append(
-        f'| **Total** | **{total_open}** | **{len(alerts["closed"])}** '
-        f'| **{total_open - len(alerts["closed"])}** |'
-    )
-    if alerts['already_fixed']:
-        numbers = ', '.join(f'#{a["number"]} ({a["package"]})' for a in alerts['already_fixed'])
-        lines += ['', f'Already fixed before this change, so they should close anyway: {numbers}.']
-    if alerts['undecided']:
-        numbers = ', '.join(f'#{a["number"]} ({a["package"]})' for a in alerts['undecided'])
-        lines += ['', f'Could not decide from version ranges, so check by hand: {numbers}.']
-    return lines
 
 
 def _errors_table(findings: list[dict[str, Any]]) -> list[str]:
@@ -317,46 +238,31 @@ def _errors_table(findings: list[dict[str, Any]]) -> list[str]:
 
 
 def _signal(project: str, signal: dict[str, Any]) -> list[str]:
+    """How a reviewer will know the change worked: a pack's own signal as the pack says, and a
+    manual one by hand."""
     days = signal['check_after_days']
     when = 'at merge' if days == 0 else f'{days} day{"" if days == 1 else "s"} after merge'
-    if signal['kind'] == 'sentry_quiet':
-        return [
-            '## How we will know it worked',
-            '',
-            f'{signal["description"].strip().rstrip(".")}. The Sentry retrospective checks this '
-            f"{when}, from each issue's last event: {', '.join(signal['refs'])}.",
-        ]
-    # Nothing checks this signal automatically yet, so the body says so, and gives the command
-    # where there is one.
-    lines = [
+    pack, _, _ = signal['kind'].partition('.')
+    terms = packs.change_terms().get(pack)
+    if terms is not None and terms.signal is not None and signal['kind'] != 'manual':
+        return ['## How we will know it worked', '', *terms.signal(project, signal, when)]
+    return [
         '## How we will know it worked',
         '',
         f'{signal["description"].strip().rstrip(".")}. Check by hand {when}; nothing checks '
         'this automatically yet.',
     ]
-    numbers = [ref.removeprefix('dependabot#') for ref in signal['refs']]
-    if signal['kind'] == 'alerts_closed' and all(n.isdigit() for n in numbers):
-        lines += [
-            '',
-            '```sh',
-            f'for n in {" ".join(numbers)}; do',
-            f'  gh api repos/{project}/dependabot/alerts/$n --jq \'"\\(.number) \\(.state)"\'',
-            'done',
-            '```',
-        ]
-    return lines
 
 
 def _left_out(findings: list[dict[str, Any]]) -> list[str]:
     """The findings a PR leaves out, grouped by what happens to them, needing a person first.
 
     A finding with tracked work is grouped under it, so one plan covering many packages reads
-    as one line of work rather than a repeated link. Each line says how many alerts it holds.
+    as one line of work rather than a repeated link. Each line says how big it is.
     """
     groups: dict[str, list[dict[str, Any]]] = {}
     for finding in findings:
-        dependency = finding.get('dependency') or {}
-        tracked = dependency.get('tracked_by', ...)
+        tracked = finding.get('tracked_by', ...)
         key = 'untracked' if tracked is None else 'other' if tracked is ... else tracked
         groups.setdefault(key, []).append(finding)
 
@@ -388,8 +294,7 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
         }.get(key) or f'Tracked in {link(key)}'
         lines += [f'**{heading}** ({totals(group)}):', '']
         for finding in group:
-            dependency = finding.get('dependency') or {}
-            what = dependency.get('classification', finding['kind']).replace('_', ' ')
+            what = summary(finding)[0].replace('_', ' ')
             note = f'{quantity(*measure(finding))}, {what}'
             line = f'- **{finding["title"]}** ({note})'
             if key == 'other':
@@ -399,16 +304,22 @@ def _left_out(findings: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def measure(finding: dict[str, Any]) -> tuple[int, str]:
-    """How big a finding is: its Dependabot alerts; for an error, its events; otherwise how many
-    things it cites."""
-    refs = finding['source']['refs']
-    alerts = sum(1 for ref in refs if ref.startswith('dependabot#'))
-    if alerts:
-        return alerts, 'alert'
+def summary(finding: dict[str, Any]) -> tuple[str, int, str]:
+    """What a finding is, and how big: as the pack it is about says (packs.FindingTerms), or its
+    kind, and the events in its impact, or else how many things it cites."""
+    for name, terms in packs.finding_terms().items():
+        if terms.summary and (name in finding or finding['kind'].startswith(f'{name}.')):
+            if (said := terms.summary(finding)) is not None:
+                return said
     if finding.get('impact'):
-        return finding['impact'].get('events', 0), 'event'
-    return len(refs), 'issue'
+        return finding['kind'], finding['impact'].get('events', 0), 'event'
+    return finding['kind'], len(finding['source']['refs']), 'issue'
+
+
+def measure(finding: dict[str, Any]) -> tuple[int, str]:
+    """How big a finding is (`summary`)."""
+    _, count, noun = summary(finding)
+    return count, noun
 
 
 SEVERITY_RANK = {'critical': 0, 'important': 1, 'suggestion': 2}

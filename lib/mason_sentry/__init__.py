@@ -12,7 +12,7 @@ from pathlib import Path
 
 from artifacts.api import Pack
 
-from . import cli, sentry_outcomes
+from . import cli, sentry_outcomes, terms
 
 PACK = Pack(
     name='sentry',
@@ -21,4 +21,5 @@ PACK = Pack(
     schemas={sentry_outcomes.SCHEMA: sentry_outcomes.validate},
     schema_pages=Path(__file__).resolve().parent / 'schemas',
     commands=cli.register,
+    change_terms=terms.CHANGES,
 )

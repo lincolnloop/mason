@@ -39,6 +39,39 @@ Validator = Callable[[Any], list[str]]
 Changes = Callable[[dict[str, Any], dict[str, Any], dict[str, Any]], str]
 
 
+# Checks a pack's part of an artifact: (checker, the artifact, its path).
+Check = Callable[[Any, dict[str, Any], str], None]
+
+
+@dataclass(frozen=True)
+class FindingTerms:
+    """What a pack adds to `finding/2`: kinds of its own, which its workflows act on, written
+    `<pack>.<kind>`; and what a finding is about, under a key named after the pack."""
+
+    # Its kinds, without the prefix: 'upgrade' is written 'dependabot.upgrade'.
+    kinds: tuple[str, ...] = ()
+    # Checks a finding that has the pack's key or one of its kinds.
+    check: Check | None = None
+    # What one of its findings is, and how big: ('eol', 3, 'alert'). None for the default: the
+    # kind, and the events in its `impact`, or else the references it cites.
+    summary: Callable[[dict[str, Any]], tuple[str, int, str] | None] | None = None
+
+
+@dataclass(frozen=True)
+class ChangeTerms:
+    """What a pack adds to `change/2`: signals of its own, written `<pack>.<signal>`; and its
+    part of the pull request, under a key named after the pack."""
+
+    signals: tuple[str, ...] = ()
+    # Checks a change that has the pack's key or one of its signals.
+    check: Check | None = None
+    # Its sections of the pull request's body, after the findings it addresses.
+    sections: Callable[[dict[str, Any]], list[str]] | None = None
+    # How a reviewer checks one of its signals: (project, signal, when) -> lines of Markdown,
+    # under "How we will know it worked". `when` reads 'at merge' or '7 days after merge'.
+    signal: Callable[[str, dict[str, Any], str], list[str]] | None = None
+
+
 @dataclass(frozen=True)
 class Pack:
     name: str
@@ -53,6 +86,8 @@ class Pack:
     # Adds its commands to mason's, returning each command's handler by name.
     commands: Callable[[Any], Mapping[str, Handler]] | None = None
     changes: Mapping[str, Changes] = field(default_factory=dict)
+    finding_terms: FindingTerms | None = None
+    change_terms: ChangeTerms | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +157,16 @@ def schema_pages() -> dict[str, Path]:
             if page.stem != 'README':
                 found[page.stem] = page
     return found
+
+
+def finding_terms() -> dict[str, FindingTerms]:
+    """Each pack's terms for `finding/2`, by the pack's name."""
+    return {pack.name: pack.finding_terms for pack in installed().packs if pack.finding_terms}
+
+
+def change_terms() -> dict[str, ChangeTerms]:
+    """Each pack's terms for `change/2`, by the pack's name."""
+    return {pack.name: pack.change_terms for pack in installed().packs if pack.change_terms}
 
 
 def changes() -> dict[str, Changes]:

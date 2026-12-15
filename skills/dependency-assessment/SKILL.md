@@ -3,11 +3,11 @@ name: dependency-assessment
 description: 'This skill should be used when asked to "run the dependency assessment", "assess the Dependabot alerts", "triage Dependabot alerts", "what is the state of our security alerts" or "update the dependency assessment" in a project, interactively or unattended (from a scheduler or another agent). It pulls every open Dependabot alert, classifies each against what is actually installed on the main branch (separating end-of-life lines, blocked ranges, major bumps and missing fixes from easy upgrades), searches for existing tracked work, writes a finding per package, and publishes the result to the month''s assessment issue: the body is replaced with the latest assessment and a comment says what changed. It changes no code: dependency-upgrades applies the easy findings.'
 version: 1.8.0
 metadata:
-  mason-requires: '>=0.8,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the dependency assessment for this project'
   mason-schedule: 'daily 06:00'
   mason-kind: 'check'
-  mason-produces: 'assessment/1, finding/1'
+  mason-produces: 'assessment/1, finding/2'
   mason-category: 'dependencies'
   mason-github: 'alerts'
 ---
@@ -143,15 +143,16 @@ dependency is a finding in its own right.
 
 ## Step 4: Write a finding for each package
 
-Write one `finding/1` per package to `$RUN/findings/<id>.json` (`mason schema finding`), with
+Write one `finding/2` per package to `$RUN/findings/<id>.json` (`mason schema finding`), with
 `source.process` set to `dependency-assessment`, `produced_by.automation_sha` from
 `$RUN/run.json`, and every alert it covers in `source.refs` as `dependabot#<N>`. An alert belongs
-to exactly one finding.
+to exactly one finding. The package goes under `dependabot` (`mason schema dependabot-terms`):
+its `ecosystem`, `package`, `installed` and `fixed` versions, `manifests` and `classification`.
 
 | Classification | `kind` | Notes |
 |---|---|---|
-| `easy` | `dependency` | the next upgrade run applies it |
-| `eol`, `major`, with a critical or high alert | `major_upgrade` | `fixed` is the version to move to (for `eol`, the oldest supported line that fixes every alert); `severity` is `critical` with a critical alert, else `important`; `tracked_by` as below |
+| `easy` | `dependabot.upgrade` | the next upgrade run applies it |
+| `eol`, `major`, with a critical or high alert | `dependabot.major_upgrade` | `dependabot.fixed` is the version to move to (for `eol`, the oldest supported line that fixes every alert); `severity` is `critical` with a critical alert, else `important`; `tracked_by` as below |
 | `eol`, `major` otherwise, `blocked` | `investigate` | `tracked_by` is the link from Step 3, or `null` once searched |
 | `no_fix` | `external` | waiting on upstream |
 | `already_fixed` | no finding | listed by alert number in Step 5 |
@@ -237,7 +238,7 @@ gh issue close <previous N> --repo <repo.name> --comment 'Continued in <new url>
 Give, as your final answer:
 - the issue's link, and the headline: how many open alerts, by classification;
 - what changed since the previous assessment (the comment's first line);
-- **Waiting for approval:** each `major_upgrade` finding. A person approves it (`mason approve
+- **Waiting for approval:** each `dependabot.major_upgrade` finding. A person approves it (`mason approve
   dependency-assessment/<key>#<id>`), and `dependency-major-upgrades` makes the upgrade, if the
   project has it enabled; `mason inbox` lists them until then.
 - **Needs a person:** each other EOL line or major bump with no tracked work (`tracked_by: null`).

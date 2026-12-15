@@ -26,16 +26,16 @@ DEPENDENCY: dict[str, Any] = {
 }
 
 FINDING: dict[str, Any] = {
-    **envelope('finding/1', 'dependency-upgrades'),
+    **envelope('finding/2', 'dependency-upgrades'),
     'id': 'dependabot-2026-11-pillow',
     'fingerprint': 'deps/pip/pillow',
     'source': {'process': 'dependency-upgrades', 'refs': ['dependabot#7']},
-    'kind': 'dependency',
+    'kind': 'dependabot.upgrade',
     'title': 'Pillow 12.0.0 has a fixed vulnerability',
     'claim': 'Pillow 12.1.1 fixes the advisory, and nothing pins it below that.',
     'severity': 'important',
     'evidence': [{'ref': 'requirements/base.txt', 'note': 'pillow==12.0.0', 'status': 'verified'}],
-    'dependency': DEPENDENCY,
+    'dependabot': DEPENDENCY,
 }
 
 RUN: dict[str, Any] = {
@@ -48,7 +48,7 @@ RUN: dict[str, Any] = {
 }
 
 CHANGE: dict[str, Any] = {
-    **envelope('change/1', 'dependency-upgrades'),
+    **envelope('change/2', 'dependency-upgrades'),
     'run': '20261111-093000-dependency-upgrades',
     'findings': ['dependabot-2026-11-pillow'],
     'branch': 'dependency-upgrades-20261111-093000',
@@ -59,7 +59,7 @@ CHANGE: dict[str, Any] = {
     'verified': [{'check': 'make test', 'result': 'pass'}],
     'not_verified': [],
     'success_signal': {
-        'kind': 'alerts_closed',
+        'kind': 'dependabot.alerts_closed',
         'refs': ['dependabot#7'],
         'check_after_days': 1,
         'description': 'Dependabot closes alert 7',

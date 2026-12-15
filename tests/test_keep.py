@@ -80,10 +80,10 @@ class KeepTests(Clean):
 
     def test_kept_once(self) -> None:
         self.leave(manifest())
-        saved = keep.keep(self.run_dir, ('finding/1',))
+        saved = keep.keep(self.run_dir, ('finding/2',))
         self.assertEqual([(r.workflow, r.key) for r in saved], [(self.workflow, '2026-11')])
         self.assertTrue((saved[0].path / 'one.json').exists())
-        self.assertEqual(keep.keep(self.run_dir, ('finding/1',)), [])  # already kept
+        self.assertEqual(keep.keep(self.run_dir, ('finding/2',)), [])  # already kept
         self.assertEqual(len(keep.kept(self.run_dir)), 1)
 
     def test_several_results(self) -> None:
@@ -100,7 +100,7 @@ class KeepTests(Clean):
     def test_what_the_workflow_produces_must_be_there(self) -> None:
         self.leave(manifest(files=[]))
         with self.assertRaisesRegex(keep.KeepError, 'produces assessment/1, but .* hold no'):
-            keep.keep(self.run_dir, ('assessment/1', 'finding/1'))
+            keep.keep(self.run_dir, ('assessment/1', 'finding/2'))
         self.assertEqual(keep.kept(self.run_dir), [])
 
     def test_malformed_manifests(self) -> None:
@@ -128,7 +128,7 @@ class KeepTests(Clean):
 class DeclarationTests(unittest.TestCase):
     def test_produces(self) -> None:
         skill = skills.resolve('dependency-assessment')
-        self.assertEqual(skill.workflow.produces, ('assessment/1', 'finding/1'))
+        self.assertEqual(skill.workflow.produces, ('assessment/1', 'finding/2'))
         self.assertEqual(skills.resolve('code-review').workflow.produces, ('review/1',))
         self.assertEqual(skills.resolve('assessment').workflow.produces, ())  # it keeps a note
 
@@ -165,7 +165,7 @@ class SeparateTests(Clean):
 
     def test_data_without_a_body_is_kept(self) -> None:
         self.leave(data_only())
-        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        (saved,) = keep.keep(self.run_dir, ('finding/2',))
         self.assertIsNone(saved.body())
         self.assertNotIn('body', saved.meta)
         self.assertIn('holds data only (one.json)', results.show(saved))
@@ -195,7 +195,7 @@ class SeparateTests(Clean):
     def test_too_long_for_github_is_kept_and_goes_elsewhere(self) -> None:
         (self.run_dir / 'body.md').write_text('x' * 70_000, encoding='utf-8')
         self.leave(manifest())
-        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        (saved,) = keep.keep(self.run_dir, ('finding/2',))
         gh = FakeGh()
         with self.assertRaisesRegex(results.ResultError, 'GitHub allows 65536. The result is kept'):
             results.publish(saved, 'issue', gh, repo=REPO)
@@ -207,7 +207,7 @@ class SeparateTests(Clean):
     def test_a_publish_that_succeeds_clears_its_failure(self) -> None:
         (self.run_dir / 'body.md').write_text('x' * 70_000, encoding='utf-8')
         self.leave(manifest())
-        (saved,) = keep.keep(self.run_dir, ('finding/1',))
+        (saved,) = keep.keep(self.run_dir, ('finding/2',))
         with self.assertRaises(results.ResultError):
             results.publish(saved, 'issue', FakeGh(), repo=REPO)
         # A shorter version of the same result: the failure is kept with it until it publishes.

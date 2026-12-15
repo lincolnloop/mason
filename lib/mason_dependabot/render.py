@@ -207,7 +207,7 @@ def assessment_body(
         group = [
             by_id[i]
             for i in assessment['findings']
-            if i in by_id and by_id[i].get('dependency', {}).get('classification') == key
+            if i in by_id and by_id[i].get('dependabot', {}).get('classification') == key
         ]
         if not group:
             continue
@@ -217,11 +217,11 @@ def assessment_body(
             '|---|---|---|---:|---|---|',
         ]
         for item in sorted(
-            group, key=lambda f: (_worst(by_finding.get(f['id'], [])), f['dependency']['package'])
+            group, key=lambda f: (_worst(by_finding.get(f['id'], [])), f['dependabot']['package'])
         ):
-            dependency = item['dependency']
+            dependency = item['dependabot']
             rows = by_finding.get(item['id'], [])
-            tracked = dependency.get('tracked_by', ...)
+            tracked = item.get('tracked_by', ...)
             where = '–' if tracked is ... else 'not tracked' if tracked is None else link(tracked)
             lines.append(
                 f'| `{dependency["package"]}` ({dependency["ecosystem"]}) | {dependency["installed"]} '
@@ -591,10 +591,11 @@ def not_covered(
     """
     known: set[int] = set()
     for artifact in pr_artifacts:
-        if artifact.get('schema') == 'change/1':
+        if artifact.get('schema') == 'change/2':
+            listed = (artifact.get('dependabot') or {}).get('alerts') or {}
             for key in ('closed', 'already_fixed', 'undecided'):
-                known.update(a['number'] for a in (artifact.get('alerts') or {}).get(key, []))
-        elif artifact.get('schema') == 'finding/1':
+                known.update(a['number'] for a in listed.get(key, []))
+        elif artifact.get('schema') == 'finding/2':
             for ref in artifact['source']['refs']:
                 number = ref.removeprefix('dependabot#')
                 if number.isdigit():

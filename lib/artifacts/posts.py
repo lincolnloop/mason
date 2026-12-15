@@ -16,7 +16,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from . import embed
+from . import embed, migrate
 
 if TYPE_CHECKING:
     from . import results
@@ -135,7 +135,11 @@ def attach(
 
 def of(post: dict[str, Any], schema: str | None = None) -> list[dict[str, Any]]:
     """What mason put in a post `attach` has been through; for one it hasn't, the artifacts
-    embedded in it. With `schema`, only those of that schema."""
+    embedded in it. With `schema`, only those of that schema.
+
+    A post keeps the format it was made in, so what it holds is read through the migrations
+    (`migrate.upgrade`), as `mason migrate` rewrites the store: a reader sees only the current
+    formats."""
     if 'artifacts' in post:
         found = post['artifacts']
     else:
@@ -143,4 +147,5 @@ def of(post: dict[str, Any], schema: str | None = None) -> list[dict[str, Any]]:
             found = embed.extract(post.get('body') or '')
         except ValueError:
             found = []
+    found = [migrate.upgrade(a) for a in found]
     return [a for a in found if schema is None or a.get('schema') == schema]

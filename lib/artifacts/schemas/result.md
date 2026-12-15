@@ -52,7 +52,7 @@ The file may also hold a list of these, for a run that makes several results, su
 of several months. No path may leave the run directory.
 
 A workflow declares what its result holds in its skill, `mason-produces: 'assessment/1,
-finding/1'`: the first schema must be among the files, and the others may be. A workflow that
+finding/2'`: the first schema must be among the files, and the others may be. A workflow that
 declares it, and ends `done` without leaving a result, is refused: it ends `nothing_to_do` or
 `failed` instead. Keeping is recorded in `<run>/result.kept.json`, so a result kept with `mason
 keep` during the run (to link its published issue from a PR) isn't saved again at its end.

@@ -262,7 +262,10 @@ def artifacts(result: Result, schema: str) -> list[dict[str, Any]]:
                     found.append(artifact)
     if not found:
         has = ', '.join(sorted(held)) or 'no artifacts'
-        raise ResultError(f'{result.workflow}/{result.key} has no {schema}: it holds {has}')
+        from . import migrate
+
+        hint = '; run `mason migrate` to rewrite it' if any(map(migrate.replaced, held)) else ''
+        raise ResultError(f'{result.workflow}/{result.key} has no {schema}: it holds {has}{hint}')
     return found
 
 

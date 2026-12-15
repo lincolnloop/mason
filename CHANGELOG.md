@@ -36,6 +36,19 @@ its skills from the same tag: each skill states the mason versions it works with
   is reported as a fault in its pack rather than a traceback.
 - Fixed: `mason render-sentry-retrospective` refused every outcomes file, since it expected
   `sentry-outcomes/1` after the schema had moved to `/2`.
+- **Changed: `finding/2` and `change/2`,** in place of `/1`. **Run `mason migrate` after
+  upgrading** (`mason doctor` says when it is needed): it rewrites the results mason keeps, and
+  nothing reads the old formats. What only the dependency and Sentry workflows used is now their
+  packs': a finding's package is under `dependabot` (its kind `dependabot.upgrade` or
+  `dependabot.major_upgrade` rather than `dependency` or `major_upgrade`), a change's package and
+  alert tables are under `dependabot`, and the signals are `dependabot.alerts_closed` and
+  `sentry.errors_quiet`. `tracked_by` is a finding's own field. A pack adds kinds, signals and
+  its part of a finding or change through `FindingTerms` and `ChangeTerms` (`docs/packs.md`
+  §6.1). Every skill that writes either needs mason 0.9.
+- `artifacts.api`: adds `FindingTerms` and `ChangeTerms`. `pr_record` no longer has
+  `alerts_closed`, which the dependabot pack's outcomes add themselves.
+- `mason render-change` no longer takes `--unassessed`: the alerts awaiting assessment are part of
+  the change, under `dependabot.unassessed`.
 
 ## 0.8.0
 

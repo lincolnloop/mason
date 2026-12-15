@@ -415,7 +415,7 @@ mason results --project <group>/<name>                                  # each r
 mason publish dependency-report/2026-10 --project <group>/<name>        # where the settings say
 mason publish dependency-report/2026-10 --project <group>/<name> --to file:~/Reports/
 mason results --project <group>/<name> --remove dependency-report/2026-10
-mason results get dependency-assessment --latest --schema finding/1 --project <group>/<name>
+mason results get dependency-assessment --latest --schema finding/2 --project <group>/<name>
 mason results --category dependencies                                    # grouped, and filtered, by label
 mason results --missing                                                  # scheduled periods with no result
 mason results show dependency-report/2026-10 --project <group>/<name>   # also diff, open

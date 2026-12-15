@@ -102,7 +102,7 @@ def open_findings(
             )
         )
         for item in posts.attach(store or repo, items, env):
-            for finding in posts.of(item, 'finding/1'):
+            for finding in posts.of(item, 'finding/2'):
                 found.setdefault(finding['fingerprint'], item['url'])
     return dict(sorted(found.items()))
 
@@ -116,6 +116,6 @@ def in_open_prs(
     for pr in upgrade_prs(repo, workflow, store, env):
         if (pr.get('state') or '').upper() != 'OPEN':
             continue
-        addressed = {i for change in posts.of(pr, 'change/1') for i in change.get('findings', [])}
-        found |= {f['fingerprint'] for f in posts.of(pr, 'finding/1') if f.get('id') in addressed}
+        addressed = {i for change in posts.of(pr, 'change/2') for i in change.get('findings', [])}
+        found |= {f['fingerprint'] for f in posts.of(pr, 'finding/2') if f.get('id') in addressed}
     return found

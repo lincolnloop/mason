@@ -18,7 +18,7 @@ from pathlib import Path
 
 from artifacts.api import Pack
 
-from . import assessment, cli, outcomes, render, report
+from . import assessment, cli, outcomes, render, report, terms
 
 PACK = Pack(
     name='dependabot',
@@ -38,4 +38,6 @@ PACK = Pack(
     schema_pages=Path(__file__).resolve().parent / 'schemas',
     commands=cli.register,
     changes={assessment.SCHEMA: render.assessment_changes},
+    finding_terms=terms.FINDINGS,
+    change_terms=terms.CHANGES,
 )

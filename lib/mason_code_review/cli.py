@@ -96,7 +96,7 @@ def _render_review_retrospective(args: argparse.Namespace) -> str:
     (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     try:
         return render.review_retrospective_body(collected, findings, record)
     except ValueError as exc:

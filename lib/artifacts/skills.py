@@ -19,7 +19,7 @@ an unattended run needs (lists are comma-separated, since metadata values are st
       mason-tools: 'Bash(make *), Bash(npm *)'  # beyond the base tools, for unattended runs
       mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
-      mason-produces: 'assessment/1, finding/1'  # what its result holds: the first schema must be
+      mason-produces: 'assessment/1, finding/2'  # what its result holds: the first schema must be
                                               # there (keep.py); its settings.toml then declares
                                               # `publish`, where the result goes
       mason-category: 'dependencies'          # the label its results are listed under
@@ -47,6 +47,7 @@ from . import finding, paths, schedules, targets, version
 
 INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
+PACK_KIND = re.compile(r'^[a-z0-9][a-z0-9-]*\.[a-z0-9_]+$')
 # A label results are listed under: never part of where they are kept (docs/workflows.md §7.4).
 CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
 SCHEMA_NAME = re.compile(r'^[a-z][a-z0-9-]*/\d+$')
@@ -378,7 +379,7 @@ def _workflow(metadata: Mapping[str, str]) -> Workflow | None:
         raise SkillError(f'mason-catch-up: all or latest, got {catch_up!r}')
     produces = _list(metadata.get('mason-produces'))
     if bad := [s for s in produces if not SCHEMA_NAME.fullmatch(s)]:
-        raise SkillError(f'mason-produces: {", ".join(bad)} is not a schema such as finding/1')
+        raise SkillError(f'mason-produces: {", ".join(bad)} is not a schema such as finding/2')
     category = metadata.get('mason-category') or None
     if category is not None and not CATEGORY.fullmatch(category):
         raise SkillError(f'mason-category: lowercase letters, digits and -, got {category!r}')
@@ -423,9 +424,11 @@ def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
         raise SkillError(f'mason-acts-on: <workflow>[, ...]: <finding kind>[, ...] ({hint})')
     if bad := [n for n in names if not WORKFLOW_NAME.fullmatch(n)]:
         raise SkillError(f'mason-acts-on: {", ".join(bad)} is not a workflow name')
-    if bad := [k for k in wanted if k not in finding.KINDS]:
+    # mason's kinds, or a pack's, `<pack>.<kind>`: whether the pack is installed is for doctor.
+    if bad := [k for k in wanted if k not in finding.KINDS and not PACK_KIND.fullmatch(k)]:
         raise SkillError(
-            f'mason-acts-on: {", ".join(bad)} is not a finding kind ({", ".join(finding.KINDS)})'
+            f'mason-acts-on: {", ".join(bad)} is not a finding kind ({", ".join(finding.KINDS)}, '
+            "or a pack's, such as dependabot.upgrade)"
         )
     return names, wanted
 

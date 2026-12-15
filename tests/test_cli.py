@@ -43,7 +43,7 @@ class CliTests(unittest.TestCase):
     def test_valid_finding(self) -> None:
         result = run('validate', str(self.write('f.json', FINDING)), cwd=self.tmp)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('valid finding/1', result.stdout)
+        self.assertIn('valid finding/2', result.stdout)
 
     def test_invalid_finding_lists_errors(self) -> None:
         result = run(
@@ -90,7 +90,7 @@ class CliTests(unittest.TestCase):
         self.assertNotIn('automation:artifact', body.read_text())  # read from the store
         # A post from before 0.7 carried its artifacts, which `extract` still reads.
         body.write_text(f'Older post\n\n{embed_text(CHANGE)}\n')
-        result = run('extract', str(body), '--schema', 'change/1', cwd=self.tmp)
+        result = run('extract', str(body), '--schema', 'change/2', cwd=self.tmp)
         self.assertEqual(json.loads(result.stdout), [CHANGE])
 
     def test_render_change_needs_the_findings_it_lists(self) -> None:

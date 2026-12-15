@@ -55,7 +55,7 @@ metadata:
   mason-task: 'Run the Sentry fixes for this project'
   mason-schedule: 'daily 08:00'
   mason-kind: 'check'
-  mason-produces: 'change/1, finding/1'
+  mason-produces: 'change/2, finding/2'
   mason-category: 'errors'
   mason-acts-on: 'sentry-errors: code_fix'
   mason-approval: 'each'
@@ -229,7 +229,7 @@ holds:
 
 ```yaml
 metadata:
-  mason-produces: 'assessment/1, finding/1'
+  mason-produces: 'assessment/1, finding/2'
   mason-category: 'dependencies'
 ```
 
@@ -326,7 +326,7 @@ Workflows hand results to each other through the store, never through what was p
 
 ```sh
 mason results get dependency-assessment --latest --schema assessment/1 -o $RUN/assessment.json
-mason results get dependency-assessment/2026-11 --schema finding/1 -o $RUN/findings.json
+mason results get dependency-assessment/2026-11 --schema finding/2 -o $RUN/findings.json
 mason results get dependency-report --within 2026 --schema dependency-report/1 -o $RUN/months.json
 mason results get sentry-errors/production-2026-12-01 --file EXAMPLE-1A2.json -o $RUN/event.json
 ```
@@ -371,6 +371,26 @@ mason results open dependency-assessment/2026-12          # the result's directo
 `diff` compares with the version before the master, or with the one saved at `--since
 <saved_at>`. `open` prints the directory, and opens it with `xdg-open` or `open` when run in a
 terminal.
+
+### 7.6 Migrating it
+
+When a release changes a schema mason keeps in a way earlier results can't be read as, it ships
+a migration, and the changelog says to run it:
+
+```sh
+mason migrate --dry-run     # what would change
+mason migrate               # rewrite every result, in every version kept, in the new format
+```
+
+Nothing reads an old format: `mason validate`, `mason results get` and every workflow refuse one,
+saying to run `mason migrate`. A reader then knows only the current format, however many
+releases a developer skips, and a migration can be as involved as the change needs. Running it
+again changes nothing. A copy published before a migration (an issue body, a PR comment) keeps
+the format it was published in; a workflow that reads one, such as a retrospective reading a
+PR's change, reads it as published, through the same migration.
+
+0.9 replaced `finding/1` and `change/1` with `finding/2` and `change/2`, when the dependency
+workflows became the dependabot pack (`lib/artifacts/migrate.py` says how each field moved).
 
 ## 8. Publishing
 
@@ -522,8 +542,8 @@ metadata:
   mason-approval: 'each'                          # the default; or 'none'
 ```
 
-`dependency-upgrades` declares `'dependency-assessment: dependency'` with `mason-approval:
-'none'`: the assessment's classification is the measure, so every `dependency` finding in the
+`dependency-upgrades` declares `'dependency-assessment: dependabot.upgrade'` with
+`mason-approval: 'none'`: the assessment's classification is the measure, so every such finding in the
 latest assessment is its to act on, unless a person dismissed it.
 
 - **`mason inbox` lists each finding waiting for a decision,** under its address,
@@ -713,16 +733,16 @@ metadata:
 | Workflow | Finds or changes | Its result | Published to, by default | Acts on |
 |---|---|---|---|---|
 | `dependency-assessment` | finds | `assessment/1`, findings | `issue` | |
-| `dependency-upgrades` | changes | `change/1`, findings | `pull-request` | `dependency` findings in the latest assessment: the version numbers are the measure |
-| `dependency-major-upgrades` | changes | `change/1`, finding | `pull-request` | `major_upgrade` findings a person approved |
+| `dependency-upgrades` | changes | `change/2`, findings | `pull-request` | `dependabot.upgrade` findings in the latest assessment: the version numbers are the measure |
+| `dependency-major-upgrades` | changes | `change/2`, finding | `pull-request` | `dependabot.major_upgrade` findings a person approved |
 | `dependency-report` | finds | `dependency-report/1` | `discussion` | |
 | `dependency-retrospective` | finds | `outcomes/2`, findings | `issue` | |
 | `code-review` | finds | `review/1` | `review` | |
 | `code-review-retrospective` | finds | `review-outcomes/1`, findings | `issue` | |
 | `sentry-errors` | finds | findings, the events read | `issue` | |
-| `sentry-fixes` | changes | `change/1`, finding | `pull-request` | `code_fix` findings a person approved |
+| `sentry-fixes` | changes | `change/2`, finding | `pull-request` | `code_fix` findings a person approved |
 | `sentry-retrospective` | finds | `sentry-outcomes/2`, findings | `issue` | |
-| `skill-changes` | changes | `change/1`, findings | `pull-request` (mason's repository) | `skill_change` findings a person approved |
+| `skill-changes` | changes | `change/2`, findings | `pull-request` (mason's repository) | `skill_change` findings a person approved |
 | `assessment` | finds | a note | (none: `mason publish notes/<key>`) | a brief, or a finding to investigate |
 
 `design.md` §4 describes the steps and hand-offs between them, and `method.md` the checks behind

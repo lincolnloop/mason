@@ -30,7 +30,7 @@ def bug(number: int, **changes: object) -> dict:
         'source': {'process': 'triage', 'refs': [f'EX-{number}']},
         'kind': 'code_fix',
         'title': f'Bug {number}',
-        'dependency': ...,
+        'dependabot': ...,
     }
     return make(FINDING, **{**base, **changes})
 
@@ -76,7 +76,9 @@ class DeclarationTests(unittest.TestCase):
             (spec.acts_on, spec.acts_on_kinds), (('a', 'b'), ('code_fix', 'investigate'))
         )
         self.assertEqual(spec.approval, 'each')
-        spec = self.read("  mason-acts-on: 'a: dependency'\n  mason-approval: 'none'\n").workflow
+        spec = self.read(
+            "  mason-acts-on: 'a: dependabot.upgrade'\n  mason-approval: 'none'\n"
+        ).workflow
         self.assertEqual(spec.approval, 'none')
         fixes = skills.resolve('sentry-fixes').workflow
         self.assertEqual(
@@ -96,7 +98,7 @@ class DeclarationTests(unittest.TestCase):
         upgrades = skills.resolve('dependency-upgrades').workflow
         self.assertEqual(
             (upgrades.acts_on, upgrades.acts_on_kinds, upgrades.approval),
-            (('dependency-assessment',), ('dependency',), 'none'),
+            (('dependency-assessment',), ('dependabot.upgrade',), 'none'),
         )
 
     def test_malformed(self) -> None:
@@ -135,22 +137,23 @@ class DecisionTests(Store):
         skill = skills.read(ROOT / 'skills' / 'dependency-major-upgrades' / 'SKILL.md')
         spec = skill.workflow
         self.assertEqual(spec.reads, ('dependency-assessment',))
-        major = {**FINDING['dependency'], 'classification': 'major', 'tracked_by': None}
-        upgrade = make(FINDING, id='django', fingerprint='deps/pip/django', kind='major_upgrade',
-                       dependency=major)  # fmt: skip
+        major = {**FINDING['dependabot'], 'classification': 'major'}
+        upgrade = make(FINDING, id='django', fingerprint='deps/pip/django', kind='dependabot.major_upgrade',
+                       dependabot=major, tracked_by=None)  # fmt: skip
         self.save('dependency-assessment', '2026-12', [upgrade, make(FINDING, id='easy')])
         (waiting,) = approvals.waiting(REPO, 'dependency-major-upgrades', spec)
         self.assertEqual(waiting.ref, 'dependency-assessment/2026-12#django')
 
     def test_critical_findings_only_a_person_deals_with(self) -> None:
-        triage_spec = skills.Workflow(task='Triage', produces=('finding/1',))
+        triage_spec = skills.Workflow(task='Triage', produces=('finding/2',))
         enabled = {'triage': triage_spec, 'fixer': FIXER}
-        tracked = {**FINDING['dependency'], 'classification': 'blocked', 'tracked_by': 'https://x'}
+        tracked = {**FINDING['dependabot'], 'classification': 'blocked'}
         triage = self.save('triage', 'production-2026-12-01', [
             bug(1, kind='investigate', severity='critical'),
             bug(2, kind='investigate'),  # not critical
             bug(3, severity='critical'),  # code_fix: the fixer acts on it, once approved
-            bug(4, kind='investigate', severity='critical', dependency=tracked),
+            bug(4, kind='investigate', severity='critical', dependabot=tracked,
+                tracked_by='https://x'),
             bug(5, kind='external', severity='critical'),  # waiting on others
         ])  # fmt: skip
         found = approvals.unattended(REPO, enabled)
@@ -337,7 +340,7 @@ class ProjectTests(Store):
         skill.parent.mkdir()
         skill.write_text(
             "---\nname: upgrader\nmetadata:\n  mason-requires: '>=0.7'\n"
-            "  mason-task: 'Upgrade'\n  mason-acts-on: 'triage: dependency'\n"
+            "  mason-task: 'Upgrade'\n  mason-acts-on: 'triage: dependabot.upgrade'\n"
             "  mason-approval: 'none'\n---\n"
         )
         paths.settings(REPO).write_text(
@@ -345,7 +348,7 @@ class ProjectTests(Store):
             f"[skills]\nfixer = '{self.tmp / 'fixer'}'\nupgrader = '{skill.parent}'\n",
             encoding='utf-8',
         )
-        upgrade = bug(2, kind='dependency', dependency=FINDING['dependency'])
+        upgrade = bug(2, kind='dependabot.upgrade', dependabot=FINDING['dependabot'])
         latest = self.save('triage', 'production-2026-12-02', [upgrade])
         ref = 'triage/production-2026-12-02#triage-2'
         approved = self.mason('approve', ref, '--project', REPO, '--yes')

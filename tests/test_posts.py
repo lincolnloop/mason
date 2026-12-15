@@ -85,7 +85,7 @@ class ArtifactTests(Store):
         body = self.post(saved)
         self.assertEqual(embed.extract(body), [])
         found = posts.artifacts(REPO, body, self.env)
-        self.assertEqual({a['schema'] for a in found}, {'finding/1', 'run/1'})
+        self.assertEqual({a['schema'] for a in found}, {'finding/2', 'run/1'})
         self.assertIn(FINDING, found)
 
     def test_the_version_that_was_posted(self) -> None:
@@ -107,8 +107,8 @@ class ArtifactTests(Store):
     def test_attach_and_of(self) -> None:
         body = self.post(self.kept(FINDING))
         (post,) = posts.attach(REPO, [{'body': body}], self.env)
-        self.assertEqual(posts.of(post, 'finding/1'), [FINDING])
-        self.assertEqual(posts.of({'body': embed.embed(FINDING)}, 'finding/1'), [FINDING])
+        self.assertEqual(posts.of(post, 'finding/2'), [FINDING])
+        self.assertEqual(posts.of({'body': embed.embed(FINDING)}, 'finding/2'), [FINDING])
         self.assertEqual(posts.of({'body': None}), [])
 
 
@@ -162,12 +162,12 @@ class ReaderTests(Store):
 
     def test_upgrades_made_by_hand(self) -> None:
         django = make(
-            FINDING, id='django', dependency={**FINDING['dependency'], 'package': 'django'}
+            FINDING, id='django', dependabot={**FINDING['dependabot'], 'package': 'django'}
         )
-        qs = make(FINDING, id='qs', dependency={
-            **FINDING['dependency'], 'ecosystem': 'npm', 'package': 'qs',
+        qs = make(FINDING, id='qs', dependabot={
+            **FINDING['dependabot'], 'ecosystem': 'npm', 'package': 'qs',
             'manifests': ['frontend/package-lock.json']})  # fmt: skip
-        manifest = FINDING['dependency']['manifests'][0]
+        manifest = FINDING['dependabot']['manifests'][0]
         listed = [
             {'number': 1, 'url': 'u/1', 'labels': [], 'files': [{'path': manifest}]},
             {'number': 2, 'url': 'u/2', 'labels': [{'name': 'automation'}],
@@ -183,7 +183,7 @@ class ReaderTests(Store):
             return json.dumps(listed) if args[1] == 'list' else diffs.get(args[2], '')
 
         found = github.hand_upgrades(
-            REPO, [django, qs, make(FINDING, id='none', dependency=None)], gh
+            REPO, [django, qs, make(FINDING, id='none', dependabot=None)], gh
         )
         # The PR by hand moves django; the automation one and the one touching no manifest don't count.
         self.assertEqual(found, {'django': 'u/1'})

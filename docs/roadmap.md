@@ -118,9 +118,6 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   decision 11).
 - **Detectors from packs.** A skill's setting can name only a built-in detector. Should a pack add
   its own?
-- **Generic findings and changes.** `finding/1`'s kinds and `change/1`'s fields grew with mason's
-  own workflows. They should be checked for terms only one workflow uses before other people's
-  packs rely on them.
 - **Grant storage.** Are grants best in the project's settings, or in a separate file that `mason
   doctor --approve` writes, so a grant is never hand-edited?
 - **Credentials by GitHub owner.** A token grants access to a GitHub organisation, not to a

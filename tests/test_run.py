@@ -91,10 +91,12 @@ class NotCoveredTests(unittest.TestCase):
         alerts = [alert(1, 'qs', 'high'), alert(2, 'vite', 'critical'), alert(3, 'url', 'low')]
         artifacts = [
             {
-                'schema': 'change/1',
-                'alerts': {'closed': [{'number': 1}], 'already_fixed': [], 'undecided': []},
+                'schema': 'change/2',
+                'dependabot': {
+                    'alerts': {'closed': [{'number': 1}], 'already_fixed': [], 'undecided': []}
+                },
             },
-            {'schema': 'finding/1', 'source': {'refs': ['dependabot#3']}},
+            {'schema': 'finding/2', 'source': {'refs': ['dependabot#3']}},
         ]
         self.assertEqual(
             dependency_render.not_covered(alerts, artifacts),

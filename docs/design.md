@@ -89,11 +89,21 @@ What a workflow found, one per package, error group, review comment or proposed 
 - **Content:** title, claim, evidence (each item marked `verified` or `inferred`), severity, and
   for errors, its impact.
 
-`kind` decides what happens next: `dependency` (an easy upgrade), `major_upgrade` (a major bump
-or a move off an end-of-life line, for a critical or high alert) and `code_fix` are what change
-workflows act on; `investigate` needs analysis (an end-of-life line or a major bump for lesser
-alerts, a blocked range, an error whose cause isn't clear); `external`, `archive` and `data_fix` are not for a
-code change; `skill_change` is a change to a skill a retrospective proposes.
+`kind` decides what happens next. mason's own kinds are what it treats alike in every pack:
+`code_fix` is what a change workflow acts on; `investigate` needs analysis (a blocked upgrade,
+an error whose cause isn't clear); `external`, `archive` and `data_fix` are not for a code
+change; `skill_change` is a change to a skill a retrospective proposes. A pack adds kinds its
+own change workflows act on, named after it: `dependabot.upgrade` (an easy upgrade) and
+`dependabot.major_upgrade` (a major bump or a move off an end-of-life line, for a critical or
+high alert). What a finding is about, such as the package, sits under a key named after the
+pack, which the pack checks (`schemas/finding.md`).
+
+Kind and subject are kept apart on purpose. A finding about a package can still be one mason
+treats as its own kind: a blocked range is `investigate`, an alert with no fix is `external`, and
+the inbox, approvals and the "left out of this PR" list need no knowledge of Dependabot to
+handle them. Only what the engine can't know, the pack's own kinds, signals and tables, is the
+pack's: it registers them with mason (`docs/packs.md` §6.1), and the engine asks it to check and
+render them.
 
 ### 3.2 `change` (`schemas/change.md`)
 
@@ -128,8 +138,8 @@ field means.
 | Step | Skill | Reads | Keeps, and mason publishes |
 |---|---|---|---|
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | `assessment` and `finding`s; the month's assessment issue, its body replaced and a comment saying what changed |
-| Upgrade | `dependency-upgrades` | the latest assessment's `dependency` findings, from the store (`mason findings`); the project | a `change` and its `finding`s; one pull request |
-| Upgrade | `dependency-major-upgrades` | one `major_upgrade` finding a person approved; the package's release notes; the project | a `change` and its `finding`; a pull request that refers to the assessment |
+| Upgrade | `dependency-upgrades` | the latest assessment's `dependabot.upgrade` findings, from the store (`mason findings`); the project | a `change` and its `finding`s; one pull request |
+| Upgrade | `dependency-major-upgrades` | one `dependabot.major_upgrade` finding a person approved; the package's release notes; the project | a `change` and its `finding`; a pull request that refers to the assessment |
 | Report | `dependency-report` | one month of the alert history, counted with the same rules as `outcomes` | `dependency-report`; a post in the project's Discussions, for the people it answers to |
 | Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, easy and major, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
 | Review | `code-review` | one pull request: its diff annotated with coordinates, the previous review, replies since | `review`; one posted review, a `COMMENT` |
@@ -173,7 +183,7 @@ Two workflows, one result each. `docs/method.md` gives the reasons for their che
    change, which mason opens as one pull request. Never merge.
 
 The harder findings don't wait on tracked work alone. For a critical or high alert that needs a
-major bump or a move off an end-of-life line, the assessment writes a `major_upgrade` finding,
+major bump or a move off an end-of-life line, the assessment writes a `dependabot.major_upgrade` finding,
 which `mason inbox` lists for a person to approve. Once approved, `dependency-major-upgrades`
 makes it: one package per run, with the code changes its breaking changes need, as its own pull
 request, while the easy upgrades go on shipping. A major upgrade can change behaviour, so the

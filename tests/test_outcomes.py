@@ -51,11 +51,13 @@ def alert(
 def raw_pr(number: int, state: str, **fields: object) -> dict:
     change = make(
         CHANGE,
-        alerts={
-            'open_before': {'critical': 0, 'high': 1, 'medium': 0, 'low': 0},
-            'closed': [{'number': 7, 'package': 'pillow', 'severity': 'high'}],
-            'already_fixed': [],
-            'undecided': [],
+        dependabot={
+            'alerts': {
+                'open_before': {'critical': 0, 'high': 1, 'medium': 0, 'low': 0},
+                'closed': [{'number': 7, 'package': 'pillow', 'severity': 'high'}],
+                'already_fixed': [],
+                'undecided': [],
+            }
         },
     )
     body = '\n'.join(
@@ -487,13 +489,13 @@ class PackageTests(unittest.TestCase):
             FINDING,
             id='dependabot-2026-11-django',
             kind='investigate',
-            dependency={
-                **FINDING['dependency'],
+            dependabot={
+                **FINDING['dependabot'],
                 'package': 'django',
                 'classification': 'eol',
                 'fixed': None,
-                'tracked_by': None,
             },
+            tracked_by=None,
         )
         prs = [{'body': embed.embed(eol)}]
         self.assertEqual(
@@ -576,7 +578,7 @@ class ArtifactTests(unittest.TestCase):
             kind='skill_change',
             title='Upgrade PRs are edited before merge',
             claim='Both merged PRs were edited.',
-            dependency=...,
+            dependabot=...,
             source={'process': 'dependency-retrospective', 'refs': ['#40']},
             evidence=[{'ref': '#40', 'note': 'edited', 'status': 'verified'}],
         )

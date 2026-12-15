@@ -7,9 +7,9 @@ that drifts from the code fails the tests.
 
 | Schema | Written by | Read by |
 |---|---|---|
-| [`finding/1`](finding.md) | every workflow: one per package, error group or observation | the renderer; the person deciding the PR |
+| [`finding/2`](finding.md) | every workflow: one per package, error group or observation | the renderer; the person deciding the PR |
 | [`assessment/1`](assessment.md) | `dependency-assessment`, in the month's assessment issue | `dependency-upgrades`; the report's notes on what is still open |
-| [`change/1`](change.md) | `dependency-upgrades`, one per PR | the renderer; the person deciding the PR |
+| [`change/2`](change.md) | `dependency-upgrades`, one per PR | the renderer; the person deciding the PR |
 | [`review/1`](review.md) | `code-review`, one per review | the renderer; the next follow-up review; `collect-review-outcomes` |
 | [`review-outcomes/1`](review-outcomes.md) | `mason collect-review-outcomes` | the `code-review-retrospective` skill; the report |
 | [`outcomes/2`](outcomes.md) | `mason collect-outcomes`, for a retrospective | the `dependency-retrospective` skill; the report |
@@ -22,7 +22,7 @@ that drifts from the code fails the tests.
 
 Every artifact has:
 
-- `schema`: the name and major version, e.g. `"finding/1"`.
+- `schema`: the name and major version, e.g. `"finding/2"`.
 - `project`: the consuming repository, `owner/repo`.
 - `produced_by`:
   - `skill`: the skill that wrote it.

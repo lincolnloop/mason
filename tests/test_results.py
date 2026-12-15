@@ -230,12 +230,12 @@ class GetTests(Clean):
     def test_artifacts_of_one_schema(self) -> None:
         self.saved('2026-10', '20261101-090000-dependency-upgrades', T1)
         result = results.load(REPO, 'dependency-upgrades', '2026-10')
-        self.assertEqual(results.artifacts(result, 'finding/1'), [FINDING])
-        with self.assertRaisesRegex(results.ResultError, 'has no assessment/1: it holds finding/1'):
+        self.assertEqual(results.artifacts(result, 'finding/2'), [FINDING])
+        with self.assertRaisesRegex(results.ResultError, 'has no assessment/1: it holds finding/2'):
             results.artifacts(result, 'assessment/1')
         # Another version of the contract is refused too, naming the one it holds.
-        with self.assertRaisesRegex(results.ResultError, 'holds finding/1'):
-            results.artifacts(result, 'finding/2')
+        with self.assertRaisesRegex(results.ResultError, 'holds finding/2'):
+            results.artifacts(result, 'finding/1')
 
     def test_latest_is_the_last_saved(self) -> None:
         self.saved('2026-11', '20261101-090000-dependency-upgrades', T1)
@@ -249,7 +249,7 @@ class GetTests(Clean):
         result = results.load(REPO, 'dependency-upgrades', '2026-10')
         (result.path / 'broken.json').write_text('{', encoding='utf-8')
         with self.assertRaisesRegex(results.ResultError, 'not valid JSON'):
-            results.artifacts(result, 'finding/1')
+            results.artifacts(result, 'finding/2')
 
 
 class CliTests(Clean):
@@ -302,19 +302,19 @@ class CliTests(Clean):
             )  # fmt: skip
         out = self.tmp / 'got.json'
         result = self.mason(
-            'results', 'get', 'dependency-upgrades', '--latest', '--schema', 'finding/1',
+            'results', 'get', 'dependency-upgrades', '--latest', '--schema', 'finding/2',
             '--project', REPO, '-o', str(out),
         )  # fmt: skip
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(out.read_text()), [FINDING])
         self.assertIn('from dependency-upgrades/2026-11', result.stderr)
         result = self.mason(
-            'results', 'get', 'dependency-upgrades', '--within', '2026', '--schema', 'finding/1',
+            'results', 'get', 'dependency-upgrades', '--within', '2026', '--schema', 'finding/2',
             '--project', REPO,
         )  # fmt: skip
         self.assertEqual(len(json.loads(result.stdout)), 2)
         result = self.mason(
-            'results', 'get', 'dependency-upgrades/2026-10', '--schema', 'finding/1',
+            'results', 'get', 'dependency-upgrades/2026-10', '--schema', 'finding/2',
             '--project', REPO,
         )  # fmt: skip
         self.assertEqual(json.loads(result.stdout), [FINDING])
@@ -328,7 +328,7 @@ class CliTests(Clean):
         self.assertIn('--schema', get('dependency-upgrades/2026-10', '--project', REPO))
         self.assertIn(
             'exactly one',
-            get('dependency-upgrades', '--schema', 'finding/1', '--project', REPO),
+            get('dependency-upgrades', '--schema', 'finding/2', '--project', REPO),
         )
         self.assertIn(
             'exactly one',

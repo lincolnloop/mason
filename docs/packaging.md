@@ -159,7 +159,7 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
   `mason schema`. A pack that can't be loaded doesn't break mason: `mason doctor` reports it,
   and checks each pack is for this mason.
 - **The engine never imports a pack, nor names a pack's workflow** in what it runs, and tests
-  hold it to both. What every workflow may publish stays the engine's: `change/1` is the
+  hold it to both. What every workflow may publish stays the engine's: `change/2` is the
   `pull-request` target's contract and `review/1` the `review` target's, so the commands that
   make them (`render-change`, `render-review`, `annotate-diff`) are generic.
 - **A pack whose skills need only mason's generic commands is skills alone,** with no package:
@@ -275,7 +275,7 @@ mason run dependency-report --project acme/app --unattended # headless
    already installs, versions and resolves packages. mason's own packs are separate packages in
    its repository, rather than parts of the engine, so moving one to its own repository is a
    move, not a rename.
-7. **`review/1` and `change/1` are the engine's,** though one workflow each writes them today.
+7. **`review/1` and `change/2` are the engine's,** though one workflow each writes them today.
    They are what the `review` and `pull-request` targets post, so any pack can publish a review
    or a change without depending on another pack.
 8. **Packs are installed outside mason's environment,** each in a directory of its own that

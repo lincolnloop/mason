@@ -3,11 +3,11 @@ name: dependency-retrospective
 description: 'This skill should be used when asked to "run the dependency retrospective", "review how the dependency upgrades are going", "check the upgrade outcomes", "are we keeping up with security alerts" or "find abandoned packages" in a project, interactively or unattended (from a scheduler or another agent). It is the outer loop over dependency-upgrades and dependency-major-upgrades: a script collects what happened to their upgrade PRs and the alerts over a period, and this skill judges it in three areas: whether alerts are fixed fast enough, whether the upgrade skills classified correctly, and which packages look stale or abandoned. It opens one report issue, and proposes changes to the upgrade skills as findings, which a person approves one by one for skill-changes to make.'
 version: 1.10.0
 metadata:
-  mason-requires: '>=0.8,<0.10'
+  mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the dependency retrospective for this project'
   mason-schedule: 'monthly day 3 06:00'
   mason-kind: 'report'
-  mason-produces: 'outcomes/2, finding/1'
+  mason-produces: 'outcomes/2, finding/2'
   mason-category: 'dependencies'
   mason-github: 'alerts'
 ---
@@ -78,7 +78,7 @@ mason's copy of it, not the published report:
 
 ```sh
 mason results get dependency-retrospective --latest --schema outcomes/2 --project <project> -o $RUN/previous.json
-mason results get dependency-retrospective --latest --schema finding/1 --project <project> -o $RUN/previous-findings.json
+mason results get dependency-retrospective --latest --schema finding/2 --project <project> -o $RUN/previous-findings.json
 ```
 
 If there is one, its `period.until` is this run's `--since`, and its findings are the previous
@@ -166,7 +166,7 @@ previous finding that is no longer true needs no new finding; mention it in the 
 
 ## Step 5: Write the findings and open the report
 
-Write each as a `finding/1` in `$RUN/findings/` (`mason schema finding`):
+Write each as a `finding/2` in `$RUN/findings/` (`mason schema finding`):
 - `source.process`: `dependency-retrospective`;
 - `source.refs` and `evidence` refs: `#<PR>`, `dependabot#<N>`, `package:<ecosystem>/<name>`, or
   a commit SHA;

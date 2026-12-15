@@ -66,7 +66,7 @@ def validate(artifact: Any) -> list[str]:
     )
 
     def pr(value: Any, path: str) -> None:
-        if checker.object(value, path, (*api.PR_FIELDS, 'class', 'signal')):
+        if checker.object(value, path, (*api.PR_FIELDS, 'alerts_closed', 'class', 'signal')):
             checker.choice(value.get('class'), f'{path}.class', (*CLASSES, UNCLASSIFIED))
             signal = value.get('signal')
             if checker.object(signal, f'{path}.signal', ('status', 'issues')):
@@ -114,6 +114,7 @@ def build(
     for raw in raw_prs:
         record = api.pr_record(raw, until, policy)
         record.pop('workflow', None)  # sentry-outcomes/2 has none: the class says more
+        record['alerts_closed'] = []  # in sentry-outcomes/2's shape: a fix closes no alerts
         if not api.in_period(record, since):
             continue
         prs.append(
@@ -174,8 +175,8 @@ def _issue(
 def fix_class(raw: dict[str, Any]) -> str:
     """The class of error a fix PR is for: the first part of the fingerprint of the finding its
     change fixes, when that is one the triage names."""
-    changes = api.artifacts_in(raw, 'change/1')
-    found = api.artifacts_in(raw, 'finding/1')
+    changes = api.artifacts_in(raw, 'change/2')
+    found = api.artifacts_in(raw, 'finding/2')
     fixed = {i for change in changes for i in change.get('findings', [])}
     for item in found:
         name = item.get('fingerprint', '').split('/')[0]
@@ -201,14 +202,14 @@ def by_class(prs: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
 
 def _refs(raw: dict[str, Any]) -> list[str]:
     """The Sentry issues the PR's change said it would quiet."""
-    for change in api.artifacts_in(raw, 'change/1'):
-        if change['success_signal']['kind'] == 'sentry_quiet':
+    for change in api.artifacts_in(raw, 'change/2'):
+        if change['success_signal']['kind'] == 'sentry.errors_quiet':
             return list(change['success_signal']['refs'])
     return []
 
 
 def _triage(issue: dict[str, Any]) -> dict[str, Any]:
-    found = api.artifacts_in(issue, 'finding/1')
+    found = api.artifacts_in(issue, 'finding/2')
     return {
         'number': issue['number'],
         'url': issue['url'],

@@ -121,7 +121,7 @@ def _sentry_event(args: argparse.Namespace) -> None:
 
 def _render_triage(args: argparse.Namespace) -> str:
     (record,) = api.load_artifacts(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     try:
         return render.triage_body(args.environment, findings, record)
     except ValueError as exc:
@@ -170,7 +170,7 @@ def _render_sentry_retrospective(args: argparse.Namespace) -> str:
     (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/2')]
     try:
         return render.sentry_retrospective_body(collected, findings, record)
     except ValueError as exc:

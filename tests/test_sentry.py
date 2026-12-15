@@ -89,7 +89,7 @@ SENTRY_FINDING = make(
     kind='code_fix',
     title='Cancelling an unknown order is a 500',
     claim='cancel_order uses Order.objects.get, so an unknown number raises DoesNotExist.',
-    dependency=...,
+    dependabot=...,
     impact={'period_days': 14, 'events': 812, 'users': 97},
 )
 SENTRY_CHANGE = make(
@@ -97,7 +97,7 @@ SENTRY_CHANGE = make(
     findings=['sentry-2026-11-example-1a2'],
     branch='sentry-fixes-20261111-093000',
     success_signal={
-        'kind': 'sentry_quiet',
+        'kind': 'sentry.errors_quiet',
         'refs': ['EXAMPLE-1A2'],
         'check_after_days': 14,
         'description': 'EXAMPLE-1A2 gets no new events in production after the deploy',
@@ -249,7 +249,7 @@ class ArtifactTests(unittest.TestCase):
             SENTRY_CHANGE, success_signal={**SENTRY_CHANGE['success_signal'], 'refs': []}
         )
         self.assertIn(
-            '$.success_signal.refs: must name what to check when kind is sentry_quiet',
+            '$.success_signal.refs: must name what to check when kind is sentry.errors_quiet',
             change.validate(no_refs),
         )
 

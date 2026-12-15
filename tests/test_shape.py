@@ -101,7 +101,7 @@ class Store(unittest.TestCase):
             'schema': 'result/1', 'key': '20261201-090100', 'title': CHANGE['summary'],
             'body': 'body.md', 'files': ['change.json'],
         })  # fmt: skip
-        (saved,) = keep.keep(directory, ('change/1', 'finding/1'))
+        (saved,) = keep.keep(directory, ('change/2', 'finding/2'))
         return saved
 
 
@@ -123,7 +123,7 @@ class FileTests(Store):
         got = mason('results', 'get', address, '--file', 'EXAMPLE-1A2.json', '--project', REPO)
         self.assertEqual(json.loads(got.stdout), {'frames': []})
         for args, message in (
-            (('results', 'get', address, '--file', 'x', '--schema', 'finding/1'), 'one of'),
+            (('results', 'get', address, '--file', 'x', '--schema', 'finding/2'), 'one of'),
             (('results', 'get', 'sentry-errors', '--latest', '--file', 'x'), '<workflow>/<key>'),
         ):
             with self.subTest(args=args):
@@ -134,7 +134,7 @@ class FileTests(Store):
 class TargetTests(unittest.TestCase):
     def test_review_and_pull_request(self) -> None:
         self.assertEqual(targets.check(['review', 'pull-request']), [])
-        self.assertEqual(targets.NEEDS, {'review': 'review/1', 'pull-request': 'change/1'})
+        self.assertEqual(targets.NEEDS, {'review': 'review/1', 'pull-request': 'change/2'})
         for bad in ('review:7', 'pull-request:main'):
             with self.subTest(bad=bad):
                 self.assertIn('takes no argument', targets.check([bad])[0][1])
@@ -221,7 +221,7 @@ class DeclaredTests(unittest.TestCase):
             path = Path(tmp) / 'x' / 'SKILL.md'
             path.parent.mkdir()
             path.write_text(
-                "---\nname: x\nmetadata:\n  mason-task: 'X'\n  mason-produces: 'finding/1'\n---\n"
+                "---\nname: x\nmetadata:\n  mason-task: 'X'\n  mason-produces: 'finding/2'\n---\n"
             )
             with self.assertRaisesRegex(skills.SkillError, 'publish'):
                 skills.read(path)
@@ -231,7 +231,7 @@ class DeclaredTests(unittest.TestCase):
             (path.parent / 'settings.toml').write_text(
                 "[publish]\ntype = 'targets'\ndefault = []\n"
             )
-            self.assertEqual(skills.read(path).workflow.produces, ('finding/1',))
+            self.assertEqual(skills.read(path).workflow.produces, ('finding/2',))
 
     def test_every_workflow_but_the_assessment_keeps_a_result(self) -> None:
         root = Path(__file__).resolve().parent.parent / 'skills'

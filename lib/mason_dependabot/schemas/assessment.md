@@ -1,7 +1,7 @@
 # `assessment/1`
 
 Every open Dependabot alert, and what was decided about it. `dependency-assessment` writes one each
-time it runs, with a `finding/1` per package, into the month's assessment issue
+time it runs, with a `finding/2` per package, into the month's assessment issue
 (`Dependency assessment: <Month YYYY>`). The issue's body is always the latest assessment, so it
 can run as often as wanted; each run also comments on what changed.
 
@@ -73,5 +73,5 @@ what is installed.
 |---|---|
 | `assessed_at` | When the alerts were read. |
 | `commit` | The commit of the main branch the installed versions were read from. |
-| `alerts[]` | Every alert open when it was made, by number: its package, manifest and severity, the `classification` decided for it (as in `finding/1`), and the `finding` that covers it, or null when installed versions already fix it (`already_fixed`). |
+| `alerts[]` | Every alert open when it was made, by number: its package, manifest and severity, the `classification` decided for it (as in `finding/2`), and the `finding` that covers it, or null when installed versions already fix it (`already_fixed`). |
 | `findings` | The ids of the findings kept beside it. |
