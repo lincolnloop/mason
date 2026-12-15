@@ -11,6 +11,7 @@ from datetime import datetime, time, timedelta
 from typing import Any, Literal
 
 from . import deps, posts
+from .change import ALERT_SEVERITIES, is_major
 from .run import published
 
 ISSUE_URL = re.compile(r'https://github\.com/[\w.-]+/[\w.-]+/issues/\d+')
@@ -215,7 +216,7 @@ def change_body(
     if not_in_this_pr:
         lines += ['', '## Not in this PR', '', *_left_out(not_in_this_pr)]
     if unassessed:
-        order = {severity: index for index, severity in enumerate(deps.SEVERITIES)}
+        order = {severity: index for index, severity in enumerate(ALERT_SEVERITIES)}
         rows = sorted(unassessed, key=lambda a: (order.get(a['severity'], 9), a['number']))
         lines += [
             '',
@@ -260,7 +261,7 @@ def _dependency_table(dependencies: list[dict[str, Any]]) -> list[str]:
         if notes:
             name += f' *({"; ".join(notes)})*'
         after = dep['after'] or '–'
-        if deps.is_major(dep['before'], dep['after']):
+        if is_major(dep['before'], dep['after']):
             after += ' **(major)**'
         manifests = ', '.join(f'`{m}`' for m in dep['manifests'])
         lines.append(f'| {name} | {dep["before"] or "–"} | {after} | {manifests} |')
@@ -279,7 +280,7 @@ def _alert_table(alerts: dict[str, Any]) -> list[str]:
         '| Severity | Open now | Closed by this PR | Still open |',
         '|---|---:|---:|---:|',
     ]
-    for severity in deps.SEVERITIES:
+    for severity in ALERT_SEVERITIES:
         before = open_before[severity]
         lines.append(
             f'| {severity.capitalize()} | {before} | {closed[severity]} | {before - closed[severity]} |'

@@ -9,11 +9,15 @@ from .run import ID_PATTERN as RUN_ID_PATTERN
 
 SCHEMA = 'change/1'
 
+# The severities a change's alert table counts, most severe first.
+ALERT_SEVERITIES = ('critical', 'high', 'medium', 'low')
+
 # ci: not run here; CI runs it on the pull request, and whoever merges checks the result.
 CHECK_RESULTS = ('pass', 'ci', 'skipped')
 # alerts_closed: the listed Dependabot alerts close. sentry_quiet: the listed Sentry issues get
 # no new events after the change is deployed. manual: a person checks, as described.
 SIGNAL_KINDS = ('alerts_closed', 'sentry_quiet', 'manual')
+VERSION = re.compile(r'^v?(\d+(?:\.\d+)*)(.*)$')
 BRANCH_PATTERN = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._/-]*$')
 
 FIELDS = (
@@ -162,3 +166,30 @@ def _alert(checker: Checker, value: Any, path: str) -> None:
         checker.integer(value.get('number'), f'{path}.number', minimum=1)
         checker.string(value.get('package'), f'{path}.package')
         checker.choice(value.get('severity'), f'{path}.severity', SEVERITIES)
+
+
+# A first release number this large is a year (2026.10.18) or a date (20261018): calendar
+# versioning, where a new year says nothing about compatibility.
+CALENDAR_VERSION_FROM = 1990
+
+
+def is_major(before: str | None, after: str | None) -> bool:
+    """A change of the first release number (0.x counts the second; calendar versions never do)."""
+    if before is None or after is None:
+        return False
+    try:
+        old, new = release(before), release(after)
+    except ValueError:
+        return False
+    if old[0] >= CALENDAR_VERSION_FROM and new[0] >= CALENDAR_VERSION_FROM:
+        return False
+    if old[0] == 0 and new[0] == 0:
+        return old[1:2] != new[1:2]
+    return old[0] != new[0]
+
+
+def release(version: str) -> tuple[int, ...]:
+    match = VERSION.match(version.strip())
+    if match is None:
+        raise ValueError(f'cannot order version {version!r}')
+    return tuple(int(part) for part in match.group(1).split('.'))
