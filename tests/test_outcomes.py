@@ -6,8 +6,8 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mason_dependencies import github, outcomes
-from mason_dependencies import render as dependency_render
+from mason_dependabot import github, outcomes
+from mason_dependabot import render as dependency_render
 
 from artifacts import embed
 

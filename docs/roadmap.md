@@ -19,7 +19,7 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 
 ### Packs
 
-The pack format and mason's packs (`dependencies`, `sentry`, `code-review`) are built, the
+The pack format and mason's packs (`dependabot`, `sentry`, `code-review`) are built, the
 engine names no workflow (`packaging.md` §4.5), and `packs.md` says how to write a pack. Still
 to do:
 

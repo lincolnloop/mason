@@ -7,8 +7,8 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mason_dependencies import render as dependency_render
-from mason_dependencies import report
+from mason_dependabot import render as dependency_render
+from mason_dependabot import report
 
 from artifacts import discussions, embed, paths, validate
 

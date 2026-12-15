@@ -17,7 +17,7 @@ mason = 'artifacts.cli:main'
 
 # The packs mason adds to itself (lib/artifacts/packs.py).
 [project.entry-points.'mason.packs']
-dependencies = 'mason_dependencies:PACK'
+dependabot = 'mason_dependabot:PACK'
 sentry = 'mason_sentry:PACK'
 code-review = 'mason_code_review:PACK'
 
@@ -28,7 +28,7 @@ build-backend = 'uv_build'
 
 [tool.uv.build-backend]
 # mason's engine, and its own packs, which ship with it until they move to their own repositories.
-module-name = ['artifacts', 'mason_dependencies', 'mason_sentry', 'mason_code_review']
+module-name = ['artifacts', 'mason_dependabot', 'mason_sentry', 'mason_code_review']
 module-root = 'lib'
 
 [tool.ruff]

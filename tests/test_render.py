@@ -1,6 +1,6 @@
 import unittest
 
-from mason_dependencies import render as dependency_render
+from mason_dependabot import render as dependency_render
 
 from artifacts import embed, posts, render, validate
 

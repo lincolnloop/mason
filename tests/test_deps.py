@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mason_dependencies import deps
+from mason_dependabot import deps
 
 from artifacts import change
 

@@ -1,4 +1,4 @@
-"""The dependencies pack: the workflows that keep a project's dependencies free of known
+"""The dependabot pack: the workflows that keep a project's dependencies free of known
 vulnerabilities, and the code they need.
 
 - `dependency-assessment` classifies every open Dependabot alert (`assessment/1`);
@@ -21,7 +21,7 @@ from artifacts.api import Pack
 from . import assessment, cli, outcomes, render, report
 
 PACK = Pack(
-    name='dependencies',
+    name='dependabot',
     requires='>=0.9,<0.10',
     skills=(
         'dependency-assessment',

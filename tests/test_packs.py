@@ -86,7 +86,7 @@ class BoundaryTests(unittest.TestCase):
     def test_each_pack_in_this_repository_is_declared(self) -> None:
         declared = {pack.name for pack in packs.installed().packs}
         self.assertEqual(packs.installed().problems, ())
-        self.assertIn('dependencies', declared)
+        self.assertIn('dependabot', declared)
         self.assertEqual(len(declared), len(PACKS))
 
 

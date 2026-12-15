@@ -8,9 +8,10 @@ its skills from the same tag: each skill states the mason versions it works with
 - Packs: a pack is workflows' skills with the commands, schemas and code only they use, a Python
   package that mason finds by entry point (`mason.packs`) and adds to itself. `mason doctor`
   checks each one. The dependency workflows are the first: their commands, schemas and code
-  move out of the engine into `mason_dependencies`, installed with mason as before, so nothing
+  move out of the engine into `mason_dependabot`, installed with mason as before, so nothing
   changes for a developer. Every skill now runs under 0.9.
-- The Sentry workflows are the second pack, `mason_sentry`.
+- The Sentry workflows are the second pack, `mason_sentry`. The dependency workflows' pack is named `dependabot`
+  (`mason_dependabot`), after the service it reads, since others can check dependencies too.
 - The code review workflows are the third, `mason_code_review`. `review/1` stays mason's, as the
   contract of the `review` publish target, with `render-review` and `annotate-diff`.
 - The engine names none of its packs' workflows, and a test holds it to that. Help text gives

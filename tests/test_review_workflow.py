@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from mason_code_review import render as review_render
 from mason_code_review import review_context, review_outcomes
-from mason_dependencies import render as dependency_render
+from mason_dependabot import render as dependency_render
 
 from artifacts import embed, posts, render
 

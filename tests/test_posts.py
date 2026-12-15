@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from mason_dependencies import github
+from mason_dependabot import github
 
 from artifacts import collect, embed, keep, paths, posts, results, run
 

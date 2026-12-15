@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mason_dependencies import assessment
-from mason_dependencies import render as dependency_render
+from mason_dependabot import assessment
+from mason_dependabot import render as dependency_render
 
 from artifacts import embed, validate
 

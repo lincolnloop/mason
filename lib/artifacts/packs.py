@@ -4,7 +4,7 @@ A pack is a Python package that declares itself in the `mason.packs` entry point
 a `Pack`:
 
     [project.entry-points.'mason.packs']
-    dependencies = 'mason_dependencies:PACK'
+    dependencies = 'mason_dependabot:PACK'
 
 mason adds its commands to `mason`, its schemas to `mason validate` and `mason schema`, and the
 renderers that say what changed when a result is published again.
