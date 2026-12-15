@@ -10,7 +10,7 @@ mason adds the pack's commands and schema to its own (artifacts/packs.py).
 
 from pathlib import Path
 
-from artifacts.packs import Pack
+from artifacts.api import Pack
 
 from . import cli, sentry_outcomes
 

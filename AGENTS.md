@@ -29,9 +29,9 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   own packs beside it (`lib/mason_<pack>`), installed together as a uv tool, or `uv run mason`
   from a checkout (`pyproject.toml`, `uv.lock`). It must not import from a consuming repo.
 - **The engine never imports a pack** (`tests/test_packs.py`). A pack adds its commands, schemas
-  and publish hooks through `lib/artifacts/packs.py`, and uses the engine's public modules
-  (`command`, `checker`, `render`, `collect`, `pr_records` and the rest), never a name starting
-  with `_`. Dependencies are declared and locked; ask before adding one, and prefer
+  and publish hooks through `lib/artifacts/packs.py`, and imports only `artifacts.api`
+  (`lib/artifacts/api.py`): a change to what is in it is said in the changelog, and updates
+  `docs/packs.md` §9. Dependencies are declared and locked; ask before adding one, and prefer
   the standard library where it does the job.
 - **Contracts are stable.** Changing a schema in `schemas/`, or in a pack's `schemas/`, means
   bumping its version and updating every skill that reads or writes it in the same change.

@@ -19,10 +19,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
-from artifacts import collect as fetch
-from artifacts import render
-from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
-from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import api
+from artifacts.api import ENVELOPE_FIELDS, RUN_ID_PATTERN, Checker, check_envelope
 
 from . import review_context
 
@@ -199,7 +197,9 @@ def _finding(
         'later_status': later_status,
         'lines_changed': changed,
         'posted_inline': (
-            None if review.get('inline') is None else render.is_inline(finding, review['inline'])
+            None
+            if review.get('inline') is None
+            else api.review_is_inline(finding, review['inline'])
         ),
         'thread': _thread(finding, review['head_sha'], threads),
     }
@@ -240,7 +240,7 @@ def collect(
 ) -> dict[str, Any]:
     """Fetch every PR updated in the period, and the diffs after each review on it."""
     listed = json.loads(
-        fetch.gh(
+        api.gh(
             'pr',
             'list',
             '--repo',
@@ -260,7 +260,7 @@ def collect(
     for entry in listed:
         pr = review_context.attach(
             json.loads(
-                fetch.gh('pr', 'view', str(entry['number']), '--repo', repo, '--json', PR_FIELDS)
+                api.gh('pr', 'view', str(entry['number']), '--repo', repo, '--json', PR_FIELDS)
             ),
             store or repo,
             env,
@@ -270,7 +270,7 @@ def collect(
             continue
         prs.append(pr)
         data = json.loads(
-            fetch.gh(
+            api.gh(
                 'api',
                 'graphql',
                 '-f',

@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from artifacts import collect, command, project, validate
-from artifacts.command import PROJECT_HELP, Refused, project_dir
+from artifacts import api
+from artifacts.api import PROJECT_HELP, Refused, project_dir, validate
 
 from . import render, sentry, sentry_outcomes
 
@@ -75,8 +75,8 @@ def register(commands: Any) -> dict[str, Callable[[argparse.Namespace], str | No
 
 def _sentry_settings(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     try:
-        config = project.load(project_dir, 'sentry-errors')
-    except project.ConfigError as exc:
+        config = api.project_settings(project_dir, 'sentry-errors')
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     return config, config['sentry-errors']
 
@@ -120,8 +120,8 @@ def _sentry_event(args: argparse.Namespace) -> None:
 
 
 def _render_triage(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    (record,) = api.load_artifacts(args.run, schema='run/1')
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     try:
         return render.triage_body(args.environment, findings, record)
     except ValueError as exc:
@@ -129,16 +129,16 @@ def _render_triage(args: argparse.Namespace) -> str:
 
 
 def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        resolved = project.resolve(args.project)
+        resolved = api.resolve_project(args.project)
         for section in ('sentry-errors', 'sentry-fixes', 'sentry-retrospective'):
-            project.require(resolved, section)
-    except project.ConfigError as exc:
+            api.require_settings(resolved, section)
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     config = resolved.config
     settings, retro = config['sentry-errors'], config['sentry-retrospective']
-    since, until = command.period(args, retro['period_days'])
+    since, until = api.period(args, retro['period_days'])
     policy = {
         'quiet_after_days': config['sentry-fixes']['quiet_after_days'],
         'deploy_grace_hours': retro['deploy_grace_hours'],
@@ -153,9 +153,9 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
             policy,
             settings,
             sentry.client_from_config(settings),
-            store=command.store_name(args.project, config['repo']['name']),
+            store=api.store_name(args.project, config['repo']['name']),
         )
-    except (collect.CollectError, sentry.SentryError, ValueError, KeyError) as exc:
+    except (api.CollectError, sentry.SentryError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     errors = validate(result)
     if errors:
@@ -164,13 +164,13 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_sentry_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = command.load(args.outcomes, schema=sentry_outcomes.SCHEMA)
+    (collected,) = api.load_artifacts(args.outcomes, schema=sentry_outcomes.SCHEMA)
     if args.title:
         return render.sentry_retrospective_title(collected) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     try:
         return render.sentry_retrospective_body(collected, findings, record)
     except ValueError as exc:

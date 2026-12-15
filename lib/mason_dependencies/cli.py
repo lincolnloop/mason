@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from artifacts import collect, command, posts, project, validate
-from artifacts.command import PROJECT_HELP, Refused, project_dir
+from artifacts import api
+from artifacts.api import PROJECT_HELP, Refused, project_dir, validate
 
 from . import assessment, deps, github, outcomes, render, report
 
@@ -163,13 +163,13 @@ def register(commands: Any) -> dict[str, Callable[[argparse.Namespace], str | No
 
 
 def _render_stopped(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        alerts = deps.load_alerts(command.read(args.alerts))
+        alerts = deps.load_alerts(api.read_input(args.alerts))
         if args.pr_body:
-            body = command.read(args.pr_body)
+            body = api.read_input(args.pr_body)
         else:
-            body = collect.gh(
+            body = api.gh(
                 'pr',
                 'view',
                 str(args.pr),
@@ -181,7 +181,7 @@ def _render_stopped(args: argparse.Namespace) -> str:
                 '.body',
             )
         store = record.get('mason_project') or record['project']
-        missing = render.not_covered(alerts, posts.artifacts(store, body))
+        missing = render.not_covered(alerts, api.posted_artifacts(store, body))
         stopped = render.stopped_record(record, args.pr, missing)
         if errors := validate(stopped):
             raise Refused(f'the stopped run record is invalid: {errors[0]}')
@@ -190,21 +190,21 @@ def _render_stopped(args: argparse.Namespace) -> str:
             json.dumps(stopped, indent=2) + '\n', encoding='utf-8'
         )
         return render.stopped_comment(record, args.pr, missing)
-    except (ValueError, KeyError, collect.CollectError) as exc:
+    except (ValueError, KeyError, api.CollectError) as exc:
         raise Refused(str(exc)) from exc
 
 
 def _alerts(args: argparse.Namespace) -> None:
     try:
-        repo = project.load(args.project)['repo']['name']
-    except project.ConfigError as exc:
+        repo = api.project_settings(args.project)['repo']['name']
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     try:
-        text = collect.gh(
+        text = api.gh(
             'api', f'repos/{repo}/dependabot/alerts?state=open&per_page=100', '--paginate'
         )
         count = len(deps.load_alerts(text))
-    except (collect.CollectError, ValueError) as exc:
+    except (api.CollectError, ValueError) as exc:
         raise Refused(str(exc)) from exc
     # Saved as GitHub returned it: every later step reads this file, so nothing is dropped.
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -213,10 +213,10 @@ def _alerts(args: argparse.Namespace) -> None:
 
 
 def _collect_outcomes(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        config = project.load(args.project, 'dependency-retrospective')
-    except project.ConfigError as exc:
+        config = api.project_settings(args.project, 'dependency-retrospective')
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     settings = config['dependency-retrospective']
     policy = {
@@ -226,15 +226,15 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
         'stale_after_months': settings['stale_after_months'],
         'stale_pr_after_days': config['limits']['stale_after_days'],
     }
-    since, until = command.period(args, settings['period_days'])
+    since, until = api.period(args, settings['period_days'])
     repo = config['repo']['name']
     try:
-        store = command.store_name(args.project, repo)
-        raw_prs = collect.upgrade_prs(repo, github.UPGRADE_WORKFLOWS, store=store)
+        store = api.store_name(args.project, repo)
+        raw_prs = api.workflow_prs(repo, github.UPGRADE_WORKFLOWS, store=store)
         stopped = github.stopped_runs(store)
         alerts = github.all_alerts(repo)
         reverted = github.reverts(args.project, config['repo']['main_branch'], since.isoformat())
-    except (collect.CollectError, ValueError) as exc:
+    except (api.CollectError, ValueError) as exc:
         raise Refused(str(exc)) from exc
     packages = [
         github.package_health(ecosystem, name, count, github.fetch_json)
@@ -259,13 +259,13 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = command.load(args.outcomes, schema='outcomes/2')
+    (collected,) = api.load_artifacts(args.outcomes, schema='outcomes/2')
     if args.title:
         return render.retrospective_title(collected) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     try:
         return render.retrospective_body(collected, findings, record)
     except ValueError as exc:
@@ -273,10 +273,10 @@ def _render_retrospective(args: argparse.Namespace) -> str:
 
 
 def _collect_report(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        config = project.load(args.project, 'dependency-report')
-    except project.ConfigError as exc:
+        config = api.project_settings(args.project, 'dependency-report')
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     targets = config['dependency-retrospective']
     now = datetime.now(UTC)
@@ -288,12 +288,12 @@ def _collect_report(args: argparse.Namespace) -> str:
     repo = config['repo']['name']
     if args.alerts:
         alerts: list[dict[str, Any]] = []
-        for page in deps.json_stream(command.read(args.alerts)):
+        for page in deps.json_stream(api.read_input(args.alerts)):
             alerts.extend(page if isinstance(page, list) else [page])
     else:
         try:
             alerts = github.all_alerts(repo)
-        except collect.CollectError as exc:
+        except api.CollectError as exc:
             raise Refused(str(exc)) from exc
     try:
         result = report.build(
@@ -315,13 +315,13 @@ def _collect_report(args: argparse.Namespace) -> str:
 
 
 def _render_report(args: argparse.Namespace) -> str:
-    (data,) = command.load(args.report, schema=report.SCHEMA)
+    (data,) = api.load_artifacts(args.report, schema=report.SCHEMA)
     if args.title:
         return render.dependency_report_title(data) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     if data['run'] != record['id']:
         raise Refused(f'the report is from run {data["run"]!r}, not {record["id"]!r}')
-    notes = command.read(args.notes) if args.notes else ''
+    notes = api.read_input(args.notes) if args.notes else ''
     try:
         return render.dependency_report_body(data, record, notes)
     except ValueError as exc:
@@ -330,16 +330,16 @@ def _render_report(args: argparse.Namespace) -> str:
 
 def _open_alerts(path: Path) -> list[dict[str, Any]]:
     try:
-        return deps.load_alerts(command.read(path))
+        return deps.load_alerts(api.read_input(path))
     except ValueError as exc:
         raise Refused(f'{path}: {exc}') from exc
 
 
 def _build_assessment(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        config = project.load(args.project)
-    except project.ConfigError as exc:
+        config = api.project_settings(args.project)
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     main = config['repo']['main_branch']
     try:
@@ -349,7 +349,7 @@ def _build_assessment(args: argparse.Namespace) -> str:
         ).stdout.strip()  # fmt: skip
     except subprocess.CalledProcessError as exc:
         raise Refused(f'cannot read origin/{main}: {exc.stderr.strip()}') from exc
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     try:
         result = assessment.build(
             repo=config['repo']['name'],
@@ -369,11 +369,11 @@ def _build_assessment(args: argparse.Namespace) -> str:
 
 
 def _render_assessment(args: argparse.Namespace) -> str:
-    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
+    (data,) = api.load_artifacts(args.assessment, schema=assessment.SCHEMA)
     if args.title:
         return render.assessment_title(data) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    (record,) = api.load_artifacts(args.run, schema='run/1')
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     missing = set(data['findings']) - {f['id'] for f in findings}
     if missing:
         raise Refused(f'the assessment names findings not given: {", ".join(sorted(missing))}')
@@ -384,14 +384,16 @@ def _render_assessment(args: argparse.Namespace) -> str:
 
 
 def _render_assessment_comment(args: argparse.Namespace) -> str:
-    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
-    (record,) = command.load(args.run, schema='run/1')
-    previous = command.load(args.previous, schema=assessment.SCHEMA)[0] if args.previous else None
+    (data,) = api.load_artifacts(args.assessment, schema=assessment.SCHEMA)
+    (record,) = api.load_artifacts(args.run, schema='run/1')
+    previous = (
+        api.load_artifacts(args.previous, schema=assessment.SCHEMA)[0] if args.previous else None
+    )
     return render.assessment_comment(assessment.changes(previous, data), data, record)
 
 
 def _check_assessment(args: argparse.Namespace) -> str:
-    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
+    (data,) = api.load_artifacts(args.assessment, schema=assessment.SCHEMA)
     alerts = _open_alerts(args.alerts)
     missing = assessment.uncovered(data, alerts)
     if args.unassessed is not None:
@@ -417,11 +419,11 @@ def _check_assessment(args: argparse.Namespace) -> str:
 
 def _hand_upgrades(args: argparse.Namespace) -> str:
     try:
-        repo = project.load(args.project)['repo']['name']
-        listed = json.loads(command.read(args.findings))
+        repo = api.project_settings(args.project)['repo']['name']
+        listed = json.loads(api.read_input(args.findings))
         findings = [entry['finding'] for entry in listed]
         found = github.hand_upgrades(repo, findings)
-    except (project.ConfigError, collect.CollectError, ValueError, KeyError, TypeError) as exc:
+    except (api.ConfigError, api.CollectError, ValueError, KeyError, TypeError) as exc:
         raise Refused(f'hand-upgrades: {exc}') from exc
     return json.dumps(found, indent=2) + '\n'
 
@@ -440,7 +442,7 @@ def _deps_diff(args: argparse.Namespace) -> str:
 def _alerts_closed(args: argparse.Namespace) -> str:
     _need_globs(args)
     try:
-        alerts = deps.load_alerts(command.read(args.alerts))
+        alerts = deps.load_alerts(api.read_input(args.alerts))
     except (ValueError, KeyError) as exc:
         raise Refused(f'{args.alerts}: {exc}') from exc
     try:

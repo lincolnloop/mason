@@ -12,7 +12,7 @@ reviews were received, with the code they need.
 
 from pathlib import Path
 
-from artifacts.packs import Pack
+from artifacts.api import Pack
 
 from . import cli, review_outcomes
 

@@ -17,6 +17,9 @@ its skills from the same tag: each skill states the mason versions it works with
   generic examples, and `mason config`'s note on an unsupported lockfile names the lockfiles
   read rather than a workflow.
 - `docs/packs.md`: how to write a pack, for anyone adding workflows to mason.
+- `artifacts.api`: the one module a pack imports, and mason's promise to packs. What is in it
+  changes only in a release that says so here; the rest of mason may change in any release.
+  mason's packs use only it, and keep their own copies of small Markdown helpers.
 - **Changed:** a `mason.toml` at a project's root is no longer read, and an old
   `.agents/automation.toml` no longer refused: nothing in a project is mason's settings. Move one
   to `~/.config/mason/projects/<group>/<name>.toml`, as `mason config` said it should be.

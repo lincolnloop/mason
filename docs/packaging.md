@@ -166,10 +166,11 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
   `assessment` and `notes` keep their analyses with `mason note`.
 - **What acts on every pack stays in mason:** the store, publishing, the inbox, scheduling, the
   generic commands, and `skill-changes`, which makes the changes every pack's retrospective
-  proposes. A pack uses the engine's
-  public modules: `command` for what every command shares (errors, loading artifacts, the
-  project, a retrospective's period), `checker` for validating its schemas, and `render`,
-  `collect` and `pr_records` for what every workflow's output shares.
+  proposes.
+- **A pack imports only `artifacts.api`** (`docs/packs.md` §9), and a test keeps mason's own
+  packs to it. It is mason's promise to a pack: what is in it changes only in a release whose
+  changelog says so, and everything else in mason may change in any release. Small helpers are
+  copied into a pack rather than added to it.
 - **mason's own packs ship in its repository,** as packages beside the engine
   (`lib/mason_<pack>`), built and installed with it and declared in its `pyproject.toml`, and
   their skills stay under `skills/`, where `npx skills` finds them. They move to repositories of

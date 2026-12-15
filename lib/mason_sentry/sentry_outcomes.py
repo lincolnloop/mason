@@ -21,10 +21,8 @@ from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from artifacts import collect as fetch
-from artifacts import posts, pr_records
-from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
-from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import api
+from artifacts.api import ENVELOPE_FIELDS, RUN_ID_PATTERN, Checker, check_envelope
 
 from . import sentry
 
@@ -68,7 +66,7 @@ def validate(artifact: Any) -> list[str]:
     )
 
     def pr(value: Any, path: str) -> None:
-        if checker.object(value, path, (*pr_records.PR_FIELDS, 'class', 'signal')):
+        if checker.object(value, path, (*api.PR_FIELDS, 'class', 'signal')):
             checker.choice(value.get('class'), f'{path}.class', (*CLASSES, UNCLASSIFIED))
             signal = value.get('signal')
             if checker.object(signal, f'{path}.signal', ('status', 'issues')):
@@ -114,9 +112,9 @@ def build(
     """`last_events` maps each Sentry short id to its last event's time (None if unknown). Pure."""
     prs = []
     for raw in raw_prs:
-        record = pr_records.pr_record(raw, until, policy)
+        record = api.pr_record(raw, until, policy)
         record.pop('workflow', None)  # sentry-outcomes/2 has none: the class says more
-        if not pr_records.in_period(record, since):
+        if not api.in_period(record, since):
             continue
         prs.append(
             {
@@ -176,8 +174,8 @@ def _issue(
 def fix_class(raw: dict[str, Any]) -> str:
     """The class of error a fix PR is for: the first part of the fingerprint of the finding its
     change fixes, when that is one the triage names."""
-    changes = posts.of(raw, 'change/1')
-    found = posts.of(raw, 'finding/1')
+    changes = api.artifacts_in(raw, 'change/1')
+    found = api.artifacts_in(raw, 'finding/1')
     fixed = {i for change in changes for i in change.get('findings', [])}
     for item in found:
         name = item.get('fingerprint', '').split('/')[0]
@@ -203,14 +201,14 @@ def by_class(prs: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
 
 def _refs(raw: dict[str, Any]) -> list[str]:
     """The Sentry issues the PR's change said it would quiet."""
-    for change in posts.of(raw, 'change/1'):
+    for change in api.artifacts_in(raw, 'change/1'):
         if change['success_signal']['kind'] == 'sentry_quiet':
             return list(change['success_signal']['refs'])
     return []
 
 
 def _triage(issue: dict[str, Any]) -> dict[str, Any]:
-    found = posts.of(issue, 'finding/1')
+    found = api.artifacts_in(issue, 'finding/1')
     return {
         'number': issue['number'],
         'url': issue['url'],
@@ -231,7 +229,7 @@ def collect(
     store: str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    raw_prs = [pr for name in FIX_WORKFLOWS for pr in fetch.upgrade_prs(repo, name, store, env)]
+    raw_prs = [pr for name in FIX_WORKFLOWS for pr in api.workflow_prs(repo, name, store, env)]
     last_events: dict[str, str | None] = {}
     for raw in raw_prs:
         for short_id in _refs(raw):
@@ -246,7 +244,7 @@ def collect(
             except (sentry.SentryError, KeyError):
                 last_events[short_id] = None
     raw_triage = json.loads(
-        fetch.gh(
+        api.gh(
             'issue',
             'list',
             '--repo',
@@ -263,7 +261,7 @@ def collect(
             'number,url,state,createdAt,body',
         )
     )
-    raw_triage = posts.attach(
+    raw_triage = api.attach_posts(
         store or repo, [i for i in raw_triage if _parse(i['createdAt']) >= since], env
     )
     period = f'{settings["period_days"]}d'

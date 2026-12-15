@@ -3,14 +3,9 @@
 from collections import Counter
 from typing import Any
 
-from artifacts.render import (
-    findings_section,
-    measure,
-    period_name,
-    pr_outcome,
-    quantity,
-    run_line,
-)
+from artifacts.api import findings_section, period_name, pr_outcome, run_line
+
+from .markdown import measure, quantity
 
 TRIAGE_GROUPS = (
     ('code_fix', 'Fixable, once approved'),

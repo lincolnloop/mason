@@ -20,9 +20,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from artifacts import change
-
-SEVERITIES = change.ALERT_SEVERITIES
+# A Dependabot alert's severities, most severe first.
+SEVERITIES = ('critical', 'high', 'medium', 'low')
+# A version's release numbers, and anything after them: 'v1.2.3rc1' -> '1.2.3', 'rc1'.
+VERSION = re.compile(r'^v?(\d+(?:\.\d+)*)(.*)$')
 WORKTREE = 'WORKTREE'
 
 PIP_LINE = re.compile(r'^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==([^\s;\\]+)')
@@ -343,7 +344,7 @@ def version_key(version: str) -> tuple[Any, ...]:
     release and a post-release ('.post1') after it. Anything else raises ValueError rather
     than guess.
     """
-    release = change.release(version)
+    release = _release(version)
     suffix = VERSION.match(version.strip()).group(2)  # type: ignore[union-attr]
     padded = release + (0,) * (6 - len(release))
     suffix = suffix.split('+', 1)[0]  # local/build metadata doesn't order
@@ -354,3 +355,10 @@ def version_key(version: str) -> tuple[Any, ...]:
     if re.fullmatch(r'[.-]?(a|b|rc|alpha|beta|pre|dev)[.-]?\d*([.-]\w+)*', suffix, re.IGNORECASE):
         return (padded, 0, suffix)
     raise ValueError(f'cannot order version {version!r}')
+
+
+def _release(version: str) -> tuple[int, ...]:
+    match = VERSION.match(version.strip())
+    if match is None:
+        raise ValueError(f'cannot order version {version!r}')
+    return tuple(int(part) for part in match.group(1).split('.'))

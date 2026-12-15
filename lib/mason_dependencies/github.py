@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from artifacts import collect, paths, posts, pr_records
+from artifacts import api
 
 from . import deps, outcomes
 
@@ -45,7 +45,7 @@ def hand_upgrades(
     `automation` label) that already moves the finding's package: it changes a file beside one
     of the finding's manifests, adding a line that names the package. So an upgrade run doesn't
     duplicate it by accident."""
-    run_gh = run_gh or collect.gh
+    run_gh = run_gh or api.gh
     listed = json.loads(
         run_gh(
             'pr',
@@ -108,7 +108,7 @@ def stopped_runs(store: str, env: Mapping[str, str] | None = None) -> list[dict[
     """The records of the runs that stopped because a PR was still open, kept with each run
     on this machine (`render-stopped`)."""
     found = []
-    for path in sorted(paths.runs(store, env).glob(f'*/{STOPPED}')):
+    for path in sorted(api.runs_directory(store, env).glob(f'*/{STOPPED}')):
         try:
             record = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, json.JSONDecodeError):
@@ -119,7 +119,7 @@ def stopped_runs(store: str, env: Mapping[str, str] | None = None) -> list[dict[
 
 
 def all_alerts(repo: str) -> list[dict[str, Any]]:
-    text = collect.gh(
+    text = api.gh(
         'api', f'repos/{repo}/dependabot/alerts?state={ALERT_STATES}&per_page=100', '--paginate'
     )
     alerts: list[dict[str, Any]] = []
@@ -145,7 +145,7 @@ def reverts(project: Path, main_branch: str, since: str) -> list[dict[str, Any]]
         text=True,
     )
     if result.returncode != 0:
-        raise collect.CollectError(f'git log failed: {result.stderr.strip()}')
+        raise api.CollectError(f'git log failed: {result.stderr.strip()}')
     found = []
     for line in result.stdout.splitlines():
         sha, date, subject = line.split('\t', 2)
@@ -175,9 +175,9 @@ def packages_to_check(
         key = (package['ecosystem'], deps.normalise(package['ecosystem'], package['name']))
         counts[key] = counts.get(key, 0) + 1
     for raw in raw_prs:
-        if until and raw.get('createdAt') and pr_records.parse(raw['createdAt']) >= until:
+        if until and raw.get('createdAt') and api.parse_time(raw['createdAt']) >= until:
             continue
-        for finding in posts.of(raw, 'finding/1'):
+        for finding in api.artifacts_in(raw, 'finding/1'):
             dependency = finding.get('dependency')
             if dependency:
                 counts.setdefault((dependency['ecosystem'], dependency['package']), 0)
@@ -209,11 +209,9 @@ def package_health(ecosystem: str, name: str, open_alerts: int, fetch: Fetch) ->
     owner_repo = github_repo(record['repository'])
     if owner_repo:
         try:
-            info = json.loads(
-                collect.gh('api', f'repos/{owner_repo}', '--jq', '{archived: .archived}')
-            )
+            info = json.loads(api.gh('api', f'repos/{owner_repo}', '--jq', '{archived: .archived}'))
             record['archived'] = bool(info.get('archived'))
-        except (collect.CollectError, ValueError) as exc:
+        except (api.CollectError, ValueError) as exc:
             record['error'] = f'repository: {exc}'
     return record
 

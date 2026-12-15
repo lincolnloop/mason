@@ -23,9 +23,8 @@ from pathlib import PurePosixPath
 from statistics import median
 from typing import Any, Literal
 
-from artifacts import posts, pr_records
-from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
-from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts import api
+from artifacts.api import ENVELOPE_FIELDS, RUN_ID_PATTERN, Checker, check_envelope
 
 from . import deps
 
@@ -100,11 +99,11 @@ def validate(artifact: Any) -> list[str]:
 
 def _check_pr(checker: Checker, value: Any, path: str) -> None:
     # `workflow` came in 0.8, with the major upgrades; earlier outcomes have only the upgrades'.
-    if checker.object(value, path, pr_records.PR_FIELDS, optional=('workflow',)):
+    if checker.object(value, path, api.PR_FIELDS, optional=('workflow',)):
         checker.integer(value.get('number'), f'{path}.number', minimum=1)
         if 'workflow' in value:
             checker.string(value.get('workflow'), f'{path}.workflow')
-        checker.choice(value.get('state'), f'{path}.state', pr_records.PR_STATES)
+        checker.choice(value.get('state'), f'{path}.state', api.PR_STATES)
         checker.timestamp(value.get('created_at'), f'{path}.created_at')
         checker.timestamp(value.get('decided_at'), f'{path}.decided_at', nullable=True)
 
@@ -152,8 +151,8 @@ def build(
     from before 0.7 left theirs as a comment on the PR, which is read as well."""
     prs = [
         pr
-        for pr in (pr_records.pr_record(raw, until, policy) for raw in raw_prs)
-        if pr_records.in_period(pr, since)
+        for pr in (api.pr_record(raw, until, policy) for raw in raw_prs)
+        if api.in_period(pr, since)
     ]
     merged_closes = {n for pr in prs if pr['state'] == 'merged' for n in pr['alerts_closed']}
     return {
@@ -164,7 +163,7 @@ def build(
             'automation_sha': run['produced_by']['automation_sha'],
         },
         'run': run['id'],
-        'period': {'since': pr_records.stamp(since), 'until': pr_records.stamp(until)},
+        'period': {'since': api.time_stamp(since), 'until': api.time_stamp(until)},
         'policy': policy,
         'prs': sorted(prs, key=lambda pr: pr['number']),
         'stopped_runs': _stopped_runs(raw_prs, stopped or [], since, until),
@@ -177,13 +176,15 @@ def build(
 def _stopped_runs(
     raw_prs: list[dict[str, Any]], kept: list[dict[str, Any]], since: datetime, until: datetime
 ) -> list[dict[str, Any]]:
-    posted = [run for raw in raw_prs for c in raw.get('comments') or [] for run in posts.of(c)]
+    posted = [
+        run for raw in raw_prs for c in raw.get('comments') or [] for run in api.artifacts_in(c)
+    ]
     stopped = []
     seen: set[str] = set()
     for run in [*kept, *posted]:
         if run.get('schema') != 'run/1' or run.get('outcome') != 'stopped_pr_open':
             continue
-        if run['id'] in seen or not since <= pr_records.parse(run['started_at']) < until:
+        if run['id'] in seen or not since <= api.parse_time(run['started_at']) < until:
             continue
         seen.add(run['id'])
         stopped.append(
@@ -243,7 +244,7 @@ def classify(alerts: list[dict[str, Any]], since: datetime, until: datetime) -> 
     for alert in alerts:
         severity = deps.alert_summary(alert)['severity']
         severity = severity if severity in deps.SEVERITIES else 'low'
-        created = pr_records.parse(alert['created_at'])
+        created = api.parse_time(alert['created_at'])
         status: Status | None = None
         days_to_fix = None
         if open_at(alert, until):
@@ -346,12 +347,12 @@ def _closed_at(alert: dict[str, Any]) -> datetime | None:
         'dismissed': alert.get('dismissed_at'),
         'auto_dismissed': alert.get('auto_dismissed_at') or alert.get('dismissed_at'),
     }.get(alert.get('state') or '')
-    return pr_records.parse(when) if when else None
+    return api.parse_time(when) if when else None
 
 
 def open_at(alert: dict[str, Any], moment: datetime) -> bool:
     """Whether the alert had been raised, and not yet fixed or dismissed, at `moment`."""
-    if pr_records.parse(alert['created_at']) >= moment:
+    if api.parse_time(alert['created_at']) >= moment:
         return False
     if alert.get('state') == 'open':
         return True
@@ -381,7 +382,7 @@ def _vulnerability(alert: dict[str, Any]) -> tuple[str, str, str]:
 def _flag(package: dict[str, Any], until: datetime, stale_after_months: int) -> dict[str, Any]:
     flags = []
     released = package.get('latest_released_at')
-    if released and until - pr_records.parse(released) > timedelta(
+    if released and until - api.parse_time(released) > timedelta(
         days=round(stale_after_months * 30.44)
     ):
         flags.append('stale')

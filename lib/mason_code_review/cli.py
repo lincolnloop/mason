@@ -6,8 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from artifacts import collect, command, project, validate
-from artifacts.command import PROJECT_HELP, Refused, project_dir
+from artifacts import api
+from artifacts.api import PROJECT_HELP, Refused, project_dir, validate
 
 from . import render, review_context, review_outcomes
 
@@ -52,15 +52,13 @@ def register(commands: Any) -> dict[str, Callable[[argparse.Namespace], str | No
 
 def _review_context(args: argparse.Namespace) -> str:
     try:
-        repo = project.load(args.project)['repo']['name']
-    except project.ConfigError as exc:
+        repo = api.project_settings(args.project)['repo']['name']
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
     args.dir.mkdir(parents=True, exist_ok=True)
     try:
-        context = review_context.fetch(
-            repo, args.pr, args.dir, command.store_name(args.project, repo)
-        )
-    except (collect.CollectError, ValueError, KeyError) as exc:
+        context = review_context.fetch(repo, args.pr, args.dir, api.store_name(args.project, repo))
+    except (api.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     summary = {
         key: context[key]
@@ -72,18 +70,18 @@ def _review_context(args: argparse.Namespace) -> str:
 
 
 def _collect_review_outcomes(args: argparse.Namespace) -> str:
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     try:
-        config = project.load(args.project, 'code-review-retrospective')
-    except project.ConfigError as exc:
+        config = api.project_settings(args.project, 'code-review-retrospective')
+    except api.ConfigError as exc:
         raise Refused(str(exc)) from exc
-    since, until = command.period(args, config['code-review-retrospective']['period_days'])
+    since, until = api.period(args, config['code-review-retrospective']['period_days'])
     try:
         repo = config['repo']['name']
         result = review_outcomes.collect(
-            repo, record, since, until, store=command.store_name(args.project, repo)
+            repo, record, since, until, store=api.store_name(args.project, repo)
         )
-    except (collect.CollectError, ValueError, KeyError) as exc:
+    except (api.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     errors = validate(result)
     if errors:
@@ -92,13 +90,13 @@ def _collect_review_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_review_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = command.load(args.outcomes, schema=review_outcomes.SCHEMA)
+    (collected,) = api.load_artifacts(args.outcomes, schema=review_outcomes.SCHEMA)
     if args.title:
         return render.review_retrospective_title(collected) + '\n'
-    (record,) = command.load(args.run, schema='run/1')
+    (record,) = api.load_artifacts(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in api.load_artifacts(path, schema='finding/1')]
     try:
         return render.review_retrospective_body(collected, findings, record)
     except ValueError as exc:

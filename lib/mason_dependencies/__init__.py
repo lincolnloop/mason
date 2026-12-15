@@ -16,7 +16,7 @@ and schemas to its own (artifacts/packs.py).
 
 from pathlib import Path
 
-from artifacts.packs import Pack
+from artifacts.api import Pack
 
 from . import assessment, cli, outcomes, render, report
 

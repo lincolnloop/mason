@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from artifacts import collect, diff, posts
+from artifacts import api
 
 # `gh pr view --json` has no base commit in every gh version, so it is read from the REST API.
 PR_FIELDS = (
@@ -73,8 +73,8 @@ def said(pr: dict[str, Any]) -> list[dict[str, Any]]:
     ):
         for entry in entries:
             body = entry.get('body') or ''
-            reviews = posts.of(entry, 'review/1')
-            if posts.is_masons(body) and not reviews:
+            reviews = api.artifacts_in(entry, 'review/1')
+            if api.is_masons_post(body) and not reviews:
                 continue  # mason's record (a stopped run), not something a person said
             items.append(
                 {
@@ -101,23 +101,21 @@ def fetch(
 ) -> dict[str, Any]:
     """Fetch the PR and write the context files into `directory`. Returns the context."""
     pr = attach(
-        json.loads(collect.gh('pr', 'view', str(number), '--repo', repo, '--json', PR_FIELDS)),
+        json.loads(api.gh('pr', 'view', str(number), '--repo', repo, '--json', PR_FIELDS)),
         store or repo,
         env,
     )
-    pr['baseRefOid'] = collect.gh(
-        'api', f'repos/{repo}/pulls/{number}', '--jq', '.base.sha'
-    ).strip()
+    pr['baseRefOid'] = api.gh('api', f'repos/{repo}/pulls/{number}', '--jq', '.base.sha').strip()
     context = build(pr)
     pr_diff = pull_diff(repo, number)
     (directory / 'pr.diff').write_text(pr_diff, encoding='utf-8')
-    (directory / 'pr_diff.txt').write_text(diff.annotate(pr_diff), encoding='utf-8')
+    (directory / 'pr_diff.txt').write_text(api.annotate_diff(pr_diff), encoding='utf-8')
     previous = context['previous_review']
     context['delta'] = None
     if previous and not context['already_reviewed']:
         delta = compare_diff(repo, previous['head_sha'], context['head_sha'])
         (directory / 'delta.diff').write_text(delta, encoding='utf-8')
-        (directory / 'delta_diff.txt').write_text(diff.annotate(delta), encoding='utf-8')
+        (directory / 'delta_diff.txt').write_text(api.annotate_diff(delta), encoding='utf-8')
         context['delta'] = {'from': previous['head_sha'], 'to': context['head_sha']}
     (directory / 'context.json').write_text(
         json.dumps(context, indent=2, ensure_ascii=False) + '\n',
@@ -128,20 +126,20 @@ def fetch(
 
 def attach(pr: dict[str, Any], store: str, env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """The PR, as `gh pr view` returned it, with what mason posted in its comments and reviews
-    read from the store (`posts.attach`)."""
-    posts.attach(store, pr.get('comments') or [], env)
-    posts.attach(store, pr.get('reviews') or [], env)
+    read from the store (`api.attach_posts`)."""
+    api.attach_posts(store, pr.get('comments') or [], env)
+    api.attach_posts(store, pr.get('reviews') or [], env)
     return pr
 
 
 def pull_diff(repo: str, number: int) -> str:
-    return collect.gh(
+    return api.gh(
         'api', '-H', 'Accept: application/vnd.github.diff', f'repos/{repo}/pulls/{number}'
     )
 
 
 def compare_diff(repo: str, base: str, head: str) -> str:
-    return collect.gh(
+    return api.gh(
         'api', '-H', 'Accept: application/vnd.github.diff', f'repos/{repo}/compare/{base}...{head}'
     )
 
@@ -153,9 +151,9 @@ def lines_touched(diff_text: str, path: str, line: int, window: int = 3) -> bool
     placed at the number of the next line of A it comes before.
     """
     position = 0  # the number, at A, of the next line of A in the current hunk
-    for item in diff.scan(diff_text):
+    for item in api.scan_diff(diff_text):
         if item.kind == 'header':
-            header = diff.HUNK_HEADER.match(item.raw)
+            header = api.HUNK_HEADER.match(item.raw)
             if header is not None:
                 position = int(header.group(1))
             continue

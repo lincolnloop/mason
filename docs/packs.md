@@ -67,7 +67,7 @@ imports beyond the standard library.
 ```python
 from pathlib import Path
 
-from artifacts.packs import Pack
+from artifacts.api import Pack
 
 from . import cli, todos
 
@@ -102,8 +102,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from artifacts import project, validate
-from artifacts.command import PROJECT_HELP, Refused, project_dir
+from artifacts.api import (
+    PROJECT_HELP,
+    ConfigError,
+    Refused,
+    project_dir,
+    project_settings,
+    validate,
+)
 
 from . import todos
 
@@ -118,8 +124,8 @@ def register(commands: Any) -> dict[str, Callable[[argparse.Namespace], str | No
 
 def _collect_todos(args: argparse.Namespace) -> str:
     try:
-        repo = project.load(args.project)['repo']['name']
-    except project.ConfigError as exc:
+        repo = project_settings(args.project)['repo']['name']
+    except ConfigError as exc:
         raise Refused(str(exc)) from exc
     artifact = {
         'schema': todos.SCHEMA,
@@ -138,7 +144,7 @@ def _collect_todos(args: argparse.Namespace) -> str:
   a traceback. Say what was wrong and what to do about it: the agent reading it has to act on it.
 - **A project argument takes `project_dir`,** so the command works on a project's directory or
   on mason's clone of it by name (`acme/app`), and reads the project's settings with
-  `project.load`.
+  `project_settings`.
 - **Name commands for what they do in your domain** (`collect-todos`, not `collect`). A pack
   whose command has the name of one of mason's, or another pack's, isn't added, and `mason
   doctor` says why.
@@ -151,7 +157,7 @@ error, each naming its field, so an agent can fix them all at once:
 ```python
 from typing import Any
 
-from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
+from artifacts.api import ENVELOPE_FIELDS, Checker, check_envelope
 
 SCHEMA = 'todos/1'
 
@@ -241,20 +247,23 @@ mason doctor
 
 ## 9. What a pack may use
 
-A pack uses mason's public modules, never a name starting with `_`:
+A pack imports from mason only `artifacts.api`, and a test keeps mason's own packs to it.
+Everything else in mason may change in any release; what is in `api` changes only in a release
+whose changelog says so. `help(artifacts.api)` lists it:
 
-| Module | For |
+| For | Names |
 |---|---|
-| `artifacts.packs` | `Pack` |
-| `artifacts.command` | what every command shares: `Refused`, `project_dir` and `PROJECT_HELP`, `load` and `read` for input files, `period` for a retrospective's period |
-| `artifacts.checker` | `Checker`, `check_envelope`, `ENVELOPE_FIELDS` and the common patterns |
-| `artifacts` | `validate`, for any artifact, the pack's own included |
-| `artifacts.project` | a project's resolved settings (`load`, `ConfigError`) |
-| `artifacts.collect` | `gh`, `CollectError`, and the pull requests a workflow opened (`upgrade_prs`) |
-| `artifacts.pr_records` | a pull request as a retrospective records it |
-| `artifacts.posts` | what mason put in a post: its result, artifacts and run |
-| `artifacts.render` | what every workflow's output shares: tables (`cell`, `link`, `quantity`), the run line, a findings section, period names |
-| `artifacts.run` | the run record |
+| Declaring a pack | `Pack` |
+| Commands | `Refused`, `project_dir` and `PROJECT_HELP`, `load_artifacts` and `read_input` for the files a command reads, `period` for a retrospective's period, `store_name` |
+| Schemas | `Checker`, `check_envelope`, `ENVELOPE_FIELDS`, `SHA_PATTERN`, `RUN_ID_PATTERN`, and `validate`, for an artifact of any schema, the pack's own included |
+| A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |
+| GitHub, and what mason published there | `gh`, `CollectError`, `workflow_prs` (the pull requests a workflow opened), `pr_record`, `PR_FIELDS`, `PR_STATES`, `in_period`, `attach_posts`, `artifacts_in`, `posted_artifacts`, `is_masons_post`, `run_record_line` |
+| Runs and times | `published`, `runs_directory`, `parse_time`, `time_stamp` |
+| The `review` target | `annotate_diff`, `scan_diff`, `HUNK_HEADER`, `REVIEW_SEVERITIES`, `review_is_inline` |
+| mason's look | `run_line`, `findings_section`, `period_name`, `pr_outcome`: what everything mason writes for people shares |
+
+Small helpers, such as a table cell or a pluralised count, are better copied into the pack than
+asked for: each is a promise mason would have to keep.
 
 State the mason versions you've tested in `requires`, and check the changelog of each mason
 release before widening it.

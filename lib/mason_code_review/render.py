@@ -3,14 +3,16 @@
 from collections import Counter
 from typing import Any
 
-from artifacts.render import (
-    SEVERITY_ORDER,
-    cell,
+from artifacts.api import (
+    REVIEW_SEVERITIES as SEVERITY_ORDER,
+)
+from artifacts.api import (
     findings_section,
     period_name,
-    quantity,
     run_line,
 )
+
+from .markdown import cell, quantity
 
 
 def review_retrospective_title(outcomes: dict[str, Any]) -> str:

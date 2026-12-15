@@ -4,22 +4,11 @@ retrospective, and the comment a run leaves on the upgrade PR it stopped for."""
 from collections import Counter
 from typing import Any
 
-from artifacts import posts
-from artifacts.render import (
-    cell,
-    day_name,
-    findings_section,
-    link,
-    month_name,
-    period_name,
-    pr_outcome,
-    quantity,
-    run_details,
-    run_line,
-)
-from artifacts.run import published
+from artifacts import api
+from artifacts.api import findings_section, period_name, pr_outcome, published, run_line
 
 from . import assessment, deps
+from .markdown import cell, day_name, link, month_name, quantity, run_details
 
 MAJOR_UPGRADES = 'dependency-major-upgrades'
 
@@ -588,7 +577,7 @@ def stopped_comment(run: dict[str, Any], pr: int, missing: list[dict[str, Any]])
         lines += ['', '</details>']
     else:
         lines.append('Every open alert is covered by this PR, or listed in it as left out.')
-    lines += ['', posts.record(run['id'], 'stopped_pr_open'), '']
+    lines += ['', api.run_record_line(run['id'], 'stopped_pr_open'), '']
     return '\n'.join(lines)
 
 

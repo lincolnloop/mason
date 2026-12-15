@@ -13,9 +13,7 @@ alert can't fall through the gaps between runs. See schemas/assessment.md.
 import re
 from typing import Any
 
-from artifacts import finding
-from artifacts.checker import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
-from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts.api import ENVELOPE_FIELDS, RUN_ID_PATTERN, SHA_PATTERN, Checker, check_envelope
 
 from . import deps
 
@@ -31,7 +29,9 @@ ALERT_FIELDS = (
     'classification',
     'finding',
 )
-CLASSIFICATIONS = finding.CLASSIFICATIONS
+# Ordered as the dependency-upgrades skill classifies: the first that applies wins. The same as
+# finding/1's `dependency.classification`.
+CLASSIFICATIONS = ('already_fixed', 'no_fix', 'eol', 'blocked', 'major', 'easy')
 REF = re.compile(r'^dependabot#(\d+)$')
 
 

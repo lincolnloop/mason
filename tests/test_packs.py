@@ -35,6 +35,30 @@ class BoundaryTests(unittest.TestCase):
                     with self.subTest(module=path.name, imports=name):
                         self.assertNotIn(name.split('.')[0], PACKS)
 
+    def test_a_pack_uses_only_the_api(self) -> None:
+        for path in sorted((ROOT / 'lib').glob('mason_*/*.py')):
+            for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+                if isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    names = [node.module]
+                    if node.module == 'artifacts':
+                        names = [f'artifacts.{alias.name}' for alias in node.names]
+                else:
+                    continue
+                for name in names:
+                    if name.split('.')[0] == 'artifacts':
+                        with self.subTest(module=f'{path.parent.name}/{path.name}', imports=name):
+                            self.assertEqual(name, 'artifacts.api')
+
+    def test_the_api_names_what_it_exports(self) -> None:
+        from artifacts import api
+
+        self.assertEqual(sorted(api.__all__), sorted(set(api.__all__)))
+        for name in api.__all__:
+            with self.subTest(name=name):
+                self.assertTrue(hasattr(api, name))
+
     def test_the_engine_names_no_packs_workflow(self) -> None:
         # In what it runs, that is: a docstring or a comment may use one as an example.
         workflows = [skill for pack in packs.installed().packs for skill in pack.skills]

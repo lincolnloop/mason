@@ -15,8 +15,7 @@ from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from typing import Any
 
-from artifacts.checker import ENVELOPE_FIELDS, Checker, check_envelope
-from artifacts.run import ID_PATTERN as RUN_ID_PATTERN
+from artifacts.api import ENVELOPE_FIELDS, RUN_ID_PATTERN, Checker, check_envelope
 
 from . import deps, outcomes
 
