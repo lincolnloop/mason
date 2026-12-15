@@ -49,9 +49,9 @@ work. What is planned is in `roadmap.md`.
 Two commands, both from the same release tag:
 
 ```sh
-uv tool install git+https://github.com/example-org/mason@v0.7.0
-mason skills install example-org/mason@v0.7.0            # for mason's sessions only
-mason skills install example-org/mason@v0.7.0 --global   # or: for every agent session
+uv tool install git+https://github.com/example-org/mason@v0.8.0
+mason skills install example-org/mason@v0.8.0            # for mason's sessions only
+mason skills install example-org/mason@v0.8.0 --global   # or: for every agent session
 ```
 
 - **The engine** is a uv tool: `mason` on the PATH, in its own environment, upgraded with
@@ -126,7 +126,7 @@ lower bound in the same change.
 Because the last `add` wins, replacement is a matter of install order, recorded in the lock:
 
 ```sh
-npx skills add example-org/mason@v0.7.0 -g --skill '*'                # the defaults
+npx skills add example-org/mason@v0.8.0 -g --skill '*'                # the defaults
 npx skills add example-org/team-skills -g --skill dependency-report # replaces one, with a warning
 ```
 

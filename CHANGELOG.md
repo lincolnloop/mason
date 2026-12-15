@@ -3,7 +3,11 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
-## Unreleased (0.8)
+## 0.8.0
+
+Running the workflows every day: fixes go out faster, and the inbox is one place for what needs
+you. dependency-upgrades, dependency-assessment, dependency-report and dependency-retrospective
+need this release; install the skills from the same tag.
 
 - dependency-retrospective judges the major upgrade pull requests as well as the easy ones:
   `mason collect-outcomes` collects both workflows' PRs, each with the workflow that opened it

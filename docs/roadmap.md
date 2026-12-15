@@ -11,15 +11,6 @@ progress, with the decisions made along the way, is recorded in mason's journal.
 design is written here until it is built; then it moves into the design documents, and the
 milestone leaves this page.
 
-## 0.8: running for real
-
-What a developer running the workflows every day needs: fixes out faster, and one place that
-says what needs them.
-
-- **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
-  file. Needs research first: whether the agent can renew its sign-in from the keyring without a
-  long-lived token. (`mason doctor` already warns before a sign-in expires.)
-
 ## 0.9: packs, adopted skills and other tools' data
 
 mason as the tool that manages skills: a developer installs and configures the packs they want,
@@ -109,6 +100,10 @@ later. paper's journals are the first source; any tool with a command line can b
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
 
+- **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
+  file. Needs research first: whether the agent can renew its sign-in from the keyring without a
+  long-lived token. (`mason doctor` already warns before a sign-in expires.) Moved from 0.8,
+  which was released without it.
 - **Notifying the developer of what has a deadline,** such as a critical alert heading past its
   target or a run that keeps failing. mason runs on the developer's own computer, so the
   channel is a desktop notification there, not email or a message service. Deferred from 0.8:
