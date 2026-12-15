@@ -7,13 +7,12 @@ Every command that reads an artifact validates it first and refuses to go on if 
 import argparse
 import json
 import os
-import re
 import shlex
 import shutil
 import subprocess
 import sys
 from collections.abc import Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +20,7 @@ from . import (
     approvals,
     assessment,
     collect,
+    command,
     credentials,
     deps,
     diff,
@@ -55,66 +55,7 @@ from . import (
     version,
     workspace,
 )
-
-REPO_NAME = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')
-PROJECT_HELP = "the project's root directory, or group/name for mason's clone of it"
-
-
-def project_dir(value: str) -> Path:
-    """A project named by its directory, or by its GitHub repository: mason's clone of it
-    (`mason project add` makes it)."""
-    path = Path(value)
-    if path.exists() or not REPO_NAME.fullmatch(value):
-        return path
-    try:
-        clone = paths.clone(value)
-    except ValueError as exc:
-        raise argparse.ArgumentTypeError(str(exc)) from exc
-    if not (clone / '.git').exists():
-        raise argparse.ArgumentTypeError(
-            f'{value} has no clone in {clone}: `mason project add {value}` makes one'
-        )
-    return clone
-
-
-class Refused(Exception):
-    """An input problem to report on stderr, exit status 1."""
-
-
-class _ProjectName(argparse.Action):
-    """`--project <group>/<name>`; `--repo` is its old name, kept for a release (design.md §8)."""
-
-    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]
-        if option_string == '--repo':
-            print('mason: --repo is now --project; --repo goes in a later release', file=sys.stderr)
-        current = getattr(namespace, self.dest, None)
-        if isinstance(current, list):
-            setattr(namespace, self.dest, [*current, values])
-        else:
-            setattr(namespace, self.dest, values)
-
-
-def _project_option(cmd: argparse.ArgumentParser, help_text: str, **kwargs: Any) -> None:
-    """The project a command is for, by name: `--project`, with `--repo` as its old name."""
-    cmd.add_argument(
-        '--project',
-        '--repo',
-        dest='repo',
-        metavar='GROUP/NAME',
-        action=_ProjectName,
-        help=help_text,
-        **kwargs,
-    )
-
-
-class Answer(Refused):
-    """An answer on stdout with exit status 1, for a script to act on: `inbox --count`."""
-
-
-class Unknown(Refused):
-    """No answer to give, with exit status 2, so a script can tell it from an Answer."""
-
-    status = 2
+from .command import PROJECT_HELP, REPO_NAME, Answer, Refused, Unknown, project_dir
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -457,7 +398,9 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument(
         '--unattended', action='store_true', help='also check for a long-lived Claude token'
     )
-    _project_option(cmd, "group/name: also check this project's credentials and GitHub token")
+    command.project_option(
+        cmd, "group/name: also check this project's credentials and GitHub token"
+    )
 
     cmd = commands.add_parser(
         'run',
@@ -468,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
         '--project',
         '--repo',
         dest='repo',
-        action=_ProjectName,
+        action=command.ProjectName,
         help="group/name: run in mason's own clone of the project, made or fetched first; or a "
         'checkout to run in (default: the current directory)',
     )
@@ -570,7 +513,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser(
         'inbox', help='what needs you, across your projects; exit 1 with --count if anything does'
     )
-    _project_option(cmd, 'only this project; repeatable', default=[])
+    command.project_option(cmd, 'only this project; repeatable', default=[])
     cmd.add_argument('--json', action='store_true', help='the items as JSON')
     cmd.add_argument('--count', action='store_true', help='print how many; exit 1 if any')
 
@@ -580,14 +523,14 @@ def main(argv: list[str] | None = None) -> int:
         "workflow act on a finding ('<workflow>/<key>#<finding>')",
     )
     cmd.add_argument('id')
-    _project_option(cmd, 'group/name', required=True)
+    command.project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--yes', action='store_true', help='ask nothing')
     cmd.add_argument('--note', default='', help='a finding: why, for the record')
     cmd = commands.add_parser(
         'dismiss', help='decline an action a run left for you, or a finding, by its inbox id'
     )
     cmd.add_argument('id')
-    _project_option(cmd, 'group/name', required=True)
+    command.project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--reason', required=True)
 
     cmd = commands.add_parser(
@@ -595,7 +538,7 @@ def main(argv: list[str] | None = None) -> int:
         help='what a change workflow may act on now: findings approved, or safe by its measure',
     )
     cmd.add_argument('--for', dest='workflow', required=True, help='the change workflow')
-    _project_option(cmd, 'group/name', required=True)
+    command.project_option(cmd, 'group/name', required=True)
     cmd.add_argument('--waiting', action='store_true', help='those waiting for your decision')
     cmd.add_argument(
         '--urgent',
@@ -635,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
         'publish', help='copy a result to where the settings say, or to --to; records each copy'
     )
     cmd.add_argument('result', help='<workflow>/<key>, as `mason results` lists them')
-    _project_option(cmd, 'group/name', required=True)
+    command.project_option(cmd, 'group/name', required=True)
     cmd.add_argument(
         '--to',
         action='append',
@@ -664,7 +607,7 @@ def main(argv: list[str] | None = None) -> int:
         help='get: the result, or the workflow with --latest or --within; show, diff, open: the '
         'result',
     )
-    _project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
+    command.project_option(cmd, 'group/name; repeatable (default: every project)', default=[])
     cmd.add_argument('--schema', help='get: the artifacts of this schema, e.g. assessment/1')
     cmd.add_argument(
         '--file',
@@ -693,23 +636,23 @@ def main(argv: list[str] | None = None) -> int:
     repo_help = 'group/name (default: the project of the checkout in the current directory)'
     sub = action.add_parser('save', help='save a new note, or a new version of one with --update')
     sub.add_argument('file', type=Path, help='the note, as markdown')
-    _project_option(sub, repo_help)
+    command.project_option(sub, repo_help)
     sub.add_argument('--title', help='its title (required for a new note)')
     sub.add_argument('--update', metavar='KEY', help='save a new version of this note')
     sub.add_argument('--status', default='draft', choices=notes.STATUSES)
     sub.add_argument('--tag', action='append', default=[], help='repeatable')
     sub.add_argument('--category', help='the label it is listed under in `mason results`')
     sub = action.add_parser('list', help="a project's notes (default: every project's)")
-    _project_option(sub, repo_help)
+    command.project_option(sub, repo_help)
     sub.add_argument('--status', choices=notes.STATUSES)
     sub.add_argument('--tag')
     sub = action.add_parser('show', help='print a note')
     sub.add_argument('key')
-    _project_option(sub, repo_help)
+    command.project_option(sub, repo_help)
     sub = action.add_parser('status', help='record what happened to a note')
     sub.add_argument('key')
     sub.add_argument('status', choices=notes.STATUSES)
-    _project_option(sub, repo_help)
+    command.project_option(sub, repo_help)
     sub.add_argument('--link', help='where the project now keeps it: a PR, an issue, a page')
     sub.add_argument('--by', dest='superseded_by', metavar='KEY', help='for superseded: the note')
 
@@ -719,14 +662,14 @@ def main(argv: list[str] | None = None) -> int:
         ('overdue', 'periods overdue or failed; exits 1 if there are any'),
     ):
         cmd = commands.add_parser(name, help=help_text)
-        _project_option(cmd, 'group/name; repeatable', default=[])
+        command.project_option(cmd, 'group/name; repeatable', default=[])
         if name == 'due':
             cmd.add_argument('--within', help='also list what comes due within this, e.g. 7d')
 
     cmd = commands.add_parser(
         'run-due', help='run every period that is due, unattended: what a scheduler starts'
     )
-    _project_option(cmd, 'group/name; repeatable', default=[])
+    command.project_option(cmd, 'group/name; repeatable', default=[])
     cmd.add_argument('--dry-run', action='store_true', help='say what would run; run nothing')
     cmd.add_argument('--trigger', default='mason run-due', help='what started it')
     cmd.add_argument('--claude', default='claude', help='the claude executable')
@@ -758,12 +701,12 @@ def main(argv: list[str] | None = None) -> int:
     how.add_argument('--systemd', action='store_true', help='write a user timer and service')
     how.add_argument('--cron', action='store_true', help='print the crontab line to add')
     sub.add_argument('--every', type=int, default=15, help='minutes between starts (default 15)')
-    _project_option(cmd, 'group/name; repeatable', default=[])
+    command.project_option(cmd, 'group/name; repeatable', default=[])
 
     cmd = commands.add_parser(
         'sandbox', help="run a project's own code in its container: mason sandbox -- <command>"
     )
-    _project_option(cmd, 'group/name (default: the project of the checkout here)')
+    command.project_option(cmd, 'group/name (default: the project of the checkout here)')
     cmd.add_argument('--dry-run', action='store_true', help='print the container command')
     cmd.add_argument('argv', nargs=argparse.REMAINDER, help='-- then the command')
 
@@ -788,12 +731,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _validate(args: argparse.Namespace) -> str:
-    artifacts = _load(args.file, diff_file=args.diff)
+    artifacts = command.load(args.file, diff_file=args.diff)
     return f'{args.file}: valid {artifacts[0]["schema"]}\n'
 
 
 def _annotate(args: argparse.Namespace) -> str:
-    return diff.annotate(_read(args.input) if args.input else sys.stdin.read())
+    return diff.annotate(command.read(args.input) if args.input else sys.stdin.read())
 
 
 def _review_context(args: argparse.Namespace) -> str:
@@ -803,7 +746,9 @@ def _review_context(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     args.dir.mkdir(parents=True, exist_ok=True)
     try:
-        context = review_context.fetch(repo, args.pr, args.dir, _store_name(args.project, repo))
+        context = review_context.fetch(
+            repo, args.pr, args.dir, command.store_name(args.project, repo)
+        )
     except (collect.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
     summary = {
@@ -816,8 +761,8 @@ def _review_context(args: argparse.Namespace) -> str:
 
 
 def _render_review(args: argparse.Namespace) -> str:
-    (review,) = _load(args.file, diff_file=args.diff, schema='review/1')
-    (record,) = _load(args.run, schema='run/1')
+    (review,) = command.load(args.file, diff_file=args.diff, schema='review/1')
+    (record,) = command.load(args.run, schema='run/1')
     if review['run'] != record['id']:
         raise Refused(f'review.run is {review["run"]!r}, but {args.run} is run {record["id"]!r}')
     try:
@@ -830,16 +775,16 @@ def _render_review(args: argparse.Namespace) -> str:
 
 
 def _collect_review_outcomes(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
         config = project.load(args.project, 'code-review-retrospective')
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
-    since, until = _period(args, config['code-review-retrospective']['period_days'])
+    since, until = command.period(args, config['code-review-retrospective']['period_days'])
     try:
         repo = config['repo']['name']
         result = review_outcomes.collect(
-            repo, record, since, until, store=_store_name(args.project, repo)
+            repo, record, since, until, store=command.store_name(args.project, repo)
         )
     except (collect.CollectError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
@@ -850,13 +795,13 @@ def _collect_review_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_review_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = _load(args.outcomes, schema='review-outcomes/1')
+    (collected,) = command.load(args.outcomes, schema='review-outcomes/1')
     if args.title:
         return render.review_retrospective_title(collected) + '\n'
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     try:
         return render.review_retrospective_body(collected, findings, record)
     except ValueError as exc:
@@ -874,7 +819,7 @@ def _sentry_settings(project_dir: Path) -> tuple[dict[str, Any], dict[str, Any]]
 def _open_findings(args: argparse.Namespace) -> str:
     try:
         repo = project.load(args.project)['repo']['name']
-        found = collect.open_findings(repo, _store_name(args.project, repo))
+        found = collect.open_findings(repo, command.store_name(args.project, repo))
         return json.dumps(found, indent=2) + '\n'
     except (project.ConfigError, collect.CollectError, ValueError) as exc:
         raise Refused(str(exc)) from exc
@@ -919,8 +864,8 @@ def _sentry_event(args: argparse.Namespace) -> None:
 
 
 def _render_triage(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    (record,) = command.load(args.run, schema='run/1')
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     try:
         return render.triage_body(args.environment, findings, record)
     except ValueError as exc:
@@ -928,7 +873,7 @@ def _render_triage(args: argparse.Namespace) -> str:
 
 
 def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
         resolved = project.resolve(args.project)
         for section in ('sentry-errors', 'sentry-fixes', 'sentry-retrospective'):
@@ -937,7 +882,7 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     config = resolved.config
     settings, retro = config['sentry-errors'], config['sentry-retrospective']
-    since, until = _period(args, retro['period_days'])
+    since, until = command.period(args, retro['period_days'])
     policy = {
         'quiet_after_days': config['sentry-fixes']['quiet_after_days'],
         'deploy_grace_hours': retro['deploy_grace_hours'],
@@ -952,7 +897,7 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
             policy,
             settings,
             sentry.client_from_config(settings),
-            store=_store_name(args.project, config['repo']['name']),
+            store=command.store_name(args.project, config['repo']['name']),
         )
     except (collect.CollectError, sentry.SentryError, ValueError, KeyError) as exc:
         raise Refused(str(exc)) from exc
@@ -963,61 +908,26 @@ def _collect_sentry_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_sentry_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = _load(args.outcomes, schema='sentry-outcomes/1')
+    (collected,) = command.load(args.outcomes, schema='sentry-outcomes/1')
     if args.title:
         return render.sentry_retrospective_title(collected) + '\n'
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     try:
         return render.sentry_retrospective_body(collected, findings, record)
     except ValueError as exc:
         raise Refused(str(exc)) from exc
 
 
-def _period(args: argparse.Namespace, period_days: int) -> tuple[datetime, datetime]:
-    """What a retrospective covers: from `--since` to now; or the calendar period, from
-    `--period` or the run's own record (`mason run` and `run-due` set it), so October's
-    retrospective covers exactly October; or else the last `period_days`."""
-    now = datetime.now(UTC)
-    key = getattr(args, 'period', None)
-    if key is None and not args.since:
-        try:
-            key = json.loads(args.run.read_text(encoding='utf-8')).get('period')
-        except (OSError, json.JSONDecodeError, AttributeError):
-            key = None
-    if key and not args.since:
-        try:
-            period = schedules.from_key(key)
-        except schedules.ScheduleError as exc:
-            raise Refused(f'--period: {exc}') from exc
-        # Periods are in the machine's local time; the records compared with them are UTC.
-        since = period.start.astimezone().astimezone(UTC)
-        until = min(period.end.astimezone().astimezone(UTC), now)
-        if since >= now:
-            raise Refused(f'--period: {key} has not started yet')
-        return since, until
-    until = now
-    since = until - timedelta(days=period_days)
-    since_arg = args.since
-    if since_arg:
-        try:
-            since = datetime.fromisoformat(since_arg.replace('Z', '+00:00'))
-        except ValueError as exc:
-            raise Refused(f'--since: {exc}') from exc
-        if since.tzinfo is None:
-            since = since.replace(tzinfo=UTC)
-    return since, until
-
-
 def _render_change(args: argparse.Namespace) -> str:
-    (change,) = _load(args.file, schema='change/1')
-    (record,) = _load(args.run, schema='run/1')
+    (change,) = command.load(args.file, schema='change/1')
+    (record,) = command.load(args.run, schema='run/1')
     if change['run'] != record['id']:
         raise Refused(f'change.run is {change["run"]!r}, but {args.run} is run {record["id"]!r}')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
-    others = [f for path in args.not_in_this_pr for f in _load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
+    others = [f for path in args.not_in_this_pr for f in command.load(path, schema='finding/1')]
     addressed = {f['id'] for f in findings}
     if set(change['findings']) != addressed:
         missing = sorted(set(change['findings']) - addressed)
@@ -1030,7 +940,7 @@ def _render_change(args: argparse.Namespace) -> str:
     unassessed: list[dict[str, Any]] = []
     if args.unassessed is not None:
         try:
-            unassessed = json.loads(_read(args.unassessed))
+            unassessed = json.loads(command.read(args.unassessed))
         except json.JSONDecodeError as exc:
             raise Refused(f'{args.unassessed}: is not valid JSON: {exc}') from exc
         if not isinstance(unassessed, list) or not all(
@@ -1046,11 +956,11 @@ def _render_change(args: argparse.Namespace) -> str:
 
 
 def _render_stopped(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
-        alerts = deps.load_alerts(_read(args.alerts))
+        alerts = deps.load_alerts(command.read(args.alerts))
         if args.pr_body:
-            body = _read(args.pr_body)
+            body = command.read(args.pr_body)
         else:
             body = collect.gh(
                 'pr',
@@ -1096,7 +1006,7 @@ def _alerts(args: argparse.Namespace) -> None:
 
 
 def _collect_outcomes(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
         config = project.load(args.project, 'dependency-retrospective')
     except project.ConfigError as exc:
@@ -1109,10 +1019,10 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
         'stale_after_months': settings['stale_after_months'],
         'stale_pr_after_days': config['limits']['stale_after_days'],
     }
-    since, until = _period(args, settings['period_days'])
+    since, until = command.period(args, settings['period_days'])
     repo = config['repo']['name']
     try:
-        store = _store_name(args.project, repo)
+        store = command.store_name(args.project, repo)
         raw_prs = collect.upgrade_prs(repo, collect.UPGRADE_WORKFLOWS, store=store)
         stopped = collect.stopped_runs(store)
         alerts = collect.all_alerts(repo)
@@ -1142,13 +1052,13 @@ def _collect_outcomes(args: argparse.Namespace) -> str:
 
 
 def _render_retrospective(args: argparse.Namespace) -> str:
-    (collected,) = _load(args.outcomes, schema='outcomes/2')
+    (collected,) = command.load(args.outcomes, schema='outcomes/2')
     if args.title:
         return render.retrospective_title(collected) + '\n'
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     if collected['run'] != record['id']:
         raise Refused(f'the outcomes are from run {collected["run"]!r}, not {record["id"]!r}')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     try:
         return render.retrospective_body(collected, findings, record)
     except ValueError as exc:
@@ -1178,7 +1088,7 @@ def _schema(args: argparse.Namespace) -> str:
 
 
 def _collect_report(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
         config = project.load(args.project, 'dependency-report')
     except project.ConfigError as exc:
@@ -1193,7 +1103,7 @@ def _collect_report(args: argparse.Namespace) -> str:
     repo = config['repo']['name']
     if args.alerts:
         alerts: list[dict[str, Any]] = []
-        for page in deps.json_stream(_read(args.alerts)):
+        for page in deps.json_stream(command.read(args.alerts)):
             alerts.extend(page if isinstance(page, list) else [page])
     else:
         try:
@@ -1220,13 +1130,13 @@ def _collect_report(args: argparse.Namespace) -> str:
 
 
 def _render_report(args: argparse.Namespace) -> str:
-    (data,) = _load(args.report, schema=report.SCHEMA)
+    (data,) = command.load(args.report, schema=report.SCHEMA)
     if args.title:
         return render.dependency_report_title(data) + '\n'
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     if data['run'] != record['id']:
         raise Refused(f'the report is from run {data["run"]!r}, not {record["id"]!r}')
-    notes = _read(args.notes) if args.notes else ''
+    notes = command.read(args.notes) if args.notes else ''
     try:
         return render.dependency_report_body(data, record, notes)
     except ValueError as exc:
@@ -1238,22 +1148,13 @@ def _post_discussion(args: argparse.Namespace) -> str:
         repo = project.load(args.project)['repo']['name']
     except project.ConfigError as exc:
         raise Refused(str(exc)) from exc
-    body = _read(args.body_file)
+    body = command.read(args.body_file)
     if not body.strip():
         raise Refused(f'{args.body_file}: is empty')
     try:
         return discussions.post(collect.gh, repo, args.category, args.title, body) + '\n'
     except (discussions.DiscussionError, collect.CollectError) as exc:
         raise Refused(str(exc)) from exc
-
-
-def _store_name(directory: Path, repo: str) -> str:
-    """The project's name in mason's store, for a checkout: its repository's unless the
-    project is named otherwise (`project.named`)."""
-    try:
-        return project.named(directory) or repo
-    except project.ConfigError:
-        return repo
 
 
 def _project_of(directory: Path) -> str:
@@ -1300,7 +1201,7 @@ def _run_start(args: argparse.Namespace) -> str:
 
 
 def _extract(args: argparse.Namespace) -> str:
-    text = _read(args.input) if args.input else sys.stdin.read()
+    text = command.read(args.input) if args.input else sys.stdin.read()
     try:
         artifacts = embed.extract(text, args.schema)
     except ValueError as exc:
@@ -1310,13 +1211,13 @@ def _extract(args: argparse.Namespace) -> str:
 
 def _open_alerts(path: Path) -> list[dict[str, Any]]:
     try:
-        return deps.load_alerts(_read(path))
+        return deps.load_alerts(command.read(path))
     except ValueError as exc:
         raise Refused(f'{path}: {exc}') from exc
 
 
 def _build_assessment(args: argparse.Namespace) -> str:
-    (record,) = _load(args.run, schema='run/1')
+    (record,) = command.load(args.run, schema='run/1')
     try:
         config = project.load(args.project)
     except project.ConfigError as exc:
@@ -1329,7 +1230,7 @@ def _build_assessment(args: argparse.Namespace) -> str:
         ).stdout.strip()  # fmt: skip
     except subprocess.CalledProcessError as exc:
         raise Refused(f'cannot read origin/{main}: {exc.stderr.strip()}') from exc
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     try:
         result = assessment.build(
             repo=config['repo']['name'],
@@ -1349,11 +1250,11 @@ def _build_assessment(args: argparse.Namespace) -> str:
 
 
 def _render_assessment(args: argparse.Namespace) -> str:
-    (data,) = _load(args.assessment, schema=assessment.SCHEMA)
+    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
     if args.title:
         return render.assessment_title(data) + '\n'
-    (record,) = _load(args.run, schema='run/1')
-    findings = [f for path in args.findings for f in _load(path, schema='finding/1')]
+    (record,) = command.load(args.run, schema='run/1')
+    findings = [f for path in args.findings for f in command.load(path, schema='finding/1')]
     missing = set(data['findings']) - {f['id'] for f in findings}
     if missing:
         raise Refused(f'the assessment names findings not given: {", ".join(sorted(missing))}')
@@ -1364,14 +1265,14 @@ def _render_assessment(args: argparse.Namespace) -> str:
 
 
 def _render_assessment_comment(args: argparse.Namespace) -> str:
-    (data,) = _load(args.assessment, schema=assessment.SCHEMA)
-    (record,) = _load(args.run, schema='run/1')
-    previous = _load(args.previous, schema=assessment.SCHEMA)[0] if args.previous else None
+    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
+    (record,) = command.load(args.run, schema='run/1')
+    previous = command.load(args.previous, schema=assessment.SCHEMA)[0] if args.previous else None
     return render.assessment_comment(assessment.changes(previous, data), data, record)
 
 
 def _check_assessment(args: argparse.Namespace) -> str:
-    (data,) = _load(args.assessment, schema=assessment.SCHEMA)
+    (data,) = command.load(args.assessment, schema=assessment.SCHEMA)
     alerts = _open_alerts(args.alerts)
     missing = assessment.uncovered(data, alerts)
     if args.unassessed is not None:
@@ -1398,7 +1299,7 @@ def _check_assessment(args: argparse.Namespace) -> str:
 def _hand_upgrades(args: argparse.Namespace) -> str:
     try:
         repo = project.load(args.project)['repo']['name']
-        listed = json.loads(_read(args.findings))
+        listed = json.loads(command.read(args.findings))
         findings = [entry['finding'] for entry in listed]
         found = collect.hand_upgrades(repo, findings)
     except (project.ConfigError, collect.CollectError, ValueError, KeyError, TypeError) as exc:
@@ -1420,7 +1321,7 @@ def _deps_diff(args: argparse.Namespace) -> str:
 def _alerts_closed(args: argparse.Namespace) -> str:
     _need_globs(args)
     try:
-        alerts = deps.load_alerts(_read(args.alerts))
+        alerts = deps.load_alerts(command.read(args.alerts))
     except (ValueError, KeyError) as exc:
         raise Refused(f'{args.alerts}: {exc}') from exc
     try:
@@ -2635,37 +2536,3 @@ def _state(args: argparse.Namespace, ref: str) -> list[deps.Installed]:
         raise Refused(f'git failed at {ref}: {exc.stderr.strip()}') from exc
     except (ValueError, json.JSONDecodeError) as exc:
         raise Refused(str(exc)) from exc
-
-
-def _read(path: Path) -> str:
-    try:
-        return path.read_text(encoding='utf-8')
-    except FileNotFoundError as exc:
-        raise Refused(f'{path}: does not exist') from exc
-
-
-def _load(
-    path: Path, diff_file: Path | None = None, schema: str | None = None
-) -> list[dict[str, Any]]:
-    """Read a file holding one artifact or an array of them, and validate each."""
-    try:
-        data = json.loads(_read(path))
-    except json.JSONDecodeError as exc:
-        raise Refused(f'{path}: is not valid JSON: {exc}') from exc
-    artifacts = data if isinstance(data, list) else [data]
-    diff_text = _read(diff_file) if diff_file else None
-    if not artifacts:
-        raise Refused(f'{path}: holds no artifacts')
-    problems = []
-    for index, artifact in enumerate(artifacts):
-        where = f'{path}[{index}]' if isinstance(data, list) else str(path)
-        if schema and isinstance(artifact, dict) and artifact.get('schema') != schema:
-            problems.append(f'{where}: expected a {schema}, got {artifact.get("schema")!r}')
-            continue
-        errors = validate(artifact, diff_text)
-        if errors:
-            problems.append(f'{where}: {len(errors)} error(s)')
-            problems += [f'- {error}' for error in errors]
-    if problems:
-        raise Refused('\n'.join(problems))
-    return artifacts

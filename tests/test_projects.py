@@ -389,7 +389,7 @@ class ProjectArgumentTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)['repo']['name'], REPO)
 
     def test_a_directory_still_wins(self) -> None:
-        from artifacts.cli import project_dir
+        from artifacts.command import project_dir
 
         with tempfile.TemporaryDirectory() as tmp:
             self.assertEqual(project_dir(tmp), Path(tmp))

@@ -666,10 +666,10 @@ class RetrospectivePeriodTests(unittest.TestCase):
     def period(self, record: dict, since: str | None = None, period: str | None = None):
         from argparse import Namespace
 
-        from artifacts.cli import _period
+        from artifacts import command
 
         self.run_file.write_text(json.dumps(record))
-        return _period(Namespace(run=self.run_file, since=since, period=period), 30)
+        return command.period(Namespace(run=self.run_file, since=since, period=period), 30)
 
     def test_the_runs_own_period(self) -> None:
         since, until = self.period({'period': '2026-10'})
@@ -688,7 +688,7 @@ class RetrospectivePeriodTests(unittest.TestCase):
         self.assertEqual((until - since).days, 30)
 
     def test_a_current_period_ends_now_and_a_future_one_is_refused(self) -> None:
-        from artifacts.cli import Refused
+        from artifacts.command import Refused
 
         today = datetime.now()
         _, until = self.period({'period': f'{today:%Y-%m}'})
