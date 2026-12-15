@@ -58,7 +58,7 @@ class FrontmatterTests(unittest.TestCase):
 
     def test_every_workflow_skill_states_a_range_this_mason_meets(self) -> None:
         engine = version.package_version()
-        for name in skills.workflows():
+        for name in (n for n in skills.workflows() if (ROOT / 'skills' / n).is_dir()):
             with self.subTest(skill=name):
                 skill = skills.read(ROOT / 'skills' / name / 'SKILL.md')
                 self.assertEqual(skill.name, name)
@@ -155,7 +155,7 @@ class RequirementTests(unittest.TestCase):
     def test_problems(self) -> None:
         skill = skills.Skill('x', Path('/s/x/SKILL.md'), '1.0', '>=0.3')
         self.assertIn('needs mason >=0.3, and this is mason 0.2.0', skill.problem('0.2.0'))
-        self.assertIn('same release tag', skill.problem('0.2.0'))
+        self.assertIn('install the skill again', skill.problem('0.2.0'))
         self.assertIsNone(skill.problem('unknown'))  # a checkout that isn't installed
         unstated = skills.Skill('x', Path('/s/x/SKILL.md'), '1.0', None)
         self.assertIn('states no mason-requires', unstated.problem('0.2.0'))
@@ -205,6 +205,28 @@ class InstalledTests(WithoutTheCheckout):
         self.assertIn('1.2.0, in', by_name['skill code-review'].detail)
         self.assertEqual(by_name['skill sentry-errors'].status, doctor.FAIL)
         self.assertEqual(by_name['skill dependency-report'].detail, 'not installed')
+
+    def test_a_workflow_skill_that_cant_be_read_is_reported_not_fatal(self) -> None:
+        # Such as one from an earlier release, left beside this mason after an upgrade.
+        mine = skills.directories()[0]
+        install(mine, 'code-review')
+        old = install(mine, 'upgrades')
+        old.write_text(
+            old.read_text().replace(
+                '  mason-task:', "  mason-acts-on: 'x: dependency'\n  mason-task:"
+            )
+        )
+        self.assertEqual([s.name for s in skills.installed()], ['code-review'])
+        ((path, problem),) = skills.unreadable()
+        self.assertEqual(path, old)
+        self.assertIn('dependency is not a finding kind', problem)
+        checks = {c.name: c for c in doctor.check_skills(
+            skills.installed(), '0.2.0', unreadable=skills.unreadable())}  # fmt: skip
+        self.assertEqual(checks['skill upgrades'].status, doctor.FAIL)
+        self.assertEqual(checks['skill code-review'].status, doctor.OK)
+        with self.assertRaisesRegex(skills.SkillError, 'upgrades/SKILL.md: mason-acts-on'):
+            skills.resolve('upgrades')
+        self.assertIsNone(skills.resolve('missing'))
 
 
 class CliTests(WithoutTheCheckout):
@@ -380,6 +402,13 @@ class SettingsTests(unittest.TestCase):
                 for setting in settings.keys.values():
                     if setting.detect:
                         self.assertIn(setting.detect, project.DETECTORS)
+
+    def test_the_pack_guides_example_is_read_as_written(self) -> None:
+        text = (ROOT / 'docs' / 'packs.md').read_text(encoding='utf-8')
+        block = re.search(r'### 7.1 Settings.*?```toml\n(.*?)```', text, re.S)
+        settings = skills.parse_settings(block.group(1))
+        self.assertEqual(sorted(settings.keys), ['globs', 'paths', 'publish', 'style'])
+        self.assertIn(settings.keys['paths'].detect, project.DETECTORS)
 
     def test_a_declaration(self) -> None:
         settings = skills.parse_settings(

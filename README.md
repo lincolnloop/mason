@@ -18,6 +18,10 @@ mason inbox                                         # what needs you, across eve
 
 Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 
+mason's own workflows are `assessment` and `skill-changes`. The rest come in packs, which you
+install for the services your projects use: `dependabot`, `sentry` and `code-review`, from
+[mason-packs](https://github.com/lincolnloop/mason-packs), or any other (`docs/packs.md`).
+
 | Workflow | Source | Output |
 |---|---|---|
 | `dependency-assessment` | Dependabot alerts, against what the main branch installs | the month's assessment issue: every open alert classified (easy, major, blocked, end-of-life, no fix), with a finding per package. Each run replaces the body and comments on what changed, so it can run as often as wanted |
@@ -29,7 +33,7 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | `sentry-fixes` | the Sentry findings you approved, one by one (`mason approve`) | one PR per run fixing one approved finding, with a regression test, that refers to its triage. It never fixes a finding nobody approved |
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; skill changes proposed as findings, for you to approve |
 | `dependency-retrospective` | what happened to the upgrade PRs, easy and major, and alerts over a period | a report issue: time to fix against targets, where the time went, stale or abandoned packages; and upgrade-skill changes proposed as findings, for you to approve |
-| `skill-changes` | the skill changes you approved from the retrospectives, one by one | a PR to mason's repository making exactly those changes, with mason's checks passing |
+| `skill-changes` | the skill changes you approved from the retrospectives, one by one | a PR to the repository the skills come from (the pack's) making exactly those changes, with its checks passing |
 | `assessment` | your brief (`mason run assessment --brief-file brief.md`), or a finding to investigate (`--finding sentry-errors/<key>#<id>`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
 | `dependency-report` | one calendar month of the Dependabot alert history | a post in the project's Discussions for the people it answers to: vulnerabilities fixed and still open, time to fix against targets, the year so far, and the plan for what remains |
 
@@ -61,8 +65,17 @@ Then:
    mason skills install <org>/mason@<tag>
    ```
    The first puts `mason` on your PATH; `uv tool upgrade mason` updates it. The second installs
-   the workflow skills with `npx skills`, with its telemetry turned off. Install both from the
+   mason's own skills with `npx skills`, with its telemetry turned off. Install both from the
    same tag: the skills call `mason`'s commands.
+
+   **Then each pack you want,** its code and its skills, from the same tag of its repository:
+   ```sh
+   mason pack install 'git+https://github.com/lincolnloop/mason-packs@<tag>#subdirectory=dependabot'
+   mason skills install https://github.com/lincolnloop/mason-packs/tree/<tag>/dependabot
+   ```
+   and the same for `sentry` and `code-review`. A pack stays installed when you upgrade or
+   reinstall mason; `mason pack list` shows them, and `mason doctor` checks each works with
+   this mason.
 
    **Where the skills go is your choice:**
    - **For mason's sessions only** (the default): into `~/.local/share/mason`. Sessions you start
@@ -73,7 +86,8 @@ Then:
 
    `mason skills list [--global]` shows what is installed. To work on mason itself, install from
    your checkout instead: `uv tool install --editable path/to/mason` and
-   `mason skills install path/to/mason`.
+   `mason skills install path/to/mason`; for a pack, `mason pack install path/to/mason-packs/<pack>`
+   and `mason skills install path/to/mason-packs/<pack>`.
 2. **Check the prerequisites.** `doctor` reports any missing tool, login or token, and when the
    agent's sign-in expires, warning from three days before. Add
    `--workflow <name>` to check a workflow's tokens, and `--unattended` for a scheduled run's.
@@ -103,8 +117,9 @@ Then:
    know which project it is. The file
    starts with the workflows you chose (`[workflows] enabled`; `mason run` refuses any other),
    then what was detected, commented out, ready to uncomment and change.
-   `mason config path/to/<project>` shows every resolved value and where it came from, and
-   `mason.toml.example` has every key.
+   `mason config path/to/<project>` shows every resolved value and where it came from,
+   `mason.toml.example` has every key of mason's own, and each pack's `settings.example.toml`
+   its workflows'.
 
    To run a workflow on this project with a skill other than the installed one (your team's
    own code review, say), map it in the same file: `[skills]` then
@@ -466,24 +481,28 @@ how to use them, including reading earlier notes before a new analysis; install 
 ## Layout
 
 ```
-skills/<name>/SKILL.md      one skill per workflow
+skills/<name>/SKILL.md      mason's own skills: assessment, notes, skill-changes. The packs'
+                            are in mason-packs
 lib/artifacts/schemas/      the artifact contracts, with examples (`schemas/` links to it;
-                            `mason schema <name>` prints one)
-lib/artifacts/              validators, renderers, the store, config, locking, the dependency
-                            readers, outcome collection, and the unattended runner
+                            `mason schema <name>` prints one, a pack's included)
+lib/artifacts/              validators, renderers, the store, config, locking, packs,
+                            migrations, and the unattended runner
 lib/artifacts/cli.py        the `mason` command the skills call (`mason --help` lists them all):
                             project, run, inbox, defer, config, doctor, run-start, lock,
-                            validate, schema, source, the collectors, the renderers,
-                            annotate-diff, extract. From a checkout,
+                            validate, schema, source, pack, migrate, the renderers,
+                            annotate-diff, extract, and each installed pack's. From a checkout,
                             `uv run mason` or `bin/artifact` runs it
 pyproject.toml, uv.lock     the Python environment uv runs every script in, and its lock
-tests/                      stdlib unittest; the schema pages' examples are tests too
+tests/                      stdlib unittest; the schema pages' examples are tests too. The
+                            engine is tested against a pack of its own (tests/pack) and
+                            stand-ins for the packs' skills (tests/skills)
 docs/design.md              mason as built: principles, artifacts, steps and hand-offs, autonomy
 docs/workflows.md           how workflows work: declaring, running, the store, publishing,
                             approvals, schedules
 docs/packaging.md           how mason is installed, and where it keeps things
 docs/packs.md               writing a pack: a workflow's skills with the code they need
-docs/method.md              the checks each workflow makes, and why
+docs/method.md              what every workflow's checks share; each pack's method.md gives
+                            its workflows' checks, and why
 docs/roadmap.md             what is planned, and the open questions
 CHANGELOG.md                what changed in each release
 mason.toml.example          a project's settings file with every key set, to copy and edit

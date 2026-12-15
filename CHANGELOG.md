@@ -49,6 +49,24 @@ its skills from the same tag: each skill states the mason versions it works with
   `alerts_closed`, which the dependabot pack's outcomes add themselves.
 - `mason render-change` no longer takes `--unassessed`: the alerts awaiting assessment are part of
   the change, under `dependabot.unassessed`.
+- **Changed: the packs are installed separately.** `dependabot`, `sentry` and `code-review`, and
+  their skills, are now in their own repository,
+  [mason-packs](https://github.com/lincolnloop/mason-packs), one directory each. After installing
+  mason 0.9, install each pack you use and its skills from the same tag of mason-packs:
+  `mason pack install 'git+https://github.com/lincolnloop/mason-packs@<tag>#subdirectory=<pack>'`
+  and `mason skills install https://github.com/lincolnloop/mason-packs/tree/<tag>/<pack>`. Then
+  run `mason migrate`. mason itself keeps `assessment`, `notes` and `skill-changes`.
+- Each pack's `method.md` gives the reasons for its workflows' checks, and its
+  `settings.example.toml` its workflows' settings; mason's `docs/method.md` and
+  `mason.toml.example` keep only what is mason's. `docs/packs.md` §7.1 explains the settings
+  format and the publish targets.
+- `skill-changes` acts on `skill_change` findings from any workflow (`mason-acts-on: '*:
+  skill_change'`), so a new pack's retrospective needs no change to it, and opens its pull
+  request in the repository the skills came from: `mason source --workflow <name>` gives that
+  repository and the pack's directory in it, from the pack's install record.
+- A skill mason can't read, such as one installed for an older mason, no longer stops every
+  command: it is skipped, `mason doctor` reports it with the advice to reinstall it, and running
+  it says why it can't run.
 
 ## 0.8.0
 

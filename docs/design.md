@@ -135,6 +135,9 @@ field means.
 
 ## 4. Steps and hand-offs
 
+The workflows here are those of mason's packs, in mason-packs (`packaging.md` §4.5); mason knows
+none of them by name, and a pack written elsewhere hands off the same way.
+
 | Step | Skill | Reads | Keeps, and mason publishes |
 |---|---|---|---|
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | `assessment` and `finding`s; the month's assessment issue, its body replaced and a comment saying what changed |
@@ -162,7 +165,8 @@ So deciding can be a person, or later an agent applying a policy (patch-only, CI
 
 ### 4.1 Dependency upgrades
 
-Two workflows, one result each. `docs/method.md` gives the reasons for their checks.
+Two workflows, one result each. The `dependabot` pack's `method.md` gives the reasons for their
+checks.
 
 `dependency-assessment` decides; it changes no code, so it can run as often as wanted:
 
@@ -200,8 +204,9 @@ than opinions:
 - **The skill:** CI failures, edits before merge, closed pull requests and reverts; for reviews,
   what people did with each finding; for fixes, whether the errors stopped. A pattern across
   pull requests becomes a proposed change to the skill, a `skill_change` finding. A person
-  approves each one, and `skill-changes` makes it, as a pull request to mason's repository that
-  a person merges (`workflows.md` §12.2). That is how the method in `method.md` keeps improving.
+  approves each one, and `skill-changes` makes it, as a pull request to the repository the
+  skill came from, a pack's or mason's, that a person merges (`workflows.md` §12.2). That is how
+  each pack's `method.md` keeps improving.
 - **The project:** stale, deprecated or archived packages; recurring classes of error; rules the
   project and the review disagree on.
 

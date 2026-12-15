@@ -41,19 +41,21 @@ work. What is planned is in `roadmap.md`.
 | Layer | What | Where |
 |---|---|---|
 | Engine | the `mason` command: config, collectors, renderers, validators, publishing, locks, the headless runner | installed per developer as a tool, from a release tag |
-| Packs | a set of workflows' skills with the commands, schemas and code only they use (§4.5) | each in its own directory, with `mason pack install`; mason's own ship with it for now |
+| Packs | a set of workflows' skills with the commands, schemas and code only they use (§4.5) | each in its own directory, with `mason pack install`, from mason-packs or any other repository |
 | Developer state | settings per project, run records, logs, clones and worktrees, and the store of results | the developer's home directory (§5, §6) |
 | Published output | PRs, reviews, issues, discussions, files, written for people, each with a hidden reference to its result | the project's GitHub repository, or wherever the settings send a result |
 
 ## 3. Installing
 
-Two commands, both from the same release tag:
+mason, and its own skills, from the same release tag:
 
 ```sh
-uv tool install git+https://github.com/example-org/mason@v0.8.0
-mason skills install example-org/mason@v0.8.0            # for mason's sessions only
-mason skills install example-org/mason@v0.8.0 --global   # or: for every agent session
+uv tool install git+https://github.com/example-org/mason@v0.9.0
+mason skills install example-org/mason@v0.9.0            # for mason's sessions only
+mason skills install example-org/mason@v0.9.0 --global   # or: for every agent session
 ```
+
+then each pack the developer wants, its code and its skills (§4.5).
 
 - **The engine** is a uv tool: `mason` on the PATH, in its own environment, upgraded with
   `uv tool upgrade mason`. It is not a dependency of any project.
@@ -159,7 +161,7 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
   `mason schema`. A pack that can't be loaded doesn't break mason: `mason doctor` reports it,
   and checks each pack is for this mason.
 - **The engine never imports a pack, nor names a pack's workflow** in what it runs, and tests
-  hold it to both. What every workflow may publish stays the engine's: `change/2` is the
+  hold it to both. A pack's skill refers only to its own pack's skills and mason's. What every workflow may publish stays the engine's: `change/2` is the
   `pull-request` target's contract and `review/1` the `review` target's, so the commands that
   make them (`render-change`, `render-review`, `annotate-diff`) are generic.
 - **A pack whose skills need only mason's generic commands is skills alone,** with no package:
@@ -167,14 +169,24 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 - **What acts on every pack stays in mason:** the store, publishing, the inbox, scheduling, the
   generic commands, and `skill-changes`, which makes the changes every pack's retrospective
   proposes.
-- **A pack imports only `artifacts.api`** (`docs/packs.md` §9), and a test keeps mason's own
-  packs to it. It is mason's promise to a pack: what is in it changes only in a release whose
+- **A pack imports only `artifacts.api`** (`docs/packs.md` §9), and mason-packs' tests keep
+  its packs to it. It is mason's promise to a pack: what is in it changes only in a release whose
   changelog says so, and everything else in mason may change in any release. Small helpers are
   copied into a pack rather than added to it.
-- **mason's own packs ship in its repository,** as packages beside the engine
-  (`lib/mason_<pack>`), built and installed with it and declared in its `pyproject.toml`, and
-  their skills stay under `skills/`, where `npx skills` finds them. They move to repositories of
-  their own once their commands and schemas stop changing every release.
+- **mason's packs are in their own repository,** [mason-packs](https://github.com/lincolnloop/mason-packs):
+  one directory per pack, each an installable package with its skills, its schema pages, its
+  `method.md` and an example of its settings, so a developer installs only the packs for the
+  services their projects use. They are developed together, against the mason they are tested
+  with; each is installed on its own, from a subdirectory of the repository:
+
+  ```sh
+  mason pack install 'git+https://github.com/lincolnloop/mason-packs@<tag>#subdirectory=sentry'
+  mason skills install https://github.com/lincolnloop/mason-packs/tree/<tag>/sentry
+  ```
+
+- **mason is tested against a pack of its own,** `tests/pack`, a development dependency that is
+  never installed with it, and stand-ins for the packs' skills (`tests/skills`), so the engine's
+  tests need no real pack.
 
 | Pack | Skills | Schemas | Commands |
 |---|---|---|---|
@@ -272,9 +284,8 @@ mason run dependency-report --project acme/app --unattended # headless
    mason runs analyses on a project; the connection between the two is made by the developer,
    or the agent they drive, not by a file in the project.
 6. **A pack is a Python package found by entry point,** not a directory mason scans. Python
-   already installs, versions and resolves packages. mason's own packs are separate packages in
-   its repository, rather than parts of the engine, so moving one to its own repository is a
-   move, not a rename.
+   already installs, versions and resolves packages, and a package can be installed from a
+   subdirectory of a repository, so one repository holds several packs, each installed alone.
 7. **`review/1` and `change/2` are the engine's,** though one workflow each writes them today.
    They are what the `review` and `pull-request` targets post, so any pack can publish a review
    or a change without depending on another pack.
@@ -284,3 +295,8 @@ mason run dependency-report --project acme/app --unattended # headless
    pack added that way; a pack is the developer's choice, and should stay until they remove it,
    or a new mason is one it isn't for. mason has no dependencies of its own, so a pack's can't
    clash with mason's.
+9. **mason's packs have a repository of their own, one for all three** (0.9). Each is installed
+   on its own, so a team that uses only Sentry installs only that, and other teams write packs
+   for the services they use; mason is the tool manager, the packs the tools. One repository
+   rather than one per pack, since they are developed together against the same mason and share
+   their checks; a pack someone else writes lives wherever they keep it.

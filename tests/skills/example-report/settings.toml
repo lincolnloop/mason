@@ -1,0 +1,5 @@
+# Where the tally is published.
+[publish]
+type = 'targets'
+required = true
+default = ['issue']

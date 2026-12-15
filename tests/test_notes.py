@@ -10,7 +10,7 @@ from pathlib import Path
 from artifacts import notes, paths, results, skills
 
 from . import ROOT
-from .test_report import FakeGh
+from .fixtures import FakeGh
 
 REPO = 'o/app'
 T1 = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)

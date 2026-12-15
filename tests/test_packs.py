@@ -4,6 +4,7 @@ import argparse
 import ast
 import contextlib
 import io
+import json
 import os
 import re
 import subprocess
@@ -18,7 +19,8 @@ from artifacts import cli, doctor, packs, validate
 from . import ROOT
 
 ENGINE = ROOT / 'lib' / 'artifacts'
-PACKS = sorted(p.name for p in (ROOT / 'lib').glob('mason_*') if p.is_dir())
+# The pack mason's tests run against (tests/pack); the real ones are in mason-packs.
+TEST_PACK = ROOT / 'tests' / 'pack' / 'mason_example'
 
 
 class BoundaryTests(unittest.TestCase):
@@ -33,10 +35,11 @@ class BoundaryTests(unittest.TestCase):
                     names = [node.module]
                 for name in names:
                     with self.subTest(module=path.name, imports=name):
-                        self.assertNotIn(name.split('.')[0], PACKS)
+                        self.assertFalse(name.startswith('mason_'))
 
     def test_a_pack_uses_only_the_api(self) -> None:
-        for path in sorted((ROOT / 'lib').glob('mason_*/*.py')):
+        # mason-packs holds its own packs to this too.
+        for path in sorted(TEST_PACK.glob('*.py')):
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
                 if isinstance(node, ast.Import):
                     names = [alias.name for alias in node.names]
@@ -61,7 +64,9 @@ class BoundaryTests(unittest.TestCase):
 
     def test_the_engine_names_no_packs_workflow(self) -> None:
         # In what it runs, that is: a docstring or a comment may use one as an example.
-        workflows = [skill for pack in packs.installed().packs for skill in pack.skills]
+        # The packs' workflows, as the stand-ins the tests use for them (tests/skills).
+        workflows = [d.name for d in (ROOT / 'tests' / 'skills').iterdir() if d.is_dir()]
+        self.assertTrue(workflows)
         named = re.compile(r'(?<![\w-])(' + '|'.join(map(re.escape, workflows)) + r')(?![\w-])')
         for path in sorted(ENGINE.glob('*.py')):
             tree = ast.parse(path.read_text(encoding='utf-8'))
@@ -83,21 +88,18 @@ class BoundaryTests(unittest.TestCase):
                     with self.subTest(module=path.name, line=node.lineno):
                         self.fail(f'names {found.group(1)}: {node.value[:80]!r}')
 
-    def test_each_pack_in_this_repository_is_declared(self) -> None:
-        declared = {pack.name for pack in packs.installed().packs}
+    def test_the_test_pack_is_found_by_its_entry_point(self) -> None:
         self.assertEqual(packs.installed().problems, ())
-        self.assertIn('dependabot', declared)
-        self.assertEqual(len(declared), len(PACKS))
+        self.assertEqual([pack.name for pack in packs.installed().packs], ['example'])
 
 
 class RegistryTests(unittest.TestCase):
     def test_what_a_pack_brings(self) -> None:
-        self.assertIn('assessment/1', packs.validators())
-        self.assertIn('outcomes', packs.schema_pages())
-        self.assertIn('assessment/1', packs.changes())
+        self.assertIn('tally/1', packs.validators())
+        self.assertIn('tally', packs.schema_pages())
+        self.assertIn('tally/1', packs.changes())
         self.assertIn('$.schema', validate({'schema': 'nothing/1'})[0])
-        self.assertTrue(any('assessment/1' in e or e.startswith('$.') for e in validate(
-            {'schema': 'assessment/1'})))  # fmt: skip
+        self.assertTrue(validate({'schema': 'tally/1'}))
 
     def test_doctor_checks_each_pack(self) -> None:
         pack = packs.Pack(name='old', requires='>=0.1,<0.2')
@@ -117,12 +119,13 @@ class RegistryTests(unittest.TestCase):
             )  # fmt: skip
 
         listed = mason('schema')
-        self.assertIn('assessment', listed.stdout.split())
-        page = mason('schema', 'dependency-report')
-        self.assertTrue(page.stdout.startswith('#'))
-        refused = mason('deps-diff', '--base', 'HEAD')
+        self.assertIn('tally', listed.stdout.split())
+        page = mason('schema', 'tally')
+        self.assertTrue(page.stdout.startswith('# `tally/1`'))
+        self.assertEqual(json.loads(mason('example-tally', 'a', 'a').stdout), {'counts': {'a': 2}})
+        refused = mason('example-tally')
         self.assertEqual(refused.returncode, 1)
-        self.assertIn('--pip or --npm', refused.stderr)
+        self.assertIn('give at least one name', refused.stderr)
 
 
 def _parser() -> tuple[argparse.ArgumentParser, Any]:
@@ -192,7 +195,7 @@ class NamesTests(unittest.TestCase):
         for pack in packs.installed().packs:
             for skill in pack.skills:
                 with self.subTest(pack=pack.name, skill=skill):
-                    self.assertTrue((ROOT / 'skills' / skill / 'SKILL.md').is_file())
+                    self.assertTrue((ROOT / 'tests' / 'skills' / skill / 'SKILL.md').is_file())
 
 
 if __name__ == '__main__':

@@ -10,8 +10,7 @@ from pathlib import Path
 from artifacts import paths, project, results
 
 from . import ROOT
-from .fixtures import FINDING, RUN, make
-from .test_report import FakeGh
+from .fixtures import FINDING, RUN, FakeGh, make
 
 REPO = RUN['project']
 T1 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)

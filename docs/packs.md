@@ -1,7 +1,9 @@
 # Writing a pack
 
 A pack adds workflows to mason: their skills, and the code only they need. This guide walks
-through one, `todos`, which reports the TODO comments in a project. How mason finds and loads
+through one, `todos`, which reports the TODO comments in a project. mason's own packs, in
+[mason-packs](https://github.com/lincolnloop/mason-packs), are worked examples of everything
+here. How mason finds and loads
 packs, and why, is in `packaging.md` §4.5. How a workflow declares itself is in `workflows.md`
 §2.
 
@@ -38,6 +40,12 @@ mason-todos/
 ```
 
 Name the package `mason_<pack>`, so it's clear in mason's environment what it is.
+
+A repository can hold several packs, one directory each, as mason-packs does, as long as each is
+installable alone: no pack imports another, and a skill refers only to its own pack's skills and
+mason's (`assessment`, `notes`, `skill-changes`), since those are the ones installed beside it.
+Add a `method.md` with the reasons for its workflows' checks, and a `settings.example.toml` with
+every setting its workflows take: a retrospective's lessons are changes to those files.
 
 ## 3. pyproject.toml
 
@@ -262,12 +270,56 @@ A pack's skills are workflow skills like any other (`workflows.md` §2):
 - they call `mason` on the PATH, never a path into the pack, and read a schema with `mason
   schema <name>`;
 - nothing project-specific: what differs between projects is a setting in the skill's
-  `settings.toml`, with a default where one is safe.
+  `settings.toml`, with a default where one is safe;
+- a skill that changes bumps its `version`: a retrospective's lesson is made as a pull request
+  to the pack's repository (`skill-changes`), and the version says which lessons a run had.
+
+### 7.1 Settings
+
+A workflow's settings are its section of a project's settings file (`[todo-report]`), declared
+in `settings.toml` beside its SKILL.md. Each table is a key:
+
+```toml
+# One of these must be found or set.
+one_of = ['paths', 'globs']
+one_of_hint = 'found nothing to search'
+
+[paths]
+type = 'list'          # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets'
+required = true        # a run needs a value: from the file, detection or the default
+default = []
+detect = 'pip_sources' # a detector in mason (project.DETECTORS), when the repository can tell
+
+[globs]
+type = 'list'
+default = []
+
+[style]
+type = 'str'
+default = 'short'
+choices = ['short', 'long']
+required_with = 'paths'  # needed only when that key has a value
+
+[publish]
+type = 'targets'
+required = true
+default = ['issue']
+```
+
+**A workflow that keeps a result declares `publish`,** where mason publishes it from its copy,
+and when (`workflows.md` §8). A target is `issue` (in the project, with the `automation`
+label), `discussion[:<category>]`, `file:<directory>` or `pdf:<directory>` (with pandoc), for
+any result; `review` (posted on its pull request) for a code review; or `pull-request` (opened
+from the branch the run pushed) for a change. A list publishes each target when the run saves
+the result; a table says when, per target: `on-save`, `manual` (only by `mason publish`), or a
+schedule, which publishes the result for the period just ended, as in
+`[todo-report.publish] 'discussion:Reports' = 'monthly day 1'`. Empty: kept, not published.
 
 ## 8. Developing, testing and installing
 
 While developing, run mason from its checkout with the pack added, editable, so each change is
-picked up without reinstalling:
+picked up without reinstalling (mason-packs does the same as a uv workspace, with mason as a
+development dependency):
 
 ```sh
 cd mason
@@ -281,12 +333,15 @@ given a missing field, a wrong type and an unknown key; a command given a projec
 read.
 
 A developer installs the pack with `mason pack`, from a release tag, and its skills as any
-others:
+others; for one of several in a repository, from its directory:
 
 ```sh
 mason pack install git+https://github.com/acme/mason-todos@v0.1.0
 mason skills install acme/mason-todos@v0.1.0 --skill todo-report
 mason doctor
+
+mason pack install 'git+https://github.com/acme/packs@v0.1.0#subdirectory=todos'
+mason skills install https://github.com/acme/packs/tree/v0.1.0/todos
 ```
 
 - **The source is anything uv installs:** a git repository at a tag, a directory, or a package
@@ -306,7 +361,7 @@ mason doctor
 
 ## 9. What a pack may use
 
-A pack imports from mason only `artifacts.api`, and a test keeps mason's own packs to it.
+A pack imports from mason only `artifacts.api`, and mason-packs' tests keep its packs to it.
 Everything else in mason may change in any release; what is in `api` changes only in a release
 whose changelog says so. `help(artifacts.api)` lists it:
 

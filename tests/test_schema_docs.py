@@ -18,9 +18,9 @@ BLOCK = re.compile(r'^```(json|diff)\n(.*?)^```$', re.DOTALL | re.MULTILINE)
 
 class SchemaDocTests(unittest.TestCase):
     def test_examples_validate(self) -> None:
-        # mason's own, and each pack's in this repository.
+        # mason's own, and the test pack's (tests/pack).
         pages = sorted(
-            [*(ROOT / 'schemas').glob('*.md'), *(ROOT / 'lib').glob('mason_*/schemas/*.md')]
+            [*(ROOT / 'schemas').glob('*.md'), *(ROOT / 'tests' / 'pack').glob('*/schemas/*.md')]
         )
         self.assertTrue(pages)
         examples = 0
@@ -35,7 +35,7 @@ class SchemaDocTests(unittest.TestCase):
                     artifact = json.loads(body)
                     diff_text = diffs[0] if diffs and artifact.get('schema') == 'review/1' else None
                     self.assertEqual(validate(artifact, diff_text), [])
-        self.assertGreaterEqual(examples, 9)
+        self.assertGreaterEqual(examples, 7)
 
     def test_every_schema_has_a_page(self) -> None:
         from artifacts import VALIDATORS, review
@@ -58,11 +58,12 @@ class SchemaCommandTests(unittest.TestCase):
 
     def test_lists_and_prints_pages(self) -> None:
         listed = self.run_cli().stdout.split()
-        self.assertIn('dependency-report', listed)
+        self.assertIn('finding', listed)
+        self.assertIn('tally', listed)  # a pack's
         self.assertNotIn('README', listed)
-        page = self.run_cli('dependency-report/1')
+        page = self.run_cli('tally/1')
         self.assertEqual(page.returncode, 0, page.stderr)
-        self.assertTrue(page.stdout.startswith('# `dependency-report/1`'))
+        self.assertTrue(page.stdout.startswith('# `tally/1`'))
 
     def test_an_unknown_schema_is_refused(self) -> None:
         result = self.run_cli('nonsense')

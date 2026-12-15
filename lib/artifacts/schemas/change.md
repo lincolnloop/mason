@@ -22,10 +22,10 @@ we know it worked?
   ],
   "not_verified": ["the event rate in production, until it deploys"],
   "success_signal": {
-    "kind": "sentry.errors_quiet",
+    "kind": "manual",
     "refs": ["EXAMPLE-1A2"],
     "check_after_days": 7,
-    "description": "EXAMPLE-1A2 gets no new events once the fix is deployed"
+    "description": "EXAMPLE-1A2 gets no new events in Sentry once the fix is deployed"
   },
   "revert": "Revert the PR; it is one commit."
 }

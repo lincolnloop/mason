@@ -25,10 +25,14 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   value that isn't in the configuration, declare it in the skill's own `settings.toml`, with a
   default where one is safe, rather than hard-coding it. A value the repository can tell needs
   a detector in `lib/artifacts/project.py` (`DETECTORS`), which the setting names.
-- **The code is Python 3.12, run as the `mason` command:** the engine, `artifacts`, and mason's
-  own packs beside it (`lib/mason_<pack>`), installed together as a uv tool, or `uv run mason`
-  from a checkout (`pyproject.toml`, `uv.lock`). It must not import from a consuming repo.
-- **The engine never imports a pack** (`tests/test_packs.py`). A pack adds its commands, schemas
+- **The code is Python 3.12, run as the `mason` command:** the engine, `artifacts`, installed as
+  a uv tool, or `uv run mason` from a checkout (`pyproject.toml`, `uv.lock`). It must not import
+  from a consuming repo. mason's packs (`dependabot`, `sentry`, `code-review`) and their skills
+  are in their own repository, mason-packs; here are only mason's own skills (`assessment`,
+  `notes`, `skill-changes`).
+- **The engine never imports a pack** (`tests/test_packs.py`), and is tested against its own:
+  `tests/pack`, a development dependency, and stand-ins for the packs' skills in `tests/skills`.
+  A change to what a pack can do is tested there, and in mason-packs against the real ones. A pack adds its commands, schemas
   and publish hooks through `lib/artifacts/packs.py`, and imports only `artifacts.api`
   (`lib/artifacts/api.py`): a change to what is in it is said in the changelog, and updates
   `docs/packs.md` §9. Dependencies are declared and locked; ask before adding one, and prefer

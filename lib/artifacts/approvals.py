@@ -157,7 +157,10 @@ def candidates(
     and a change closed to be replaced (a stale upgrade PR) mustn't take its findings with it."""
     done = acted_on(repo, name, env) if spec.approval == EACH else set()
     found = []
-    for workflow in spec.acts_on:
+    workflows = spec.acts_on
+    if skills.ANY in workflows:
+        workflows = tuple(sorted({r.workflow for r in results.listing(repo, env=env)} - {name}))
+    for workflow in workflows:
         kept = results.listing(repo, workflow, env)
         if spec.approval == NONE:
             kept = [results.latest(repo, workflow, env)] if kept else []
@@ -314,7 +317,7 @@ def deciders(
         name
         for name in enabled
         if (spec := declared.get(name)) is not None
-        and workflow in spec.acts_on
+        and spec.acts_on_workflow(workflow)
         and kind in spec.acts_on_kinds
         and (approval is None or spec.approval == approval)
     ]

@@ -105,5 +105,58 @@ class SourceTests(unittest.TestCase):
             version.clone(str(self.tmp / 'missing'), self.tmp / 'other')
 
 
+class PackSourceTests(unittest.TestCase):
+    """Where a pack's skills are changed: the repository it was installed from."""
+
+    def test_installed_from_git(self) -> None:
+        text = json.dumps({
+            'url': 'https://github.com/example/packs.git',
+            'vcs_info': {'vcs': 'git', 'commit_id': 'a' * 40},
+            'subdirectory': 'sentry',
+        })  # fmt: skip
+        self.assertEqual(
+            version.pack_source(text), ('https://github.com/example/packs.git', 'sentry')
+        )
+        whole = json.dumps({'url': 'git+https://x/p', 'vcs_info': {'vcs': 'git'}})
+        self.assertEqual(version.pack_source(whole), ('https://x/p', '.'))
+
+    def test_installed_from_a_checkout(self) -> None:
+        def git(directory: Path, *command: str) -> str:
+            if command[0] == 'rev-parse':
+                return '/work/packs'
+            return 'git@github.com:example/packs.git'
+
+        text = json.dumps({'url': 'file:///work/packs/sentry', 'dir_info': {'editable': True}})
+        self.assertEqual(
+            version.pack_source(text, git), ('git@github.com:example/packs.git', 'sentry')
+        )
+
+    def test_nowhere_for_a_change_to_go(self) -> None:
+        def no_git(directory: Path, *command: str) -> str:
+            raise subprocess.CalledProcessError(128, 'git')
+
+        for text, message in (
+            (None, 'not installed from a repository'),
+            ('{', 'not installed from a repository'),
+            (
+                json.dumps({'url': 'https://pypi.example/p.whl', 'archive_info': {}}),
+                'not a repository',
+            ),
+            (json.dumps({'url': 'file:///tmp/p', 'dir_info': {}}), 'not a git checkout'),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(version.VersionError, message):
+                version.pack_source(text, no_git)
+
+    def test_the_pack_a_workflow_comes_from(self) -> None:
+        from artifacts import packs
+
+        self.assertEqual(packs.shipping('example-report').name, 'example')
+        self.assertIsNone(packs.shipping('skill-changes'))  # mason's own
+        # The test pack is installed from this checkout: its directory in mason's repository.
+        origin = packs.installed().origins['example']
+        url, path = version.pack_source(origin.read_text('direct_url.json'))
+        self.assertEqual(path, 'tests/pack')
+
+
 if __name__ == '__main__':
     unittest.main()

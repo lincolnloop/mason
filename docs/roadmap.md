@@ -19,16 +19,12 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 
 ### Packs
 
-The pack format and mason's packs (`dependabot`, `sentry`, `code-review`) are built, the
-engine names no workflow (`packaging.md` §4.5), and `packs.md` says how to write a pack. Still
-to do:
+The pack format is built, mason's packs (`dependabot`, `sentry`, `code-review`) are in their own
+repository, mason-packs, the engine names no workflow (`packaging.md` §4.5), and `packs.md` says
+how to write a pack. Still to do:
 
 - **Detectors from packs** (an open question below): the dependency settings' detectors, which
   read lockfiles, are still the engine's.
-- **mason's own packs move to their own repositories** (dependencies, Sentry, code review,
-  assessment) once their commands and schemas stop changing every release. Until then they ship
-  with mason, from the same tag. `skill-changes` then opens its pull requests in the pack's
-  repository.
 
 ### Reports from other tools' data
 
@@ -69,8 +65,7 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
 
 - **A tool that turns a skill into a workflow:** it adds the `mason-*` metadata (task,
   schedule, kind, what it produces) to a skill mason didn't write, so it runs as any other.
-  Better kept with mason's packs once they have their own repository than in the engine, which
-  should do one thing. Running a skill unchanged, with its declarations in the developer's
+  Better kept in mason-packs than in the engine, which should do one thing. Running a skill unchanged, with its declarations in the developer's
   settings ("adopted skills"), was dropped for this: a pack is how workflows are added.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file. Needs research first: whether the agent can renew its sign-in from the keyring without a

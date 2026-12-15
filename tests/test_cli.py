@@ -110,11 +110,6 @@ class CliTests(unittest.TestCase):
             result.stderr,
         )
 
-    def test_deps_commands_need_a_glob(self) -> None:
-        result = run('deps-diff', '--base', 'HEAD', cwd=self.tmp)
-        self.assertEqual(result.returncode, 1)
-        self.assertIn('give at least one --pip or --npm glob', result.stderr)
-
     def test_render_change_needs_its_own_run(self) -> None:
         other_run = make(RUN, id='20261112-080000-dependency-upgrades')
         result = run(
@@ -129,34 +124,6 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('but', result.stderr)
         self.assertIn('20261112-080000-dependency-upgrades', result.stderr)
-
-    def test_render_stopped(self) -> None:
-        alerts = [
-            {
-                'number': n,
-                'state': 'open',
-                'dependency': {'package': {'ecosystem': 'pip', 'name': name}},
-                'security_advisory': {'severity': severity},
-            }
-            for n, name, severity in ((7, 'pillow', 'high'), (12, 'Django', 'moderate'))
-        ]
-        pr_body = '\n'.join([embed_text(CHANGE), embed_text(FINDING)])
-        result = run(
-            'render-stopped',
-            str(self.write('run.json', RUN)),
-            '--pr',
-            '40',
-            '--pr-body',
-            str(self.write('body.md', pr_body)),
-            '--alerts',
-            str(self.write('alerts.json', [alerts])),
-            cwd=self.tmp,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('1 open alert is not covered by this PR', result.stdout)
-        self.assertIn('| Medium | #12 | `django` |', result.stdout)
-        # pillow's alert 7 is cited by the PR's finding, so it is covered.
-        self.assertNotIn('#7', result.stdout.split('<!--')[0])
 
     def test_review_requires_a_diff(self) -> None:
         review_file = self.write('r.json', REVIEW)

@@ -25,5 +25,8 @@ for variable, sub in (
 os.environ.pop('MASON_RESULTS_HOME', None)
 # Skills installed with --global live under HOME (~/.claude/skills), so HOME is the same directory.
 os.environ['HOME'] = str(HOME)
-# The workflows are whatever workflow skills are installed; in the tests, this checkout's.
-os.environ['MASON_SKILLS_PATH'] = str(ROOT / 'skills')
+# The workflows are whatever workflow skills are installed; in the tests, this checkout's, and
+# stand-ins for the packs' (tests/skills), whose metadata the tests rely on.
+os.environ['MASON_SKILLS_PATH'] = os.pathsep.join(
+    [str(ROOT / 'skills'), str(ROOT / 'tests' / 'skills')]
+)

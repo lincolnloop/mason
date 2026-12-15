@@ -4,8 +4,6 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mason_dependabot import render as dependency_render
-
 from artifacts import run
 
 from .fixtures import RUN, SHA_A, make
@@ -84,30 +82,6 @@ class StartTests(unittest.TestCase):
     def test_unattended_without_a_named_trigger(self) -> None:
         _, record = self.start({'MASON_UNATTENDED': '1'})
         self.assertEqual(record['started_by'], 'an unattended run')
-
-
-class NotCoveredTests(unittest.TestCase):
-    def test_alerts_the_open_pr_does_not_account_for(self) -> None:
-        alerts = [alert(1, 'qs', 'high'), alert(2, 'vite', 'critical'), alert(3, 'url', 'low')]
-        artifacts = [
-            {
-                'schema': 'change/2',
-                'dependabot': {
-                    'alerts': {'closed': [{'number': 1}], 'already_fixed': [], 'undecided': []}
-                },
-            },
-            {'schema': 'finding/2', 'source': {'refs': ['dependabot#3']}},
-        ]
-        self.assertEqual(
-            dependency_render.not_covered(alerts, artifacts),
-            [{'number': 2, 'package': 'vite', 'severity': 'critical'}],
-        )
-
-    def test_most_severe_first(self) -> None:
-        alerts = [alert(5, 'a', 'low'), alert(6, 'b', 'critical'), alert(4, 'c', 'moderate')]
-        self.assertEqual(
-            [a['number'] for a in dependency_render.not_covered(alerts, [])], [6, 4, 5]
-        )
 
 
 if __name__ == '__main__':

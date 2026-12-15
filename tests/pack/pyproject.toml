@@ -1,0 +1,20 @@
+# A pack for mason's own tests, installed in this checkout's environment only (the `dev` group
+# in mason's pyproject.toml), never with mason: the engine is tested against it rather than any
+# real pack, which live in their own repository.
+
+[project]
+name = 'mason-example-pack'
+version = '0'
+requires-python = '>=3.12'
+dependencies = []
+
+[project.entry-points.'mason.packs']
+example = 'mason_example:PACK'
+
+[build-system]
+requires = ['uv_build>=0.9.18,<0.10']
+build-backend = 'uv_build'
+
+[tool.uv.build-backend]
+module-name = 'mason_example'
+module-root = ''

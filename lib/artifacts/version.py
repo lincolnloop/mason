@@ -73,8 +73,42 @@ def source_url(
     return url.removeprefix('git+')
 
 
+def pack_source(direct_url: str | None, git: Git | None = None) -> tuple[str, str]:
+    """The repository a pack was installed from, and the pack's directory in it ('.' for its
+    root), from its distribution's `direct_url.json`: to clone when a retrospective proposes a
+    change to its skills. Installed from git, the URL it names; installed from a directory, the
+    origin of the git checkout the directory is in."""
+    try:
+        data = json.loads(direct_url) if direct_url else {}
+    except json.JSONDecodeError:
+        data = {}
+    url = data.get('url') if isinstance(data, dict) else None
+    if not isinstance(url, str) or not url:
+        raise VersionError(
+            'the pack was not installed from a repository, so a change to it has nowhere to go: '
+            "install it with `mason pack install 'git+<repository>#subdirectory=<pack>'`"
+        )
+    subdirectory = data.get('subdirectory') or '.'
+    if data.get('vcs_info'):
+        return url.removeprefix('git+'), subdirectory
+    if not url.startswith('file://'):
+        raise VersionError(f'the pack was installed from {url}, not a repository')
+    directory = Path(url.removeprefix('file://')) / ('' if subdirectory == '.' else subdirectory)
+    run = git or _git
+    try:
+        top = Path(run(directory, 'rev-parse', '--show-toplevel'))
+        origin = run(top, 'remote', 'get-url', 'origin')
+    except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError) as exc:
+        raise VersionError(
+            f'the pack was installed from {directory}, which is not a git checkout with an origin '
+            'remote, so a change to it has nowhere to go'
+        ) from exc
+    return origin, str(directory.resolve().relative_to(top.resolve())) or '.'
+
+
 def clone(url: str, directory: Path, run: Callable[..., object] = subprocess.run) -> None:
-    """Clone mason's repository, at its default branch, into `directory` (which must not exist)."""
+    """Clone a repository (mason's, or a pack's), at its default branch, into `directory`, which
+    must not exist."""
     if directory.exists():
         raise VersionError(f'{directory} already exists')
     try:

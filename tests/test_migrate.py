@@ -64,7 +64,9 @@ OLD_CHANGE = {
 class UpgradeTests(unittest.TestCase):
     def test_a_finding(self) -> None:
         new = migrate.upgrade(OLD_FINDING)
-        self.assertEqual(validate(new), [])
+        # The dependabot pack checks what is under its key: mason-packs tests that it accepts it.
+        package = {k: v for k, v in OLD_FINDING['dependency'].items() if k != 'tracked_by'}
+        self.assertEqual(new['dependabot'], package)
         self.assertEqual(new['schema'], 'finding/2')
         self.assertEqual(new['tracked_by'], 'https://github.com/example/project/issues/120')
         self.assertNotIn('tracked_by', new['dependabot'])
@@ -89,7 +91,8 @@ class UpgradeTests(unittest.TestCase):
 
     def test_a_change(self) -> None:
         new = migrate.upgrade(OLD_CHANGE)
-        self.assertEqual(validate(new), [])
+        self.assertEqual(new['schema'], 'change/2')
+        self.assertNotIn('alerts', new)
         self.assertEqual(new['success_signal']['kind'], 'dependabot.alerts_closed')
         self.assertEqual(new['dependabot'], {'alerts': OLD_CHANGE['alerts']})
         quiet = {**OLD_CHANGE['success_signal'], 'kind': 'sentry_quiet', 'refs': ['EX-1']}
@@ -143,7 +146,7 @@ class StoreTests(unittest.TestCase):
         self.assertIn('rewrote 4 artifacts in 3 files', report.render(False))
         self.assertEqual([a['schema'] for a in json.loads(findings.read_text())], ['finding/2'] * 2)
         for path in (change, older):
-            self.assertEqual(validate(json.loads(path.read_text())), [])
+            self.assertEqual(json.loads(path.read_text()), migrate.upgrade(OLD_CHANGE))
         self.assertEqual(meta.read_text(), before)
         self.assertEqual(list(self.root.rglob('.*.migrating')), [])
 

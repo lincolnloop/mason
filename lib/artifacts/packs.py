@@ -95,6 +95,8 @@ class Installed:
     packs: tuple[Pack, ...]
     # A pack that couldn't be loaded, and why: `mason doctor` reports it.
     problems: tuple[tuple[str, str], ...]
+    # Each loaded pack's distribution, by the pack's name: where it was installed from.
+    origins: Mapping[str, Any] = field(default_factory=dict)
 
 
 def _directories() -> list[Path]:
@@ -124,7 +126,7 @@ def installed() -> Installed:
         if point.name not in points or _separate(point, directories):
             points[point.name] = point
     engine = version.package_version()
-    found, problems = [], []
+    found, problems, origins = [], [], {}
     for point in sorted(points.values(), key=lambda p: p.name):
         try:
             pack = point.load()
@@ -140,7 +142,13 @@ def installed() -> Installed:
             )
             continue
         found.append(pack)
-    return Installed(tuple(found), tuple(problems))
+        origins[pack.name] = point.dist
+    return Installed(tuple(found), tuple(problems), origins)
+
+
+def shipping(workflow: str) -> Pack | None:
+    """The installed pack that ships a workflow's skill, or None (mason's own, or no pack's)."""
+    return next((pack for pack in installed().packs if workflow in pack.skills), None)
 
 
 def validators() -> dict[str, Validator]:

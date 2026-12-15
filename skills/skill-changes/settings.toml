@@ -1,5 +1,4 @@
-# This workflow's settings, in [skill-changes] of a project's settings file (see
-# ../dependency-upgrades/settings.toml for the format).
+# This workflow's settings, in [skill-changes] of a project's settings file.
 
 # How many days after the merge the next retrospective should show the change worked.
 [check_after_days]
@@ -7,8 +6,8 @@ type = 'int'
 required = true
 default = 30
 
-# Where the change is published: the pull request to mason's repository, opened from the branch
-# this run pushed there.
+# Where the change is published: the pull request to the skills' repository, opened from the
+# branch this run pushed there.
 [publish]
 type = 'targets'
 required = true

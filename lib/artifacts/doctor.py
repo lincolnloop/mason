@@ -13,6 +13,7 @@ import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
 from . import skills
@@ -257,10 +258,16 @@ def check_store(pending: int) -> list[Check]:
 
 
 def check_skills(
-    found: Sequence[skills.Skill], engine: str, workflow: str | None = None
+    found: Sequence[skills.Skill],
+    engine: str,
+    workflow: str | None = None,
+    unreadable: Sequence[tuple[Path, str]] = (),
 ) -> list[Check]:
-    """Each installed workflow skill, and whether it works with this mason (`engine`)."""
-    if not found:
+    """Each installed workflow skill, and whether it works with this mason (`engine`); and each
+    that can't be read."""
+    broken = [Check(f'skill {path.parent.name}', FAIL, f'{problem}, in {path.parent.parent}')
+              for path, problem in unreadable]  # fmt: skip
+    if not found and not broken:
         return [
             Check(
                 'skills',
@@ -268,7 +275,7 @@ def check_skills(
                 'no workflow skills installed: `mason skills install <org>/mason@<tag>`',
             )
         ]
-    checks = []
+    checks = broken
     for skill in found:
         problem = skill.problem(engine)
         detail = problem or f'{skill.version or "no version"}, in {skill.path.parent.parent}'

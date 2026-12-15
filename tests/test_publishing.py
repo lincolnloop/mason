@@ -17,7 +17,6 @@ from artifacts import cli, doctor, paths, posts, project, results, run, schedule
 
 from . import ROOT
 from .fixtures import SHA_A
-from .test_assessment import ALERTS, FINDINGS, alert, build, finding
 
 REPO = 'example/project'
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -70,22 +69,18 @@ class TargetTests(unittest.TestCase):
         self.assertTrue(skills._is('targets', {'issue': 'manual'}))
         self.assertTrue(skills._is('targets', ['issue']))
         self.assertFalse(skills._is('targets', {'issue': 'never'}))
-        errors = project.check(
-            {'version': 1, 'dependency-assessment': {'publish': {'x': 'manual'}}}
-        )
-        self.assertTrue(
-            any(e.startswith('$.dependency-assessment.publish.x') for e in errors), errors
-        )
+        errors = project.check({'version': 1, 'example-report': {'publish': {'x': 'manual'}}})
+        self.assertTrue(any(e.startswith('$.example-report.publish.x') for e in errors), errors)
         self.assertEqual(
             project.check(
-                {'version': 1, 'dependency-assessment': {'publish': {'issue': 'monthly day 1'}}}
+                {'version': 1, 'example-report': {'publish': {'issue': 'monthly day 1'}}}
             ),
             [],
         )
 
 
 class Store(unittest.TestCase):
-    workflow = 'dependency-assessment'
+    workflow = 'example-report'
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -123,15 +118,18 @@ class Store(unittest.TestCase):
         path.write_text(f'version = 1\n{text}', encoding='utf-8')
 
 
+def build(**counts: int) -> dict:
+    """A `tally/1`, the test pack's schema, whose pack says what changed between two."""
+    return {
+        'schema': 'tally/1',
+        'project': REPO,
+        'produced_by': {'skill': 'example-report', 'automation_sha': SHA_A},
+        'counts': counts or {'open': 3, 'closed': 1},
+    }
+
+
 def later_assessment() -> dict:
-    findings = [
-        finding('dependabot-2026-11-pillow', 'pillow', [1, 2], 'blocked'),
-        FINDINGS[1],
-        finding('dependabot-2026-11-qs', 'qs', [5], 'easy'),
-    ]
-    return build(
-        alerts=[*ALERTS[:3], alert(5, 'qs', 'medium')], findings=findings, already_fixed=()
-    )
+    return build(open=4, closed=1)
 
 
 class FakeGh:
@@ -173,7 +171,7 @@ class ChangesTests(Store):
         results.publish(latest, 'issue', gh)
         # Rendered from the copy's version (19 November), not the run's comment.
         self.assertEqual(len(gh.comments), 1)
-        self.assertIn('1 new alert', gh.comments[0])
+        self.assertIn('- open: 3 → 4', gh.comments[0])
         self.assertNotIn('saved comment', gh.comments[0])
         self.assertIn(('issue', 'edit'), [c[:2] for c in gh.calls])
 
@@ -201,7 +199,7 @@ class ChangesTests(Store):
         (body,) = sent
         self.assertTrue(body.startswith('# Assessment\n'))
         self.assertEqual(posts.referenced(body), (self.workflow, '2026-11', result.meta['run']))
-        (held,) = posts.of({'body': body, 'artifacts': posts.artifacts(REPO, body)}, 'assessment/1')
+        (held,) = posts.of({'body': body, 'artifacts': posts.artifacts(REPO, body)}, 'tally/1')
         self.assertEqual(held, build())
 
     def test_a_copy_already_of_this_version_is_left_alone(self) -> None:

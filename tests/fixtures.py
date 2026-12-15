@@ -1,6 +1,7 @@
 """Minimal valid artifacts. Tests copy one and break a single field."""
 
 import copy
+import json
 from typing import Any
 
 SHA_A = 'a' * 40
@@ -30,12 +31,12 @@ FINDING: dict[str, Any] = {
     'id': 'dependabot-2026-11-pillow',
     'fingerprint': 'deps/pip/pillow',
     'source': {'process': 'dependency-upgrades', 'refs': ['dependabot#7']},
-    'kind': 'dependabot.upgrade',
+    'kind': 'example.upgrade',
     'title': 'Pillow 12.0.0 has a fixed vulnerability',
     'claim': 'Pillow 12.1.1 fixes the advisory, and nothing pins it below that.',
     'severity': 'important',
     'evidence': [{'ref': 'requirements/base.txt', 'note': 'pillow==12.0.0', 'status': 'verified'}],
-    'dependabot': DEPENDENCY,
+    'example': DEPENDENCY,
 }
 
 RUN: dict[str, Any] = {
@@ -59,7 +60,7 @@ CHANGE: dict[str, Any] = {
     'verified': [{'check': 'make test', 'result': 'pass'}],
     'not_verified': [],
     'success_signal': {
-        'kind': 'dependabot.alerts_closed',
+        'kind': 'example.closed',
         'refs': ['dependabot#7'],
         'check_after_days': 1,
         'description': 'Dependabot closes alert 7',
@@ -128,3 +129,34 @@ def make(base: dict[str, Any], **changes: Any) -> dict[str, Any]:
 def review_with(**finding_changes: Any) -> dict[str, Any]:
     """REVIEW with its single finding changed."""
     return make(REVIEW, findings=[make(REVIEW_FINDING, **finding_changes)])
+
+
+class FakeGh:
+    """GitHub Discussions, faked: answers `gh api graphql` by query, and records what was sent."""
+
+    def __init__(self, categories: list[str], found: list[dict], enabled: bool = True) -> None:
+        self.categories, self.found, self.enabled = categories, found, enabled
+        self.created: dict[str, str] | None = None
+
+    def __call__(self, *args: str) -> str:
+        fields = dict(arg.split('=', 1) for arg in args if '=' in arg)
+        query = fields['query']
+        if 'createDiscussion' in query:
+            self.created = fields
+            return json.dumps(
+                {'data': {'createDiscussion': {'discussion': {'url': 'https://x/d/9'}}}}
+            )
+        if 'search(' in query:
+            return json.dumps({'data': {'search': {'nodes': self.found}}})
+        nodes = [{'id': f'C{i}', 'name': name} for i, name in enumerate(self.categories)]
+        return json.dumps(
+            {
+                'data': {
+                    'repository': {
+                        'id': 'R1',
+                        'hasDiscussionsEnabled': self.enabled,
+                        'discussionCategories': {'nodes': nodes},
+                    }
+                }
+            }
+        )

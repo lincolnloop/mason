@@ -94,9 +94,14 @@ def main(argv: list[str] | None = None) -> int:
 
     cmd = commands.add_parser(
         'source',
-        help="clone mason's own repository, at its default branch, to propose a change to it",
+        help="clone mason's repository, or the repository of the pack a workflow comes from, at "
+        'its default branch, to propose a change to it',
     )
     cmd.add_argument('directory', type=Path, help='where to clone it; must not exist')
+    cmd.add_argument(
+        '--workflow',
+        help="the repository its skill comes from: its pack's, or mason's for mason's own",
+    )
 
     cmd = commands.add_parser(
         'schema', help="print a schema's page: what each field of an artifact means"
@@ -241,7 +246,9 @@ def main(argv: list[str] | None = None) -> int:
         'install',
         help="install skills for mason's sessions only, or for every session with --global",
     )
-    sub.add_argument('source', help='e.g. <org>/mason@<tag>, or a path to a mason checkout')
+    sub.add_argument(
+        'source', help="e.g. <org>/mason@<tag>, a pack's directory in a repository, or a path"
+    )
     sub.add_argument(
         '--global',
         dest='everywhere',
@@ -607,12 +614,19 @@ def _migrate(args: argparse.Namespace) -> str:
 
 
 def _source(args: argparse.Namespace) -> str:
+    pack = packs.shipping(args.workflow) if args.workflow else None
     try:
-        url = version.source_url()
+        if pack is None:
+            url, path = version.source_url(), '.'
+        else:
+            origin = packs.installed().origins.get(pack.name)
+            text = origin.read_text('direct_url.json') if origin is not None else None
+            url, path = version.pack_source(text)
         version.clone(url, args.directory)
     except version.VersionError as exc:
         raise Refused(str(exc)) from exc
-    return json.dumps({'dir': str(args.directory), 'url': url}, indent=2) + '\n'
+    # `path`: the directory, in the clone, of the pack the workflow comes from.
+    return json.dumps({'dir': str(args.directory), 'url': url, 'path': path}, indent=2) + '\n'
 
 
 SCHEMA_PAGES = Path(__file__).resolve().parent / 'schemas'
@@ -736,11 +750,9 @@ def _doctor(args: argparse.Namespace) -> str:
     except ValueError as exc:
         raise Refused(str(exc)) from exc
     checks = doctor.run_checks(tokens, dict(os.environ), args.unattended)
-    try:
-        found = skills.installed()
-    except skills.SkillError as exc:
-        raise Refused(str(exc)) from exc
-    checks += doctor.check_skills(found, version.package_version(), args.workflow)
+    checks += doctor.check_skills(
+        skills.installed(), version.package_version(), args.workflow, skills.unreadable()
+    )
     checks += doctor.check_store(migrate.pending())
     checks += doctor.check_packs(
         packs.installed(), version.package_version(), getattr(args, 'pack_problems', ())

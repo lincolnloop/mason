@@ -102,7 +102,7 @@ choices = ['none', 'suggestions', 'all']
 ```
 
 - **A workflow that keeps a result declares `publish`,** of type `targets` (§8), or its skill is
-  refused. The targets are explained once, in `skills/dependency-upgrades/settings.toml`.
+  refused. The format and the targets are explained once, in `packs.md` §7.1.
 - **The engine keeps only its own sections** (`workflows`, `skills`, `project`, `repo`, `limits`,
   `verify`, `grants`, `categories`, `credentials`, `sandbox`, `schedule`) and the detectors. A
   setting the repository can tell names its detector (`project.DETECTORS`) rather than shipping
@@ -542,8 +542,9 @@ metadata:
   mason-approval: 'each'                          # the default; or 'none'
 ```
 
-`dependency-upgrades` declares `'dependency-assessment: dependabot.upgrade'` with
-`mason-approval: 'none'`: the assessment's classification is the measure, so every such finding in the
+`'*: skill_change'` acts on that kind from any workflow's results, as `skill-changes` does, so a
+pack added later needs no change to it. `dependency-upgrades` declares `'dependency-assessment:
+dependabot.upgrade'` with `mason-approval: 'none'`: the assessment's classification is the measure, so every such finding in the
 latest assessment is its to act on, unless a person dismissed it.
 
 - **`mason inbox` lists each finding waiting for a decision,** under its address,
@@ -730,6 +731,9 @@ metadata:
 
 ## 12. The workflows
 
+mason's own are `skill-changes` and `assessment`; the rest are in the packs in mason-packs:
+`dependabot`, `code-review` and `sentry` (`packaging.md` §4.5).
+
 | Workflow | Finds or changes | Its result | Published to, by default | Acts on |
 |---|---|---|---|---|
 | `dependency-assessment` | finds | `assessment/1`, findings | `issue` | |
@@ -742,11 +746,11 @@ metadata:
 | `sentry-errors` | finds | findings, the events read | `issue` | |
 | `sentry-fixes` | changes | `change/2`, finding | `pull-request` | `code_fix` findings a person approved |
 | `sentry-retrospective` | finds | `sentry-outcomes/2`, findings | `issue` | |
-| `skill-changes` | changes | `change/2`, findings | `pull-request` (mason's repository) | `skill_change` findings a person approved |
+| `skill-changes` | changes | `change/2`, findings | `pull-request` (the repository the skills come from) | `skill_change` findings a person approved, from any workflow (`*`) |
 | `assessment` | finds | a note | (none: `mason publish notes/<key>`) | a brief, or a finding to investigate |
 
-`design.md` §4 describes the steps and hand-offs between them, and `method.md` the checks behind
-each.
+`design.md` §4 describes the steps and hand-offs between them, and each pack's `method.md` the
+checks behind its workflows.
 
 ### 12.1 Sentry: triage, then fixes
 
@@ -781,12 +785,13 @@ collects what happened over a period, and the skill judges it.
 
 - **A retrospective proposes changes to the skill it studies as `skill_change` findings** in its
   report, saying exactly what to change, and lists the command that approves each.
-- **`skill-changes` makes the approved ones** (`mason-acts-on: 'dependency-retrospective,
-  code-review-retrospective, sentry-retrospective: skill_change'`, approval `each`): one
-  retrospective's approved findings per run, in a clone of mason's repository (`mason source`),
-  one commit each, with mason's checks passing. Its change names mason's repository as its
-  `project`, so the `pull-request` target opens the pull request there, without the project's
-  label.
+- **`skill-changes` makes the approved ones** (`mason-acts-on: '*: skill_change'`, approval
+  `each`): one retrospective's approved findings per run, in a clone of the repository its skills
+  come from (`mason source --workflow <retrospective>`: the repository the pack was installed
+  from, found in its package's record, with the pack's directory in it; mason's own for mason's
+  skills), one commit each, with that repository's checks passing. Its change names the
+  repository as its `project`, so the `pull-request` target opens the pull request there,
+  without the project's label.
 - **A project rule a retrospective proposes stays a proposal** in the report, for a person to
   make: it changes the project's own conventions.
 
@@ -820,10 +825,10 @@ collects what happened over a period, and the skill judges it.
    from a retrospective rests on its evidence and on judgement, with no measure that says it is
    safe, so it is approved like any other finding. The retrospectives used to open pull requests
    to mason's repository themselves.
-9. **mason never upgrades a stored file silently before using it.** A major release of mason may
-   say results kept by the previous one are no longer compatible, as semantic versioning allows;
-   a separate import or migration tool, distributed with mason but not part of its day-to-day
-   running, brings older results forward where that is possible.
+9. **mason never upgrades a stored file silently before using it.** A release that changes a
+   format mason keeps says so, and `mason migrate` brings older results forward (§7.6), run once
+   by the developer; nothing reads the old format in the meantime. A post made before is read
+   through the same migration, since it can't be rewritten.
 10. **mason is a developer's tool, not a team's.** Notes and results are shared by publishing
     them, not through a shared store.
 11. **State across machines is not mason's concern.** The ledger and the store are local; a

@@ -30,7 +30,7 @@ def bug(number: int, **changes: object) -> dict:
         'source': {'process': 'triage', 'refs': [f'EX-{number}']},
         'kind': 'code_fix',
         'title': f'Bug {number}',
-        'dependabot': ...,
+        'example': ...,
     }
     return make(FINDING, **{**base, **changes})
 
@@ -77,7 +77,7 @@ class DeclarationTests(unittest.TestCase):
         )
         self.assertEqual(spec.approval, 'each')
         spec = self.read(
-            "  mason-acts-on: 'a: dependabot.upgrade'\n  mason-approval: 'none'\n"
+            "  mason-acts-on: 'a: example.upgrade'\n  mason-approval: 'none'\n"
         ).workflow
         self.assertEqual(spec.approval, 'none')
         fixes = skills.resolve('sentry-fixes').workflow
@@ -89,16 +89,22 @@ class DeclarationTests(unittest.TestCase):
         changes = skills.resolve('skill-changes').workflow
         self.assertEqual(
             (changes.acts_on, changes.acts_on_kinds, changes.approval),
-            (
-                ('dependency-retrospective', 'code-review-retrospective', 'sentry-retrospective'),
-                ('skill_change',),
-                'each',
-            ),
+            (('*',), ('skill_change',), 'each'),
         )
+        # Every workflow's skill changes, a pack's added later included; it reads none first.
+        self.assertTrue(changes.acts_on_workflow('dependency-retrospective'))
+        self.assertTrue(changes.acts_on_workflow('a-pack-added-later'))
+        self.assertEqual(changes.reads, ())
+        for text, message in (
+            ("'*, a: skill_change'", 'stands alone'),
+            ("'a b: code_fix'", 'not a workflow name'),
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(skills.SkillError, message):
+                self.read(f'  mason-acts-on: {text}\n')
         upgrades = skills.resolve('dependency-upgrades').workflow
         self.assertEqual(
             (upgrades.acts_on, upgrades.acts_on_kinds, upgrades.approval),
-            (('dependency-assessment',), ('dependabot.upgrade',), 'none'),
+            (('dependency-assessment',), ('example.upgrade',), 'none'),
         )
 
     def test_malformed(self) -> None:
@@ -134,25 +140,36 @@ class DecisionTests(Store):
         self.assertEqual(len(approvals.actionable(REPO, 'fixer', FIXER)), 1)
 
     def test_the_assessments_major_upgrades_wait_for_approval(self) -> None:
-        skill = skills.read(ROOT / 'skills' / 'dependency-major-upgrades' / 'SKILL.md')
+        skill = skills.read(ROOT / 'tests' / 'skills' / 'dependency-major-upgrades' / 'SKILL.md')
         spec = skill.workflow
         self.assertEqual(spec.reads, ('dependency-assessment',))
-        major = {**FINDING['dependabot'], 'classification': 'major'}
-        upgrade = make(FINDING, id='django', fingerprint='deps/pip/django', kind='dependabot.major_upgrade',
-                       dependabot=major, tracked_by=None)  # fmt: skip
+        major = {**FINDING['example'], 'classification': 'major'}
+        upgrade = make(FINDING, id='django', fingerprint='deps/pip/django', kind='example.major_upgrade',
+                       example=major, tracked_by=None)  # fmt: skip
         self.save('dependency-assessment', '2026-12', [upgrade, make(FINDING, id='easy')])
         (waiting,) = approvals.waiting(REPO, 'dependency-major-upgrades', spec)
         self.assertEqual(waiting.ref, 'dependency-assessment/2026-12#django')
 
+    def test_skill_changes_from_any_workflow(self) -> None:
+        spec = skills.resolve('skill-changes').workflow
+        lesson = bug(1, kind='skill_change', fingerprint='skills/x/lesson')
+        self.save('a-pack-added-later', '2026-11', [lesson, bug(2)])
+        self.save('sentry-retrospective', '2026-11', [bug(3, kind='skill_change')])
+        waiting = approvals.waiting(REPO, 'skill-changes', spec)
+        self.assertEqual(
+            sorted(c.ref for c in waiting),
+            ['a-pack-added-later/2026-11#triage-1', 'sentry-retrospective/2026-11#triage-3'],
+        )
+
     def test_critical_findings_only_a_person_deals_with(self) -> None:
         triage_spec = skills.Workflow(task='Triage', produces=('finding/2',))
         enabled = {'triage': triage_spec, 'fixer': FIXER}
-        tracked = {**FINDING['dependabot'], 'classification': 'blocked'}
+        tracked = {**FINDING['example'], 'classification': 'blocked'}
         triage = self.save('triage', 'production-2026-12-01', [
             bug(1, kind='investigate', severity='critical'),
             bug(2, kind='investigate'),  # not critical
             bug(3, severity='critical'),  # code_fix: the fixer acts on it, once approved
-            bug(4, kind='investigate', severity='critical', dependabot=tracked,
+            bug(4, kind='investigate', severity='critical', example=tracked,
                 tracked_by='https://x'),
             bug(5, kind='external', severity='critical'),  # waiting on others
         ])  # fmt: skip
@@ -340,7 +357,7 @@ class ProjectTests(Store):
         skill.parent.mkdir()
         skill.write_text(
             "---\nname: upgrader\nmetadata:\n  mason-requires: '>=0.7'\n"
-            "  mason-task: 'Upgrade'\n  mason-acts-on: 'triage: dependabot.upgrade'\n"
+            "  mason-task: 'Upgrade'\n  mason-acts-on: 'triage: example.upgrade'\n"
             "  mason-approval: 'none'\n---\n"
         )
         paths.settings(REPO).write_text(
@@ -348,7 +365,7 @@ class ProjectTests(Store):
             f"[skills]\nfixer = '{self.tmp / 'fixer'}'\nupgrader = '{skill.parent}'\n",
             encoding='utf-8',
         )
-        upgrade = bug(2, kind='dependabot.upgrade', dependabot=FINDING['dependabot'])
+        upgrade = bug(2, kind='example.upgrade', example=FINDING['example'])
         latest = self.save('triage', 'production-2026-12-02', [upgrade])
         ref = 'triage/production-2026-12-02#triage-2'
         approved = self.mason('approve', ref, '--project', REPO, '--yes')

@@ -47,6 +47,8 @@ from . import finding, paths, schedules, targets, version
 
 INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
+# `mason-acts-on: '*: skill_change'`: findings of that kind from any workflow.
+ANY = '*'
 PACK_KIND = re.compile(r'^[a-z0-9][a-z0-9-]*\.[a-z0-9_]+$')
 # A label results are listed under: never part of where they are kept (docs/workflows.md §7.4).
 CATEGORY = re.compile(r'^[a-z][a-z0-9-]*$')
@@ -176,9 +178,9 @@ class Workflow:
     category: str | None = None
     # Whether it works from the developer's brief, given with --brief or --brief-file.
     needs_brief: bool = False
-    # A change workflow: the workflows whose results it acts on, the kinds of finding in them,
-    # and whether a person approves each finding ('each') or the result's own classification is
-    # the measure ('none'). See approvals.py.
+    # A change workflow: the workflows whose results it acts on (ANY for every workflow), the
+    # kinds of finding in them, and whether a person approves each finding ('each') or the
+    # result's own classification is the measure ('none'). See approvals.py.
     acts_on: tuple[str, ...] = ()
     acts_on_kinds: tuple[str, ...] = ()
     approval: str = 'each'
@@ -192,7 +194,11 @@ class Workflow:
         reads. `mason run-due` runs it after them when they are due together. How many results
         it reads (the latest, a period's) is the skill's `mason results get`."""
         found = [*self.acts_on, *((self.consumes,) if self.consumes else ()), *self.reads_also]
-        return tuple(dict.fromkeys(found))
+        return tuple(n for n in dict.fromkeys(found) if n != ANY)
+
+    def acts_on_workflow(self, workflow: str) -> bool:
+        """Whether it acts on findings from this workflow's results."""
+        return ANY in self.acts_on or workflow in self.acts_on
 
 
 def directories(env: Mapping[str, str] | None = None) -> list[Path]:
@@ -304,9 +310,9 @@ class Skill:
         except SkillError as exc:
             return str(exc)
         return (
-            f'needs mason {self.requires}, and this is mason {engine}: install mason and its '
-            'skills from the same release tag (`uv tool install …@<tag>`, '
-            '`mason skills install …@<tag>`)'
+            f'needs mason {self.requires}, and this is mason {engine}: install the skill again '
+            'from the release of mason or of its pack that works with this one (`mason skills '
+            'install <source>@<tag>`)'
         )
 
 
@@ -422,7 +428,9 @@ def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     hint = "e.g. 'triage: code_fix'"
     if not colon or not names or not wanted:
         raise SkillError(f'mason-acts-on: <workflow>[, ...]: <finding kind>[, ...] ({hint})')
-    if bad := [n for n in names if not WORKFLOW_NAME.fullmatch(n)]:
+    if ANY in names and len(names) > 1:
+        raise SkillError(f'mason-acts-on: {ANY} is every workflow, so it stands alone')
+    if bad := [n for n in names if n != ANY and not WORKFLOW_NAME.fullmatch(n)]:
         raise SkillError(f'mason-acts-on: {", ".join(bad)} is not a workflow name')
     # mason's kinds, or a pack's, `<pack>.<kind>`: whether the pack is installed is for doctor.
     if bad := [k for k in wanted if k not in finding.KINDS and not PACK_KIND.fullmatch(k)]:
@@ -434,21 +442,33 @@ def _acts_on(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
 
 
 def installed(env: Mapping[str, str] | None = None) -> list[Skill]:
-    """Every installed copy of a workflow skill, in the order `directories` searches."""
-    found = []
+    """Every installed copy of a workflow skill, in the order `directories` searches: those
+    that can be read (`unreadable` lists the others)."""
+    return _scan(env)[0]
+
+
+def unreadable(env: Mapping[str, str] | None = None) -> list[tuple[Path, str]]:
+    """Each installed workflow skill that can't be read, and why: one for another mason, say,
+    left installed beside this one. It is skipped, not fatal: `mason doctor` reports it, and a
+    run of that workflow is refused, naming it."""
+    return _scan(env)[1]
+
+
+def _scan(env: Mapping[str, str] | None) -> tuple[list[Skill], list[tuple[Path, str]]]:
+    found, problems = [], []
     for directory in directories(env):
         for path in sorted(directory.glob('*/SKILL.md')):
             try:
                 skill = read(path)
-            except SkillError:
+            except SkillError as exc:
                 # Other skills live beside mason's, in YAML this reader doesn't need to follow.
                 # Only a skill that declares itself a workflow must be readable.
                 if 'mason-task' in path.read_text(encoding='utf-8', errors='replace'):
-                    raise
+                    problems.append((path, str(exc).removeprefix(f'{path}: ')))
                 continue
             if skill.workflow is not None:
                 found.append(skill)
-    return found
+    return found, problems
 
 
 def workflows(env: Mapping[str, str] | None = None) -> dict[str, Workflow]:
@@ -496,7 +516,12 @@ def resolve(
         if skill.workflow is None and name in workflows(env):
             raise SkillError(f'[skills] {name}: {path} declares no mason-task, so is no workflow')
         return skill
-    return find(name, env) or _any(name, env)
+    found = find(name, env) or _any(name, env)
+    if found is None:
+        for path, problem in unreadable(env):
+            if path.parent.name == name:
+                raise SkillError(f'{path}: {problem}')
+    return found
 
 
 def _any(name: str, env: Mapping[str, str] | None) -> Skill | None:

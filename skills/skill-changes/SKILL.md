@@ -1,7 +1,7 @@
 ---
 name: skill-changes
-description: 'This skill should be used when asked to "run the skill changes", "propose the approved skill changes", "make the skill change I approved" or "open the retrospective''s skill PR" for a project, interactively or unattended (from a scheduler or another agent). It takes the skill_change findings a person approved, one by one, from the project''s retrospectives (dependency, code review, Sentry), kept in mason, makes exactly the changes they describe in a clone of mason''s repository, runs its checks, and keeps the change for mason to open as a pull request there. It never changes anything nobody approved.'
-version: 1.0.0
+description: 'This skill should be used when asked to "run the skill changes", "propose the approved skill changes", "make the skill change I approved" or "open the retrospective''s skill PR" for a project, interactively or unattended (from a scheduler or another agent). It takes the skill_change findings a person approved, one by one, from the project''s retrospectives, kept in mason, makes exactly the changes they describe in a clone of the repository the skills come from (a pack''s, or mason''s), runs its checks, and keeps the change for mason to open as a pull request there. It never changes anything nobody approved.'
+version: 1.1.0
 metadata:
   mason-requires: '>=0.9,<0.10'
   mason-task: 'Run the skill changes for this project'
@@ -9,14 +9,14 @@ metadata:
   mason-kind: 'check'
   mason-produces: 'change/2, finding/2'
   mason-category: 'skills'
-  mason-acts-on: 'dependency-retrospective, code-review-retrospective, sentry-retrospective: skill_change'
+  mason-acts-on: '*: skill_change'
   mason-approval: 'each'
   mason-tools: 'Bash(uv run --locked python -m unittest *), Bash(ruff *)'
 ---
 
 # Skill changes
 
-Proposes changes to mason's own skills, as one pull request to mason's repository. The
+Proposes changes to the workflow skills, as one pull request to the repository they come from. The
 retrospectives find what the skills got wrong, and record each lesson as a `skill_change`
 finding in their report; a person reads the report and approves each finding they agree with
 (`mason approve <retrospective>/<key>#<id>`). This skill makes those changes, and nothing else:
@@ -24,8 +24,9 @@ a retrospective's lesson rests on its evidence and a person's judgement, not on 
 says it is safe (`docs/workflows.md` §1).
 
 **The change is this workflow's result:** mason keeps it and publishes it as the pull request,
-in mason's repository (`[skill-changes] publish`, `pull-request`), as it publishes every
-workflow's result. A person merges it, or not.
+in the repository the skills come from (`[skill-changes] publish`, `pull-request`): the
+repository of the pack that ships the retrospective, such as mason-packs, or mason's for its own
+skills. A person merges it, or not.
 
 **Paths.** `mason` is mason's command line, on the PATH (`mason doctor` checks it), and `mason
 schema <name>` prints what each field of a schema means. `$PROJECT` is the project root: the
@@ -45,8 +46,8 @@ one.
 
 | Action | Level |
 |---|---|
-| Read the approved findings, and mason's repository | Unattended |
-| Change the skills the approved findings name, run mason's checks, push the branch to mason's repository | Unattended, for approved findings: the PR is a proposal |
+| Read the approved findings, and the skills' repository | Unattended |
+| Change the skills the approved findings name, run the repository's checks, push the branch there | Unattended, for approved findings: the PR is a proposal |
 | Leave the change for mason to keep and publish as the PR | Unattended |
 | Change anything an approved finding doesn't describe | Never |
 | Change the project, or merge anything | Never |
@@ -75,21 +76,23 @@ lessons, so a reviewer can read them against one report. Write each to
 
 ## Step 3: Make the changes
 
-1. Clone mason's repository, at its default branch: `mason source $RUN/hub`. It prints the
-   repository's `url`. If it refuses (mason has nowhere a change can go), say so, and end the
-   run `failed`: the approved findings stay approved until a run can act on them.
+1. Clone the repository the retrospective's skills come from, at its default branch:
+   `mason source $RUN/hub --workflow <the retrospective>`. It prints the repository's `url`, and
+   `path`, the pack's directory in it (`.` for mason's own skills). If it refuses (the pack was
+   installed from somewhere a change can't go), say so, and end the run `failed`: the approved
+   findings stay approved until a run can act on them.
 2. Make a branch there named after the run's `branch`: `git -C $RUN/hub switch -c <branch>`.
-3. Make each change the findings describe, in the files they name, and nothing else. Bump the
-   minor `version` of each skill changed.
-4. Run mason's checks there, in `$RUN/hub`: `uv run --locked python -m unittest discover -s tests -t .`
-   and `ruff check . && ruff format --check .`. They must pass. If a change can't be made so
-   they do, leave it out, and say why in the report.
+3. Make each change the findings describe, in the files they name (under `path`), and nothing
+   else. Bump the minor `version` of each skill changed.
+4. Run the repository's checks there, as its `AGENTS.md` (or README) gives them: its tests and
+   its linters. They must pass. If a change can't be made so they do, leave it out, and say why
+   in the report.
 5. Commit, one commit per finding, saying why. Push: `git -C $RUN/hub push -u origin HEAD`.
 
 ## Step 4: Keep the change, and open the pull request
 
 Write `$RUN/change.json` (`change/2`):
-- `project` is mason's repository (`owner/name`, from the `url`); `run` is the run's id;
+- `project` is the skills' repository (`owner/name`, from the `url`); `run` is the run's id;
   `branch` is the branch you pushed, and `head_sha` its commit;
 - `findings` are the ids of the findings made;
 - `success_signal` is `manual`, describing what the next retrospective should no longer show,
@@ -118,7 +121,7 @@ and keep and publish it now: the findings were approved, and the PR is a proposa
 mason keep $RUN --publish
 ```
 
-mason opens the PR in mason's repository, from `change.branch`, and prints its link.
+mason opens the PR in the skills' repository, from `change.branch`, and prints its link.
 
 ## Step 5: Report, release the lock
 
@@ -131,6 +134,6 @@ release $PROJECT skill-changes`.
 ## Do not
 
 - Make a change no approved finding describes, or widen one beyond what it says.
-- Change the project, or anything in mason's repository but the skills and docs the findings
-  name.
+- Change the project, or anything in the skills' repository but the skills and docs the
+  findings name.
 - Merge the PR.

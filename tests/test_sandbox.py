@@ -89,7 +89,8 @@ class SessionTests(unittest.TestCase):
         )
 
     def test_every_workflow_skill_reads_others_text_as_data(self) -> None:
-        for name in skills.workflows():
+        # mason's own; mason-packs checks its packs' skills the same way.
+        for name in (n for n in skills.workflows() if (ROOT / 'skills' / n).is_dir()):
             with self.subTest(skill=name):
                 text = (ROOT / 'skills' / name / 'SKILL.md').read_text()
                 self.assertRegex(text, r'(as data|are data|is data)')
