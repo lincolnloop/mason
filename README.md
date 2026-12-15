@@ -21,7 +21,8 @@ Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 | Workflow | Source | Output |
 |---|---|---|
 | `dependency-assessment` | Dependabot alerts, against what the main branch installs | the month's assessment issue: every open alert classified (easy, major, blocked, end-of-life, no fix), with a finding per package. Each run replaces the body and comments on what changed, so it can run as often as wanted |
-| `dependency-upgrades` | the latest assessment, from mason's store | one change applying the easy findings, one commit per package, with derived package and alert tables, which mason opens as a PR. It refuses an assessment that misses an open alert, and never merges: the PR is the hand-off |
+| `dependency-upgrades` | the latest assessment, from mason's store | one change applying the easy findings, one commit per package, with derived package and alert tables, which mason opens as a PR. Alerts opened since the assessment are listed as awaiting assessment. It never merges: the PR is the hand-off |
+| `dependency-major-upgrades` | the major upgrades you approved, one by one (`mason approve`): a major bump or a move off an end-of-life line for a critical or high alert | one PR per run making one upgrade, with the code changes its breaking changes need, that refers to the assessment. It never makes an upgrade nobody approved |
 | `code-review` | a pull request | one consolidated review, which mason posts as a comment, with its findings; follow-ups report what happened to each earlier finding |
 | `code-review-retrospective` | what happened to the review findings over a period | a report issue: which categories people act on; review-skill changes proposed as findings, for you to approve; proposed rules for the project |
 | `sentry-errors` | one environment's unresolved Sentry issues | a triage issue of the run's new findings, each with a verdict: fixable, needs analysis, or not ours. It changes no code |

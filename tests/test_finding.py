@@ -70,6 +70,23 @@ class FindingTests(unittest.TestCase):
         )
         self.assertEqual(errors_for(make(FINDING, kind='investigate', dependency=dependency)), [])
 
+    def test_a_major_upgrade_is_a_major_bump_or_an_eol_line_with_a_target(self) -> None:
+        major = {**DEPENDENCY, 'classification': 'major', 'tracked_by': None}
+        eol = {**DEPENDENCY, 'classification': 'eol', 'tracked_by': None}
+        for dependency in (major, eol):
+            with self.subTest(dependency=dependency['classification']):
+                self.assertEqual(
+                    errors_for(make(FINDING, kind='major_upgrade', dependency=dependency)), []
+                )
+        for dependency, message in (
+            (..., '$.dependency: is required when kind is major_upgrade'),
+            (DEPENDENCY, "$.kind: is major_upgrade, but the classification is 'easy'"),
+            ({**eol, 'fixed': None}, '$.dependency.fixed: must name the version to move to'),
+        ):
+            with self.subTest(message=message):
+                errors = errors_for(make(FINDING, kind='major_upgrade', dependency=dependency))
+                self.assertTrue(any(e.startswith(message) for e in errors), errors)
+
     def test_eol_needs_tracked_work_searched(self) -> None:
         dependency = {**DEPENDENCY, 'classification': 'eol', 'fixed': None}
         errors = errors_for(make(FINDING, kind='investigate', dependency=dependency))

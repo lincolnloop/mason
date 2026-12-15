@@ -704,6 +704,7 @@ metadata:
 |---|---|---|---|---|
 | `dependency-assessment` | finds | `assessment/1`, findings | `issue` | |
 | `dependency-upgrades` | changes | `change/1`, findings | `pull-request` | `dependency` findings in the latest assessment: the version numbers are the measure |
+| `dependency-major-upgrades` | changes | `change/1`, finding | `pull-request` | `major_upgrade` findings a person approved |
 | `dependency-report` | finds | `dependency-report/1` | `discussion` | |
 | `dependency-retrospective` | finds | `outcomes/2`, findings | `issue` | |
 | `code-review` | finds | `review/1` | `review` | |

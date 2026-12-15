@@ -14,6 +14,7 @@ SCHEMA = 'finding/1'
 # made by skill-changes once a person approves it.
 KINDS = (
     'dependency',
+    'major_upgrade',
     'code_fix',
     'data_fix',
     'archive',
@@ -72,8 +73,9 @@ def check_finding(checker: Checker, finding: dict[str, Any], path: str) -> None:
     if 'impact' in finding:
         _impact(checker, finding['impact'], f'{path}.impact')
 
-    # Any kind may describe a dependency (an EOL line is `investigate`), but only an easy
-    # upgrade goes into the upgrade PR.
+    # Any kind may describe a dependency (a blocked range is `investigate`), but only an easy
+    # upgrade goes into the upgrade PR, and only a major bump or a move off an end-of-life line
+    # into a major upgrade's, once a person approves it.
     dependency = finding.get('dependency')
     if dependency is not None:
         _dependency(checker, dependency, f'{path}.dependency')
@@ -87,7 +89,22 @@ def check_finding(checker: Checker, finding: dict[str, Any], path: str) -> None:
             checker.error(
                 f'{path}.kind',
                 f'is dependency, but the classification is {dependency.get("classification")!r}: only an '
-                'easy upgrade goes into the upgrade PR; use investigate (eol, major, blocked) or drop the finding',
+                'easy upgrade goes into the upgrade PR; use major_upgrade (eol, major), '
+                'investigate (blocked) or drop the finding',
+            )
+    if kind == 'major_upgrade':
+        if not isinstance(dependency, dict):
+            checker.error(f'{path}.dependency', 'is required when kind is major_upgrade')
+        elif dependency.get('classification') not in ('eol', 'major'):
+            checker.error(
+                f'{path}.kind',
+                f'is major_upgrade, but the classification is '
+                f'{dependency.get("classification")!r}: only a major bump or an end-of-life line',
+            )
+        elif dependency.get('fixed') is None:
+            checker.error(
+                f'{path}.dependency.fixed',
+                'must name the version to move to when kind is major_upgrade',
             )
 
 

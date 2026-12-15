@@ -89,9 +89,10 @@ What a workflow found, one per package, error group, review comment or proposed 
 - **Content:** title, claim, evidence (each item marked `verified` or `inferred`), severity, and
   for errors, its impact.
 
-`kind` decides what happens next: `dependency` (an easy upgrade) and `code_fix` are what change
-workflows act on; `investigate` needs analysis (an end-of-life line, a major bump, a blocked
-range, an error whose cause isn't clear); `external`, `archive` and `data_fix` are not for a
+`kind` decides what happens next: `dependency` (an easy upgrade), `major_upgrade` (a major bump
+or a move off an end-of-life line, for a critical or high alert) and `code_fix` are what change
+workflows act on; `investigate` needs analysis (an end-of-life line or a major bump for lesser
+alerts, a blocked range, an error whose cause isn't clear); `external`, `archive` and `data_fix` are not for a
 code change; `skill_change` is a change to a skill a retrospective proposes.
 
 ### 3.2 `change` (`schemas/change.md`)
@@ -128,6 +129,7 @@ field means.
 |---|---|---|---|
 | Assess | `dependency-assessment` | Dependabot alerts, the main branch's manifests, tracked work | `assessment` and `finding`s; the month's assessment issue, its body replaced and a comment saying what changed |
 | Upgrade | `dependency-upgrades` | the latest assessment's `dependency` findings, from the store (`mason findings`); the project | a `change` and its `finding`s; one pull request |
+| Upgrade | `dependency-major-upgrades` | one `major_upgrade` finding a person approved; the package's release notes; the project | a `change` and its `finding`; a pull request that refers to the assessment |
 | Report | `dependency-report` | one month of the alert history, counted with the same rules as `outcomes` | `dependency-report`; a post in the project's Discussions, for the people it answers to |
 | Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
 | Review | `code-review` | one pull request: its diff annotated with coordinates, the previous review, replies since | `review`; one posted review, a `COMMENT` |
@@ -169,6 +171,14 @@ Two workflows, one result each. `docs/method.md` gives the reasons for their che
 3. Apply the easy upgrades, one commit per package, then build and test.
 4. Derive the package and alert tables, write the `change`, push the branch, and keep the
    change, which mason opens as one pull request. Never merge.
+
+The harder findings don't wait on tracked work alone. For a critical or high alert that needs a
+major bump or a move off an end-of-life line, the assessment writes a `major_upgrade` finding,
+which `mason inbox` lists for a person to approve. Once approved, `dependency-major-upgrades`
+makes it: one package per run, with the code changes its breaking changes need, as its own pull
+request, while the easy upgrades go on shipping. A major upgrade can change behaviour, so the
+version numbers are no measure of its safety, and a person approves each one, as for an error's
+fix.
 
 ### 4.2 The improvement loop
 

@@ -36,7 +36,7 @@ it goes into the PR.
 | `id` | Unique within the project. A lowercase slug. |
 | `fingerprint` | `area/slug`, stable across passes (`deps/<ecosystem>/<package>`), so the same package flagged in two passes is recognised as one. |
 | `source.process`, `source.refs` | What found it, and the alert numbers, as `dependabot#<N>`. |
-| `kind` | What happens next. `dependency` goes into the upgrade PR. `code_fix` goes into a fix PR (for an error, once a person approves it). `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line, a major bump, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective and made by `skill-changes` once a person approves it. |
+| `kind` | What happens next. `dependency` goes into the upgrade PR. `major_upgrade` is a major bump or a move off an end-of-life line, for critical or high alerts: `dependency-major-upgrades` makes it, in a PR of its own, once a person approves it. `code_fix` goes into a fix PR (for an error, once a person approves it). `data_fix` (bad data to correct) and `archive` (noise to archive or resolve in Sentry) need a person. `investigate` needs a person or its own PR (an EOL line or a major bump for lesser alerts, a blocked range, an unclear cause). `external` is waiting on someone else, such as an upstream fix. `skill_change` is a change to this repository's skills, proposed by a retrospective and made by `skill-changes` once a person approves it. |
 | `title`, `claim` | One line, then the specific claim the evidence supports. |
 | `severity` | `critical`, `important` or `suggestion`. |
 | `evidence[]` | Each item has a `ref` (file, alert, URL), a `note`, and a `status` of `verified` (checked against the files or the advisory) or `inferred`. |
@@ -45,7 +45,8 @@ it goes into the PR.
 
 ## `dependency`
 
-An end-of-life release line, which is an `investigate` finding, not part of the PR:
+An end-of-life release line with no critical or high alert, which is an `investigate` finding, not
+part of the PR:
 
 ```json
 {
@@ -83,8 +84,11 @@ An end-of-life release line, which is an `investigate` finding, not part of the 
   you've searched and found none. Without it, a stalled upgrade gets re-described as new work.
 
 Only an `easy` classification can have `kind: "dependency"`, the kind that goes into the PR.
-The validator rejects any other. `eol`, `major` and `blocked` findings are `investigate`, and
-`no_fix` is `external`. `already_fixed` needs no finding.
+The validator rejects any other. An `eol` or `major` finding is `major_upgrade` when it covers a
+critical or high alert, and `investigate` otherwise; `major_upgrade` must name the version to
+move to in `fixed`. `blocked` is `investigate`, and `no_fix` is `external`. `already_fixed`
+needs no finding. Adding `major_upgrade` left every earlier finding valid, so it is still
+`finding/1`.
 
 ## An error from Sentry
 

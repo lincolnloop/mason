@@ -16,10 +16,6 @@ milestone leaves this page.
 What a developer running the workflows every day needs: fixes out faster, and one place that
 says what needs them.
 
-- **The harder dependency findings:** critical and high major bumps and end-of-life lines go to
-  `mason inbox` when assessed, and a change workflow makes a major bump once a person approves
-  the finding, as `sentry-fixes` does for errors. `mason-acts-on` matches a finding's kind, so a
-  major bump needs a kind of its own.
 - **One queue of what needs the developer:** `mason inbox` lists critical and high findings
   that need a person, failed and overdue runs, and runs waiting on authentication, the same on
   Linux, macOS and Windows. How an agent or a shell shows it at the start of a session is
@@ -51,8 +47,8 @@ chosen. mason's own workflows become packs like anyone else's, and anyone can wr
 - **Dependencies is the first pack.** Its four workflows work as a unit: the upgrades act on
   the assessment's findings, the report counts with the retrospective's rules, and the
   retrospective judges the upgrade pull requests. The pack holds:
-  - the skills `dependency-assessment`, `dependency-upgrades`, `dependency-report` and
-    `dependency-retrospective`;
+  - the skills `dependency-assessment`, `dependency-upgrades`, `dependency-major-upgrades`,
+    `dependency-report` and `dependency-retrospective`;
   - the commands only they use (`alerts`, `deps-diff`, `alerts-closed`, `render-assessment`,
     `render-stopped`, `collect-report`, `collect-outcomes` and their renderers);
   - the schemas `assessment/1`, `dependency-report/1` and `outcomes/2`;

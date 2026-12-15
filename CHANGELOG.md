@@ -5,6 +5,11 @@ its skills from the same tag: each skill states the mason versions it works with
 
 ## Unreleased (0.8)
 
+- The harder dependency findings get a workflow. dependency-assessment raises a critical or high
+  alert that needs a major bump or a move off an end-of-life line as a `major_upgrade` finding
+  (a new kind in `finding/1`), which `mason inbox` lists for approval. The new
+  dependency-major-upgrades skill makes each approved one as its own pull request, adapting the
+  code to its breaking changes. Lesser ones stay `investigate`, as before.
 - dependency-upgrades notices an open pull request made by hand that already moves a package on
   its work list (`mason hand-upgrades`), and leaves that package out, naming the pull request,
   unless asked for it anyway.

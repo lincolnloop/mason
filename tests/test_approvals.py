@@ -131,6 +131,17 @@ class DecisionTests(Store):
         self.assertEqual(approvals.waiting(REPO, 'fixer', FIXER), [])
         self.assertEqual(len(approvals.actionable(REPO, 'fixer', FIXER)), 1)
 
+    def test_the_assessments_major_upgrades_wait_for_approval(self) -> None:
+        skill = skills.read(ROOT / 'skills' / 'dependency-major-upgrades' / 'SKILL.md')
+        spec = skill.workflow
+        self.assertEqual(spec.reads, ('dependency-assessment',))
+        major = {**FINDING['dependency'], 'classification': 'major', 'tracked_by': None}
+        upgrade = make(FINDING, id='django', fingerprint='deps/pip/django', kind='major_upgrade',
+                       dependency=major)  # fmt: skip
+        self.save('dependency-assessment', '2026-12', [upgrade, make(FINDING, id='easy')])
+        (waiting,) = approvals.waiting(REPO, 'dependency-major-upgrades', spec)
+        self.assertEqual(waiting.ref, 'dependency-assessment/2026-12#django')
+
     def test_only_the_kinds_it_acts_on(self) -> None:
         self.save('triage', 'production-2026-12-01', [bug(1, kind='investigate')])
         self.save('other', '2026-12', [bug(2)])
