@@ -53,6 +53,7 @@ from .command import PROJECT_HELP, REPO_NAME, Answer, Refused, Unknown, project_
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='mason', description=__doc__)
+    parser.add_argument('--version', action='version', version=f'mason {version.package_version()}')
     commands = parser.add_subparsers(dest='command', required=True)
 
     cmd = commands.add_parser('validate', help='validate an artifact file; exit 1 if invalid')
@@ -172,7 +173,11 @@ def main(argv: list[str] | None = None) -> int:
         help='print everything as a starting mason.toml, with where each value came from',
     )
 
-    commands.add_parser('version', help="this repository's commit, for produced_by.automation_sha")
+    commands.add_parser(
+        'version',
+        help='the commit this mason was built from, for produced_by.automation_sha '
+        '(`mason --version` gives the release)',
+    )
 
     cmd = commands.add_parser(
         'doctor', help='check the tools, login and tokens a workflow needs; exit 1 if any fail'
@@ -762,6 +767,7 @@ def _doctor(args: argparse.Namespace) -> str:
     except ValueError as exc:
         checks.append(doctor.Check('store', doctor.FAIL, str(exc)))
     if args.repo:
+        environ = dict(os.environ)
         try:
             print(credentials.load(args.repo).describe(), file=sys.stderr)
             environ = credentials.environment(args.repo)
@@ -772,6 +778,7 @@ def _doctor(args: argparse.Namespace) -> str:
                 doctor.Check('github token', status, detail)
                 for status, detail in credentials.token_checks(environ)
             ]
+        checks += _github_access(args.repo, environ)
         try:
             box = project.sandbox_for(args.repo)
         except project.ConfigError as exc:
@@ -802,6 +809,25 @@ def _doctor(args: argparse.Namespace) -> str:
     if doctor.failed(checks):
         raise Refused(report.rstrip('\n'))
     return report
+
+
+def _github_access(name: str, environ: dict[str, str]) -> list[doctor.Check]:
+    """Whether the project's GitHub login, as its runs see it, reaches what its enabled
+    workflows need: the same check `mason project add` makes."""
+    try:
+        repo = project.load(name)['repo']['name']
+        enabled = project.enabled_workflows(name)
+        access = projects.check_access(repo, lambda args: projects.gh(args, environ))
+    except (project.ConfigError, projects.ProjectError, KeyError, ValueError) as exc:
+        return [doctor.Check('github access', doctor.FAIL, str(exc))]
+    declared = skills.workflows()
+    publishing = any(n not in declared or declared[n].publishes for n in enabled)
+    return doctor.check_github(
+        repo,
+        access.problems(enabled),
+        publishing and access.write and not access.label,
+        publishing,
+    )
 
 
 def _version(args: argparse.Namespace) -> str:

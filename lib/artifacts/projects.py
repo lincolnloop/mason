@@ -56,13 +56,20 @@ class Access:
         needs: dict[str, list[str]] = {}
         declared = skills.workflows()
         for name in workflows:
-            for need in ('write', *(declared[name].github if name in declared else ())):
+            spec = declared.get(name)
+            writes = () if spec is not None and not spec.publishes else ('write',)
+            for need in (*writes, *(spec.github if spec is not None else ())):
                 needs.setdefault(need, []).append(name)
         problems = []
         if 'write' in needs and not self.write:
             problems.append(
-                'the GitHub login can only read this repository; every workflow pushes '
-                'branches or opens issues and PRs'
+                f'the GitHub login can only read this repository, and '
+                f'{", ".join(needs["write"])} push branches or open issues and PRs'
+            )
+        if 'write' in needs and not self.label and not self.write:
+            problems.append(
+                f"the `{LABEL}` label doesn't exist, and this login can't create it: "
+                f'{", ".join(needs["write"])} label their issues and PRs with it'
             )
         if 'alerts' in needs and self.alerts_problem:
             problems.append(
@@ -136,6 +143,8 @@ class Plan:
     settings_text: str
     create_label: bool
     access_problems: list[str]
+    # The label is missing and won't be created: the login can only read the repository.
+    label_missing: bool = False
     # workflow -> what it still needs in the settings file before it can run.
     missing: dict[str, str] = field(default_factory=dict)
     # Tokens the workflows need that the environment doesn't have.
@@ -245,6 +254,7 @@ def plan(
         settings_text=project.to_toml(resolved),
         create_label=access.write and not access.label,
         access_problems=access.problems(workflows),
+        label_missing=not access.label and not access.write,
         missing=missing,
         tokens=tokens,
         name=project_name,
@@ -264,7 +274,15 @@ def apply(p: Plan, run_gh: Gh = gh) -> str:
     p.settings.parent.mkdir(parents=True, exist_ok=True)
     p.settings.write_text(p.settings_text, encoding='utf-8')
     done.append(f'wrote {p.settings}')
-    return f'Added {p.name}: {"; ".join(done)}.\n'
+    lines = [f'Added {p.name}: {"; ".join(done)}.']
+    if p.label_missing:
+        lines.append(f"Didn't create the `{LABEL}` label: the GitHub login can only read {p.repo}.")
+    if p.access_problems:
+        lines.append(
+            'Until the GitHub access above is fixed, those workflows will fail: '
+            f'`mason doctor --project {p.name}` checks it.'
+        )
+    return '\n'.join(lines) + '\n'
 
 
 # --- Listing, archiving and removing ------------------------------------------------------------

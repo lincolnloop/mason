@@ -158,7 +158,7 @@ class Workflow:
     # what they hold.
     env: tuple[str, ...] = ()
     # What the GitHub login must reach besides pushing branches and opening issues and PRs,
-    # which every workflow does: 'alerts' (Dependabot alerts), 'discussions'.
+    # which every workflow that publishes does: 'alerts' (Dependabot alerts), 'discussions'.
     github: tuple[str, ...] = ()
     # How often it runs unless a project's settings say otherwise (schedules.py), whether a
     # run covers a period that has ended ('report') or runs once in each ('check'), which
@@ -187,6 +187,13 @@ class Workflow:
     # Other workflows whose results it reads from the store without acting on them
     # (`mason-reads`), such as a report reading the month's assessment.
     reads_also: tuple[str, ...] = ()
+
+    @property
+    def publishes(self) -> bool:
+        """Whether it keeps a result for mason to publish, or makes a change: either needs a
+        login that can write to the project. One that does neither, such as `assessment`, which
+        keeps a note, only reads."""
+        return bool(self.produces or self.acts_on)
 
     @property
     def reads(self) -> tuple[str, ...]:

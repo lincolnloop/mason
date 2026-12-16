@@ -57,8 +57,10 @@ mason skills install example-org/mason@v0.9.0 --global   # or: for every agent s
 
 then each pack the developer wants, its code and its skills (§4.5).
 
-- **The engine** is a uv tool: `mason` on the PATH, in its own environment, upgraded with
-  `uv tool upgrade mason`. It is not a dependency of any project.
+- **The engine** is a uv tool: `mason` on the PATH, in its own environment. It is not a
+  dependency of any project. It is installed from a tag, so a new release is installed again
+  with `uv tool install --force` and the new tag (`uv tool upgrade` keeps the tag it was
+  installed from), and its skills and packs with it.
 - **The skills** are installed with `npx skills` (vercel-labs/skills, §4.3). It is already how
   knowledge-skill repositories are installed, it knows where each agent looks for skills, and it
   keeps a lock of what came from where. `mason skills` only runs it in the right place, at a

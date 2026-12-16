@@ -250,6 +250,27 @@ def check_packs(found: Any, engine: str, commands: Sequence[tuple[str, str]] = (
     return checks
 
 
+def check_github(
+    repo: str, problems: Sequence[str], label_to_create: bool, publishing: bool
+) -> list[Check]:
+    """What the GitHub login reaches in a project's repository, against what its enabled
+    workflows need (`projects.Access.problems`). Its issues and PRs need the `automation` label,
+    which `mason project add` creates when the login can."""
+    if problems:
+        return [Check('github access', FAIL, problem) for problem in problems]
+    if label_to_create:
+        return [
+            Check(
+                'github access',
+                FAIL,
+                f"the `automation` label doesn't exist in {repo}: "
+                f'`gh label create automation --repo {repo}`',
+            )
+        ]
+    what = 'can publish to' if publishing else 'its workflows only read'
+    return [Check('github access', OK, f'{what} {repo}')]
+
+
 def check_store(pending: int) -> list[Check]:
     """Whether the store needs `mason migrate`: nothing reads a format a migration replaced."""
     if not pending:

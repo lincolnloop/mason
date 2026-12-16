@@ -312,7 +312,10 @@ an example project, to copy and edit.
 **Credentials** are per project or per group (`[credentials]`): an env file of its tokens, where
 its `GH_TOKEN` comes from (an env variable or a `gh` login), the name and email on its commits,
 and a GitHub Enterprise host. A project's runs, and mason's GitHub calls for it, see only its
-own tokens. `mason doctor --project` shows whose token a project uses, its scopes and its expiry.
+own tokens. `mason doctor --project` shows whose token a project uses, its scopes and its expiry,
+and checks that it reaches what the project's workflows need, as `mason project add` does: write
+access and the `automation` label for any that publishes, alerts and Discussions for those that
+read them. A workflow that publishes nothing (`assessment`) needs only read access.
 Secrets come from the environment or an env file, never from the settings.
 
 ## 6. Autonomy

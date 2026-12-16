@@ -64,6 +64,17 @@ its skills from the same tag: each skill states the mason versions it works with
   skill_change'`), so a new pack's retrospective needs no change to it, and opens its pull
   request in the repository the skills came from: `mason source --workflow <name>` gives that
   repository and the pack's directory in it, from the pack's install record.
+- `mason doctor --project` checks the project's GitHub access, as `mason project add` does, so a
+  login that can only read the repository, or a missing `automation` label, fails the check
+  unattended runs rely on instead of passing it. Both now ask for write access only for the
+  workflows that publish: `assessment` needs only read access. `mason project add` says when it
+  didn't create the label.
+- `mason --version` gives the release; `mason version` still gives the commit, for
+  `produced_by`.
+- Builds with uv 0.10 and 0.11 without a warning (`uv_build` up to 0.11).
+- README: installing from `main` until 0.9 is tagged; moving to a new release with `uv tool
+  install --force` and the new tag, since `uv tool upgrade` keeps the tag installed from; what
+  the `notes` skill is; and which lockfiles the dependency workflows don't read.
 - A skill mason can't read, such as one installed for an older mason, no longer stops every
   command: it is skipped, `mason doctor` reports it with the advice to reinstall it, and running
   it says why it can't run.

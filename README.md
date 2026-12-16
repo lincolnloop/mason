@@ -49,7 +49,9 @@ You need, on the machine that runs the workflow:
 - `gh`, logged in as someone who can read the project's Dependabot alerts and push branches.
   Check with `gh api 'repos/<owner>/<repo>/dependabot/alerts?per_page=1'`.
 - Whatever the project needs to recompile its requirements and build: pip-tools for
-  pip-compile files, npm for lockfiles.
+  pip-compile files, npm for lockfiles. The dependency workflows read only those two: a project
+  locked with uv, Poetry, Pipenv, Yarn or pnpm isn't upgraded, and `mason project add` names the
+  lockfiles it won't read.
 - For the Sentry workflows: a Sentry token with only the `event:read` scope, as
   `SENTRY_AUTH_TOKEN`. Use a personal auth token, or an internal integration with read access
   to issues and events; organization auth tokens are for CI and aren't documented to reach these
@@ -61,19 +63,32 @@ Then:
 1. **Install mason, then its skills,** from the same release tag. mason is a tool you install
    for yourself, like `gh`: nothing is added to the projects you use it on.
    ```sh
-   uv tool install git+https://github.com/<org>/mason@<tag>
-   mason skills install <org>/mason@<tag>
+   uv tool install git+https://github.com/lincolnloop/mason@<tag>
+   mason skills install lincolnloop/mason@<tag>
    ```
-   The first puts `mason` on your PATH; `uv tool upgrade mason` updates it. The second installs
-   mason's own skills with `npx skills`, with its telemetry turned off. Install both from the
-   same tag: the skills call `mason`'s commands.
+   The first puts `mason` on your PATH. The second installs mason's own skills with `npx
+   skills`, with its telemetry turned off: `assessment` and `skill-changes`, which are
+   workflows, and `notes`, which tells an agent how to keep and find analyses ([Notes](#notes)) and
+   isn't run on its own. Install both from the same tag: the skills call `mason`'s commands.
+   `mason --version` says which release is installed.
+
+   **Packs need 0.9, which isn't tagged yet:** until it is, install mason, the packs and every
+   skill from `main` instead, by leaving out `@<tag>` (and with `tree/main` for a pack's
+   skills). v0.8.0 is the last release with the dependency, Sentry and code review workflows
+   built in, and no `mason pack`.
 
    **Then each pack you want,** its code and its skills, from the same tag of its repository:
    ```sh
    mason pack install 'git+https://github.com/lincolnloop/mason-packs@<tag>#subdirectory=dependabot'
    mason skills install https://github.com/lincolnloop/mason-packs/tree/<tag>/dependabot
    ```
-   and the same for `sentry` and `code-review`. A pack stays installed when you upgrade or
+   and the same for `sentry` and `code-review`.
+
+   **To move to a new release,** install it as before, with the new tag: `uv tool install
+   --force git+https://github.com/lincolnloop/mason@<new tag>`, then `mason skills install`,
+   `mason pack install` and the packs' skills from their new tags, and `mason doctor`. `uv tool
+   upgrade mason` doesn't move an install pinned to a tag. When the changelog says a stored
+   format changed, run `mason migrate` after upgrading. A pack stays installed when you upgrade or
    reinstall mason; `mason pack list` shows them, and `mason doctor` checks each works with
    this mason.
 
@@ -90,7 +105,9 @@ Then:
    and `mason skills install path/to/mason-packs/<pack>`.
 2. **Check the prerequisites.** `doctor` reports any missing tool, login or token, and when the
    agent's sign-in expires, warning from three days before. Add
-   `--workflow <name>` to check a workflow's tokens, and `--unattended` for a scheduled run's.
+   `--workflow <name>` to check a workflow's tokens, `--unattended` for a scheduled run's, and
+   `--project <group>/<name>` for a project's credentials and whether its GitHub login reaches
+   what its workflows need: pushing, the `automation` label, alerts and Discussions.
    ```sh
    mason doctor
    ```
@@ -103,6 +120,10 @@ Then:
    mason project add <owner>/<repo> --as <group>/<name>
    mason project add <owner>/<repo> --workflow code-review --workflow dependency-upgrades --yes
    ```
+   A login that can only read the repository is enough for `assessment`, which publishes
+   nothing; every other workflow needs to push. With read-only access, `project add` still
+   writes the settings but says what won't work and that it didn't create the label, and `mason
+   doctor --project <group>/<name>` fails on it until the access is fixed.
    A project is named `<group>/<name>` in your own terms: a client, a team, a purpose. By default
    it is named after its repository; `--as` names it otherwise, so a client whose repositories
    live under several GitHub organisations is still one group, and a repository that moves keeps

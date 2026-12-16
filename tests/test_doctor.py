@@ -199,3 +199,76 @@ class CliTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class GithubAccessTests(unittest.TestCase):
+    def test_problems_fail(self) -> None:
+        checks = doctor.check_github('o/app', ['the GitHub login can only read'], False, True)
+        self.assertEqual(
+            [(c.status, c.detail) for c in checks],
+            [(doctor.FAIL, 'the GitHub login can only read')],
+        )
+
+    def test_a_missing_label_fails_with_the_command_that_creates_it(self) -> None:
+        (check,) = doctor.check_github('o/app', [], True, True)
+        self.assertEqual(check.status, doctor.FAIL)
+        self.assertIn('`gh label create automation --repo o/app`', check.detail)
+
+    def test_ok_says_whether_anything_publishes(self) -> None:
+        self.assertIn(
+            'can publish to o/app', doctor.check_github('o/app', [], False, True)[0].detail
+        )
+        self.assertIn('only read o/app', doctor.check_github('o/app', [], False, False)[0].detail)
+
+    def test_the_project_is_checked_with_its_own_environment(self) -> None:
+        from unittest import mock
+
+        from artifacts import cli, project, projects
+
+        calls = []
+
+        def gh(args: Sequence[str], env: dict | None = None) -> tuple[int, str, str]:
+            calls.append(env)
+            if args[:2] == ['api', 'repos/o/app']:
+                return 0, json.dumps({'permissions': {'push': False}}), ''
+            if args[0] == 'api':
+                return 0, '[]', ''
+            return 0, '', ''
+
+        with (
+            mock.patch.object(project, 'load', return_value={'repo': {'name': 'o/app'}}),
+            mock.patch.object(project, 'enabled_workflows', return_value=['code-review']),
+            mock.patch.object(projects, 'gh', gh),
+        ):
+            checks = cli._github_access('o/app', {'GH_TOKEN': 'x'})
+            self.assertEqual({c.status for c in checks}, {doctor.FAIL})
+            self.assertIn('can only read', checks[0].detail)
+            self.assertTrue(all(env == {'GH_TOKEN': 'x'} for env in calls))
+        with (
+            mock.patch.object(project, 'load', return_value={'repo': {'name': 'o/app'}}),
+            mock.patch.object(project, 'enabled_workflows', return_value=['assessment']),
+            mock.patch.object(projects, 'gh', gh),
+        ):
+            (check,) = cli._github_access('o/app', {})
+            self.assertEqual(
+                (check.status, check.detail), (doctor.OK, 'its workflows only read o/app')
+            )
+
+    def test_a_project_that_cant_be_read_fails(self) -> None:
+        from unittest import mock
+
+        from artifacts import cli, project
+
+        with mock.patch.object(project, 'load', side_effect=project.ConfigError('no such project')):
+            (check,) = cli._github_access('o/app', {})
+        self.assertEqual((check.status, check.detail), (doctor.FAIL, 'no such project'))
+
+
+class VersionFlagTests(unittest.TestCase):
+    def test_mason_version_flag_gives_the_release(self) -> None:
+        result = subprocess.run(
+            [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), '--version'],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        self.assertEqual(result.returncode, 0)
+        self.assertRegex(result.stdout, r'^mason \d+\.\d+')

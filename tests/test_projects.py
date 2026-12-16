@@ -96,10 +96,22 @@ class AccessTests(unittest.TestCase):
         self.assertFalse(access.write)
         self.assertEqual(access.alerts_problem, 'HTTP 403: Resource not accessible')
         problems = access.problems(['dependency-report', 'code-review'])
-        self.assertEqual(len(problems), 3)
-        self.assertIn('can only read', problems[0])
-        self.assertIn('which dependency-report need', problems[1])
-        self.assertIn('Discussions are turned off', problems[2])
+        self.assertEqual(len(problems), 4)
+        self.assertIn(
+            'can only read this repository, and dependency-report, code-review push', problems[0]
+        )
+        self.assertIn("label doesn't exist, and this login can't create it", problems[1])
+        self.assertIn('which dependency-report need', problems[2])
+        self.assertIn('Discussions are turned off', problems[3])
+
+    def test_a_workflow_that_publishes_nothing_only_reads(self) -> None:
+        access = projects.Access(False, False, 'disabled', False)
+        self.assertFalse(skills.workflows()['assessment'].publishes)
+        self.assertTrue(skills.workflows()['skill-changes'].publishes)
+        self.assertEqual(access.problems(['assessment']), [])
+        problems = access.problems(['assessment', 'code-review'])
+        self.assertIn('and code-review push', problems[0])
+        self.assertNotIn('assessment', ' '.join(problems))
 
     def test_only_what_the_chosen_workflows_need(self) -> None:
         access = projects.Access(True, False, 'disabled', False)
@@ -152,6 +164,15 @@ class PlanTests(unittest.TestCase):
         plan = self.plan(['dependency-assessment'], FakeGh(push=False))
         self.assertFalse(plan.create_label)  # it couldn't
         self.assertTrue(plan.access_problems)
+        done = projects.apply(plan, FakeGh(push=False))
+        self.assertIn("Didn't create the `automation` label: the GitHub login can only read", done)
+        self.assertIn('mason doctor --project o/app', done)
+
+    def test_a_read_only_login_is_enough_for_a_workflow_that_publishes_nothing(self) -> None:
+        plan = self.plan(['assessment'], FakeGh(push=False))
+        self.assertEqual(plan.access_problems, [])
+        self.assertTrue(plan.label_missing)
+        self.assertIn("Didn't create", projects.apply(plan, FakeGh(push=False)))
 
     def test_an_added_project_is_refused(self) -> None:
         plan = self.plan(['code-review'])
