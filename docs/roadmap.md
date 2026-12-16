@@ -1,6 +1,6 @@
 ---
 status: planned
-updated: 2026-12-14
+updated: 2026-12-16
 ---
 
 # Roadmap
@@ -11,62 +11,41 @@ progress, with the decisions made along the way, is recorded in mason's journal.
 design is written here until it is built; then it moves into the design documents, and the
 milestone leaves this page.
 
-## 0.9: packs and other tools' data
+## 1.0: after a few weeks of use
 
-mason as the tool that manages skills: a developer installs and configures the packs they want,
-mason runs some of them on a schedule, keeps their results, and publishes them to the outlets
-chosen. mason's own workflows become packs like anyone else's, and anyone can write one.
-
-### Packs
-
-The pack format is built, mason's packs (`dependabot`, `sentry`, `code-review`) are in their own
-repository, mason-packs, the engine names no workflow (`packaging.md` §4.5), and `packs.md` says
-how to write a pack. Still to do:
-
-- **Detectors from packs** (an open question below): the dependency settings' detectors, which
-  read lockfiles, are still the engine's.
-
-### Reports from other tools' data
-
-A workflow that runs a command against another tool's data, keeps the result, and publishes it
-later. paper's journals are the first source; any tool with a command line can be another.
-
-- **No project and no repository:** no clone and no checkout. The source (for paper, a
-  journal) is named in the settings, and its results are kept under that name.
-- **What goes where is the developer's configuration.** mason orchestrates and knows nothing of
-  clients: they appear only as the services it reads from and the outlets it publishes to, and
-  credentials are a means of access to those, not an identity. Each report names its source and
-  its outlets, so a report built from one client's journal goes to that client's outlet, and
-  one built from the developer's own log goes to theirs. mason doesn't check that pairing:
-  whoever runs it, in one organisation or as a consultant, is already trusted with
-  confidentiality, and mason is last in that chain. Labels on sources and outlets were
-  considered and left out: they would block legitimate uses, and managing them would be a
-  problem of its own.
-- **Published by hand by default** (`manual`): a journal is written for the developer, so they
-  read the report before it goes out.
-- **The tool's version** is stated by the workflow and checked by `mason doctor`, as a skill's
-  mason version is.
-
-### mason's journals
-
-- **Its development** is recorded in a journal of its own, by the sessions that work on mason,
-  as for any project.
-- **The developer's log of work** (`[journal] runs` in `config.toml`) records what mason did on
-  their behalf: each run as it ends, with the workflow, the project or source, its outcome, the
-  result kept and where it was published, with their links. The sessions mason starts record
-  there too (mason sets `PAPER_JOURNAL`). It belongs to the developer and spans every client by
-  nature, so it is a source like any other: a weekly report of their work is built from it and
-  published to their own outlet. A report's own run is recorded after the report is made, so
-  it appears in the next one, not in itself.
+0.9 is feature complete. 1.0 is 0.9 once it has run on real projects for a few weeks, with
+what that use turns up fixed, and how it handles credentials reviewed: tokens are still kept in
+a file (`~/.config/mason/env`), and mason should keep none where it can avoid it.
 
 ## Later
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
 
+- **Detectors from packs** (an open question below): the dependency settings' detectors, which
+  read lockfiles, are still the engine's. Moved from 0.9.
+- **Reports from other tools' data,** designed for 0.9 and left out of it: a workflow that runs
+  a command against another tool's data, such as paper's journals, keeps the result, and
+  publishes it later.
+  - **No project and no repository:** no clone and no checkout. The source (for paper, a
+    journal) is named in the settings, and its results are kept under that name.
+  - **What goes where is the developer's configuration.** mason orchestrates and knows nothing of
+    clients: they appear only as the services it reads from and the outlets it publishes to, and
+    credentials are a means of access to those, not an identity. Each report names its source and
+    its outlets. mason doesn't check that pairing: whoever runs it is already trusted with
+    confidentiality, and mason is last in that chain. Labels on sources and outlets were
+    considered and left out: they would block legitimate uses.
+  - **Published by hand by default** (`manual`): a journal is written for the developer, so they
+    read the report before it goes out.
+  - **The tool's version** is stated by the workflow and checked by `mason doctor`, as a skill's
+    mason version is.
+  - **The developer's log of work** (`[journal] runs` in `config.toml`) records what mason did on
+    their behalf, each run as it ends, so a weekly report of their work can be built from it. A
+    report's own run is recorded after the report is made, so it appears in the next one.
 - **A tool that turns a skill into a workflow:** it adds the `mason-*` metadata (task,
   schedule, kind, what it produces) to a skill mason didn't write, so it runs as any other.
-  Better kept in mason-packs than in the engine, which should do one thing. Running a skill unchanged, with its declarations in the developer's
-  settings ("adopted skills"), was dropped for this: a pack is how workflows are added.
+  Better kept in mason-packs than in the engine, which should do one thing. Running a skill
+  unchanged, with its declarations in the developer's settings ("adopted skills"), was dropped
+  for this: a pack is how workflows are added.
 - **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
   file. Needs research first: whether the agent can renew its sign-in from the keyring without a
   long-lived token. (`mason doctor` already warns before a sign-in expires.) Moved from 0.8,

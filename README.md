@@ -72,10 +72,9 @@ Then:
    isn't run on its own. Install both from the same tag: the skills call `mason`'s commands.
    `mason --version` says which release is installed.
 
-   **Packs need 0.9, which isn't tagged yet:** until it is, install mason, the packs and every
-   skill from `main` instead, by leaving out `@<tag>` (and with `tree/main` for a pack's
-   skills). v0.8.0 is the last release with the dependency, Sentry and code review workflows
-   built in, and no `mason pack`.
+   The tag is a release, such as `v0.9.0`, the first with packs (v0.8.0 and earlier have the
+   dependency, Sentry and code review workflows built in). mason-packs is tagged with mason, so
+   install a pack from the tag you installed mason from.
 
    **Then each pack you want,** its code and its skills, from the same tag of its repository:
    ```sh

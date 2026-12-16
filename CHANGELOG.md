@@ -3,7 +3,13 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
-## Unreleased (0.9)
+## 0.9.0
+
+mason is the tool manager, and the workflows are packs. The dependency, Sentry and code review
+workflows are installed separately, from mason-packs, and anyone can write a pack
+(`docs/packs.md`). Findings and changes have new formats a pack can extend. After installing,
+install each pack you use and its skills from mason-packs' v0.9.0, then run `mason migrate`.
+This release is feature complete for 1.0, which follows after a few weeks of use.
 
 - Packs: a pack is workflows' skills with the commands, schemas and code only they use, a Python
   package that mason finds by entry point (`mason.packs`) and adds to itself. `mason doctor`

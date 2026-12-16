@@ -131,7 +131,7 @@ lower bound in the same change.
 Because the last `add` wins, replacement is a matter of install order, recorded in the lock:
 
 ```sh
-npx skills add example-org/mason@v0.8.0 -g --skill '*'                # the defaults
+npx skills add example-org/mason@v0.9.0 -g --skill '*'                # the defaults
 npx skills add example-org/team-skills -g --skill dependency-report # replaces one, with a warning
 ```
 
