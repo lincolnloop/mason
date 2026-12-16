@@ -80,8 +80,8 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   module, so a second platform is an addition rather than a rewrite.
 - **A view beyond the command line:** a terminal UI or generated HTML page for status and the
   inbox; a portfolio report across projects for a manager or client.
-- **Housekeeping:** retention for logs and run directories; migrating stored results and the
-  ledger when a schema changes.
+- **Housekeeping:** retention for logs and run directories; migrating the ledger when its
+  schema changes. (A pack's results are regenerated, never migrated: `workflows.md` §7.6.)
 
 ## Open questions
 

@@ -374,8 +374,11 @@ terminal.
 
 ### 7.6 Migrating it
 
-When a release changes a schema mason keeps in a way earlier results can't be read as, it ships
-a migration, and the changelog says to run it:
+Only mason's own formats are migrated: `run`, `finding`, `change`, `review` and the store's
+records. A pack's results are regenerated instead, by running the workflow again, when a new
+format or content is needed (`packs.md` §6.1): its reports will keep changing, and a report
+records what was found in its period. When a release changes one of mason's formats in a way
+earlier results can't be read as, it ships a migration, and the changelog says to run it:
 
 ```sh
 mason migrate --dry-run     # what would change
@@ -391,6 +394,9 @@ PR's change, reads it as published, through the same migration.
 
 0.9 replaced `finding/1` and `change/1` with `finding/2` and `change/2`, when the dependency
 workflows became the dependabot pack (`lib/artifacts/migrate.py` says how each field moved).
+That migration names the packs' keys and kinds, since the data it moves was mason's before 0.9;
+it is the last that will. A body kept as Markdown is left as it was published, with any
+artifacts embedded in it read through the migration.
 
 ## 8. Publishing
 
@@ -828,7 +834,9 @@ collects what happened over a period, and the skill judges it.
 9. **mason never upgrades a stored file silently before using it.** A release that changes a
    format mason keeps says so, and `mason migrate` brings older results forward (§7.6), run once
    by the developer; nothing reads the old format in the meantime. A post made before is read
-   through the same migration, since it can't be rewritten.
+   through the same migration, since it can't be rewritten. A pack's results are not migrated
+   but regenerated, by running the workflow again, and only when needed: a pack's output keeps
+   changing as it is used, and a migration for each change would cost more than it saves.
 10. **mason is a developer's tool, not a team's.** Notes and results are shared by publishing
     them, not through a shared store.
 11. **State across machines is not mason's concern.** The ledger and the store are local; a

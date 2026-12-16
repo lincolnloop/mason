@@ -257,9 +257,13 @@ Describe them on a page of the pack's (`schemas/<pack>-terms.md`), with examples
 `dependabot-terms.md` does. A skill names a pack's kind in `mason-acts-on` as it is written:
 `'todo-report: todos.remove'`.
 
-A change to what a pack's key holds follows the rules for a schema's version: adding an
-optional field is fine, anything else is a new version of mason's schema, with a migration
-(`workflows.md` §7.6), so keep the key to what the pack's own commands and rendering need.
+A pack's output will change as it is used, and that is expected: what its key holds, and its
+own schemas, are the pack's to change, with a new version for anything beyond an optional
+field. **A pack's results are never migrated.** A result records what a run found in its
+period; to change its format or content, run the workflow again and keep the new result, and
+only when that is needed. A pack's command that reads an earlier result in a version it no
+longer reads says so, and says to run the workflow again. Keep the key to what the pack's own
+commands and rendering need.
 
 ## 7. Skills
 
