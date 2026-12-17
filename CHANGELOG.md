@@ -3,6 +3,10 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased
+
+Bug fixes towards 1.0.
+
 ## 0.10.0
 
 The release candidate for 1.0. mason is complete, and what packs depend on is fixed: from 0.10
