@@ -3,6 +3,26 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
+## Unreleased
+
+mason runs workflows from packs and keeps their results, and nothing else: notes and the
+`assessment` workflow are removed. An analysis that a developer works through and refactors over
+weeks needs a tool of its own, and an analysis a workflow makes belongs to its pack.
+
+- **Removed:** `mason note` and the `notes` skill. Notes already kept stay in the store as
+  results under `notes/`: `mason results list`, `mason results show notes/<key>`, and `mason
+  results --remove notes/<key>` to delete one.
+- **Removed:** the `assessment` workflow. `mason run <workflow> --finding <ref>` still makes a
+  brief from a finding for any workflow that takes one (`mason-inputs: 'brief'`), such as a
+  pack's investigation; the brief now asks it to say the finding's fingerprint in what it keeps,
+  rather than to tag a note. `skill-changes` is now mason's only skill.
+- **Changed:** a result manifest (`result/1`) no longer takes `as` or `tags`, which only notes
+  used, and a manifest with either is refused. No pack writes them, so `result/1` keeps its
+  version.
+- After upgrading, delete the old `assessment` and `notes` skills from where `mason skills
+  install` put them: `~/.local/share/mason/.claude/skills/` and `.agents/skills/` beside it, or
+  your home directory's with `--global`. `mason doctor` reports them until then.
+
 ## 0.9.0
 
 mason is the tool manager, and the workflows are packs. The dependency, Sentry and code review

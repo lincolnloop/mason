@@ -106,12 +106,12 @@ class AccessTests(unittest.TestCase):
 
     def test_a_workflow_that_publishes_nothing_only_reads(self) -> None:
         access = projects.Access(False, False, 'disabled', False)
-        self.assertFalse(skills.workflows()['assessment'].publishes)
+        self.assertFalse(skills.workflows()['example-investigation'].publishes)
         self.assertTrue(skills.workflows()['skill-changes'].publishes)
-        self.assertEqual(access.problems(['assessment']), [])
-        problems = access.problems(['assessment', 'code-review'])
+        self.assertEqual(access.problems(['example-investigation']), [])
+        problems = access.problems(['example-investigation', 'code-review'])
         self.assertIn('and code-review push', problems[0])
-        self.assertNotIn('assessment', ' '.join(problems))
+        self.assertNotIn('example-investigation', ' '.join(problems))
 
     def test_only_what_the_chosen_workflows_need(self) -> None:
         access = projects.Access(True, False, 'disabled', False)
@@ -169,7 +169,7 @@ class PlanTests(unittest.TestCase):
         self.assertIn('mason doctor --project o/app', done)
 
     def test_a_read_only_login_is_enough_for_a_workflow_that_publishes_nothing(self) -> None:
-        plan = self.plan(['assessment'], FakeGh(push=False))
+        plan = self.plan(['example-investigation'], FakeGh(push=False))
         self.assertEqual(plan.access_problems, [])
         self.assertTrue(plan.label_missing)
         self.assertIn("Didn't create", projects.apply(plan, FakeGh(push=False)))

@@ -246,7 +246,7 @@ class GithubAccessTests(unittest.TestCase):
             self.assertTrue(all(env == {'GH_TOKEN': 'x'} for env in calls))
         with (
             mock.patch.object(project, 'load', return_value={'repo': {'name': 'o/app'}}),
-            mock.patch.object(project, 'enabled_workflows', return_value=['assessment']),
+            mock.patch.object(project, 'enabled_workflows', return_value=['example-investigation']),
             mock.patch.object(projects, 'gh', gh),
         ):
             (check,) = cli._github_access('o/app', {})

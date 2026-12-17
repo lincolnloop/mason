@@ -32,7 +32,7 @@ RECORD = re.compile(r'<!-- mason:run (?P<run>\d{8}-\d{6}-[a-z0-9][a-z0-9-]*) (?P
 
 def reference(workflow: str, key: str, run: str | None) -> str:
     """The hidden line that ties a post to the result it was published from: the version a run
-    saved, or, for a result no run saved (a note), the result."""
+    saved, or, for a result with no run recorded, the result."""
     version = f' run {run}' if run else ''
     return f'<!-- mason:result {workflow}/{key}{version} -->'
 

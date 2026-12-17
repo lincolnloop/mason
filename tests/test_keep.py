@@ -130,7 +130,7 @@ class DeclarationTests(unittest.TestCase):
         skill = skills.resolve('dependency-assessment')
         self.assertEqual(skill.workflow.produces, ('assessment/1', 'finding/2'))
         self.assertEqual(skills.resolve('code-review').workflow.produces, ('review/1',))
-        self.assertEqual(skills.resolve('assessment').workflow.produces, ())  # it keeps a note
+        self.assertEqual(skills.resolve('example-investigation').workflow.produces, ())
 
     def test_malformed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

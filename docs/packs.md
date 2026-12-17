@@ -10,9 +10,9 @@ packs, and why, is in `packaging.md` §4.5. How a workflow declares itself is in
 ## 1. Do you need one?
 
 Most workflows don't. A skill that needs only `gh` and mason's generic commands (`config`,
-`lock`, the run record, `validate`, `keep`, `render-change`, `results get`, `findings`, `note`)
+`lock`, the run record, `validate`, `keep`, `render-change`, `results get`, `findings`)
 is a SKILL.md with `mason-task` in its metadata, installed from any repository with `mason
-skills install` (`workflows.md` §5). mason's `assessment` and `notes` skills are like that.
+skills install` (`workflows.md` §5). mason's `skill-changes` is like that.
 
 You need a pack when the workflow needs code of its own:
 
@@ -43,7 +43,7 @@ Name the package `mason_<pack>`, so it's clear in mason's environment what it is
 
 A repository can hold several packs, one directory each, as mason-packs does, as long as each is
 installable alone: no pack imports another, and a skill refers only to its own pack's skills and
-mason's (`assessment`, `notes`, `skill-changes`), since those are the ones installed beside it.
+mason's (`skill-changes`), since those are the ones installed beside it.
 Add a `method.md` with the reasons for its workflows' checks, and a `settings.example.toml` with
 every setting its workflows take: a retrospective's lessons are changes to those files.
 

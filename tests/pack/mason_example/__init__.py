@@ -100,7 +100,7 @@ def _tally(args: argparse.Namespace) -> str:
 PACK = Pack(
     name='example',
     requires='>=0.9',
-    skills=('example-report',),
+    skills=('example-report', 'example-investigation'),
     schemas={TALLY: validate_tally},
     schema_pages=Path(__file__).resolve().parent / 'schemas',
     changes={TALLY: tally_changes},

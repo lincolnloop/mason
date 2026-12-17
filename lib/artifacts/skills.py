@@ -191,8 +191,7 @@ class Workflow:
     @property
     def publishes(self) -> bool:
         """Whether it keeps a result for mason to publish, or makes a change: either needs a
-        login that can write to the project. One that does neither, such as `assessment`, which
-        keeps a note, only reads."""
+        login that can write to the project. One that does neither only reads."""
         return bool(self.produces or self.acts_on)
 
     @property

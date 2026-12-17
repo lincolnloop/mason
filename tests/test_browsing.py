@@ -10,7 +10,7 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from artifacts import cli, notes, paths, project, results, run, skills
+from artifacts import cli, paths, project, results, run, skills
 
 from . import ROOT
 from .fixtures import SHA_A
@@ -61,7 +61,7 @@ class CategoryTests(Store):
         skill = skills.resolve('dependency-report')
         self.assertEqual(skill.workflow.category, 'dependencies')
         self.assertEqual(skills.resolve('code-review').workflow.category, 'reviews')
-        self.assertIsNone(skills.resolve('assessment').workflow.category)
+        self.assertIsNone(skills.resolve('example-investigation').workflow.category)
         self.assertEqual(project.category(REPO, 'sentry-errors'), 'errors')
 
     def test_a_project_overrides_it(self) -> None:
@@ -83,16 +83,6 @@ class CategoryTests(Store):
             )
             with self.assertRaisesRegex(skills.SkillError, 'mason-category'):
                 skills.read(path)
-
-    def test_a_note_takes_its_own(self) -> None:
-        source = self.tmp / 'note.md'
-        source.write_text('An analysis.\n', encoding='utf-8')
-        key = notes.save(REPO, source, 'Upgrade options', category='dependencies')
-        self.assertEqual(notes.load(REPO, key).meta['category'], 'dependencies')
-        notes.save(REPO, source, update=key)  # a new version keeps it
-        self.assertEqual(notes.load(REPO, key).meta['category'], 'dependencies')
-        with self.assertRaisesRegex(notes.NoteError, '--category'):
-            notes.save(REPO, source, 'Other', category='Not A Label')
 
     def test_listed_by_category(self) -> None:
         self.settings('')

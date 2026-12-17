@@ -30,7 +30,6 @@ from . import (
     ledger,
     lock,
     migrate,
-    notes,
     pack_install,
     packs,
     paths,
@@ -445,33 +444,6 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('--since', metavar='SAVED_AT', help='diff: against this version')
     cmd.add_argument('--remove', metavar='WORKFLOW/KEY', help='delete this result (asks first)')
     cmd.add_argument('--yes', action='store_true', help='with --remove: ask nothing')
-
-    cmd = commands.add_parser(
-        'note', help="keep an analysis or assessment in mason, out of the project's history"
-    )
-    action = cmd.add_subparsers(dest='action', required=True)
-    repo_help = 'group/name (default: the project of the checkout in the current directory)'
-    sub = action.add_parser('save', help='save a new note, or a new version of one with --update')
-    sub.add_argument('file', type=Path, help='the note, as markdown')
-    command.project_option(sub, repo_help)
-    sub.add_argument('--title', help='its title (required for a new note)')
-    sub.add_argument('--update', metavar='KEY', help='save a new version of this note')
-    sub.add_argument('--status', default='draft', choices=notes.STATUSES)
-    sub.add_argument('--tag', action='append', default=[], help='repeatable')
-    sub.add_argument('--category', help='the label it is listed under in `mason results`')
-    sub = action.add_parser('list', help="a project's notes (default: every project's)")
-    command.project_option(sub, repo_help)
-    sub.add_argument('--status', choices=notes.STATUSES)
-    sub.add_argument('--tag')
-    sub = action.add_parser('show', help='print a note')
-    sub.add_argument('key')
-    command.project_option(sub, repo_help)
-    sub = action.add_parser('status', help='record what happened to a note')
-    sub.add_argument('key')
-    sub.add_argument('status', choices=notes.STATUSES)
-    command.project_option(sub, repo_help)
-    sub.add_argument('--link', help='where the project now keeps it: a PR, an issue, a page')
-    sub.add_argument('--by', dest='superseded_by', metavar='KEY', help='for superseded: the note')
 
     for name, help_text in (
         ('status', 'each scheduled workflow: its schedule, its latest period, the next one due'),
@@ -1439,7 +1411,7 @@ def _listing(name: str, found: Sequence[results.Result], category: str | None = 
 def _one_project(args: argparse.Namespace) -> str:
     if len(args.repo) > 1:
         raise Refused(f'{args.action}: give one project')
-    repo = args.repo[0] if args.repo else _note_repo(None)
+    repo = args.repo[0] if args.repo else _checkout_repo(None)
     if repo is None:
         raise Refused(f'{args.action}: give --project, or run it in a checkout of the project')
     return repo
@@ -1557,7 +1529,7 @@ def _results_get(args: argparse.Namespace) -> str:
     return json.dumps(artifacts, indent=2, ensure_ascii=False) + '\n'
 
 
-def _note_repo(given: str | None) -> str | None:
+def _checkout_repo(given: str | None) -> str | None:
     """The project named, or else the project of the checkout in the current directory."""
     if given:
         return given
@@ -1566,28 +1538,6 @@ def _note_repo(given: str | None) -> str | None:
     try:
         return project.named(Path.cwd())
     except project.ConfigError as exc:
-        raise Refused(str(exc)) from exc
-
-
-def _note(args: argparse.Namespace) -> str:
-    repo = _note_repo(args.repo)
-    try:
-        if args.action == 'list':
-            repos = [repo] if repo else projects.added()
-            found = [notes.render_list(r, notes.listing(r, args.status, args.tag)) for r in repos]
-            return ''.join(found) or 'No projects added yet.\n'
-        if repo is None:
-            raise Refused('give --project, or run it in a checkout of the project')
-        if args.action == 'save':
-            key = notes.save(
-                repo, args.file, args.title, args.update, args.status, args.tag,
-                category=args.category,
-            )  # fmt: skip
-            return f'Saved note {key} for {repo}\n'
-        if args.action == 'show':
-            return notes.show(notes.load(repo, args.key))
-        return notes.set_status(repo, args.key, args.status, args.link, args.superseded_by)
-    except (notes.NoteError, results.ResultError) as exc:
         raise Refused(str(exc)) from exc
 
 
@@ -1841,7 +1791,7 @@ def _install_heartbeat(args: argparse.Namespace) -> str:
 def _sandbox(args: argparse.Namespace) -> str:
     argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
     workdir = Path.cwd()
-    repo = args.repo or _note_repo(None)
+    repo = args.repo or _checkout_repo(None)
     if repo is None:
         raise Refused('give --project, or run it in a checkout of the project')
     try:
@@ -1898,7 +1848,6 @@ COMMANDS = {
     'publish': _publish,
     'migrate': _migrate,
     'results': _results,
-    'note': _note,
     'run-end': _run_end,
     'keep': _keep,
     'status': _status,

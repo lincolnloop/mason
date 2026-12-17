@@ -147,11 +147,10 @@ none of them by name, and a pack written elsewhere hands off the same way.
 | Learn | `dependency-retrospective` | `outcomes` from the upgrade pull requests, easy and major, the alert history and the package registries | a report, with skill changes proposed as findings; an issue |
 | Review | `code-review` | one pull request: its diff annotated with coordinates, the previous review, replies since | `review`; one posted review, a `COMMENT` |
 | Learn | `code-review-retrospective` | `review-outcomes`: what happened to each posted finding | a report, with review-skill changes proposed as findings, and proposed project rules; an issue |
-| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data; mason's notes | `finding`s with verdicts, and the events read; a triage issue |
+| Triage | `sentry-errors` | one environment's unresolved Sentry issues, without personal data; what earlier investigations kept | `finding`s with verdicts, and the events read; a triage issue |
 | Fix | `sentry-fixes` | one `code_fix` finding a person approved, and the events the triage kept | a `change` and its `finding`; a pull request that refers to the triage |
 | Learn | `sentry-retrospective` | `sentry-outcomes`: whether each fix's errors stopped after the merge, by class | a report, with skill changes proposed as findings, and proposed project rules; an issue |
 | Improve | `skill-changes` | the `skill_change` findings a person approved | a `change`; a pull request to mason's repository making exactly those changes |
-| Assess | `assessment` | the developer's brief, or a finding to investigate; the project, read-only | a note, `proposed` |
 
 The pull request is the hand-off to whoever decides. Everything they need is in it, and the same
 facts are in the store, in a form a script can read:
@@ -315,7 +314,7 @@ and a GitHub Enterprise host. A project's runs, and mason's GitHub calls for it,
 own tokens. `mason doctor --project` shows whose token a project uses, its scopes and its expiry,
 and checks that it reaches what the project's workflows need, as `mason project add` does: write
 access and the `automation` label for any that publishes, alerts and Discussions for those that
-read them. A workflow that publishes nothing (`assessment`) needs only read access.
+read them. A workflow that publishes nothing needs only read access.
 Secrets come from the environment or an env file, never from the settings.
 
 ## 6. Autonomy

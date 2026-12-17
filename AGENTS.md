@@ -28,8 +28,7 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
 - **The code is Python 3.12, run as the `mason` command:** the engine, `artifacts`, installed as
   a uv tool, or `uv run mason` from a checkout (`pyproject.toml`, `uv.lock`). It must not import
   from a consuming repo. mason's packs (`dependabot`, `sentry`, `code-review`) and their skills
-  are in their own repository, mason-packs; here are only mason's own skills (`assessment`,
-  `notes`, `skill-changes`).
+  are in their own repository, mason-packs; here is only mason's own skill, `skill-changes`.
 - **The engine never imports a pack** (`tests/test_packs.py`), and is tested against its own:
   `tests/pack`, a development dependency, and stand-ins for the packs' skills in `tests/skills`.
   A change to what a pack can do is tested there, and in mason-packs against the real ones. A pack adds its commands, schemas
@@ -73,8 +72,6 @@ Style: single quotes, 100-character lines, explicit type hints, ruff for lint an
 - A workflow's result, kept as mason's master copy, then published:
   `uv run mason save-result <files> --run <run.json> --key <key> --title <t> --body <file.md>`,
   `uv run mason publish <workflow>/<key> --repo <owner>/<repo> [--to <target>]`, `mason results`
-- Notes (analyses kept out of a project's history):
-  `uv run mason note save|list|show|status ... [--repo <owner>/<repo>]`
 - Schedules: `uv run mason status|due|overdue [--repo <owner>/<repo>]`, `mason history <repo>
   <workflow>`, `mason skip <repo> <workflow> <period> --reason <why>`, `mason schedule set <repo>
   <workflow> '<schedule>'`, `mason run-due [--dry-run]`, `mason schedule install [--systemd|--cron]`

@@ -18,7 +18,7 @@ mason inbox                                         # what needs you, across eve
 
 Set up below, then [Run it](#run-it) and [What needs you](#what-needs-you).
 
-mason's own workflows are `assessment` and `skill-changes`. The rest come in packs, which you
+mason's own workflow is `skill-changes`. The rest come in packs, which you
 install for the services your projects use: `dependabot`, `sentry` and `code-review`, from
 [mason-packs](https://github.com/lincolnloop/mason-packs), or any other (`docs/packs.md`).
 
@@ -34,7 +34,6 @@ install for the services your projects use: `dependabot`, `sentry` and `code-rev
 | `sentry-retrospective` | whether the Sentry fixes made their errors stop | a report issue: fixes that didn't work and why, recurring classes of error, rules for the project; skill changes proposed as findings, for you to approve |
 | `dependency-retrospective` | what happened to the upgrade PRs, easy and major, and alerts over a period | a report issue: time to fix against targets, where the time went, stale or abandoned packages; and upgrade-skill changes proposed as findings, for you to approve |
 | `skill-changes` | the skill changes you approved from the retrospectives, one by one | a PR to the repository the skills come from (the pack's) making exactly those changes, with its checks passing |
-| `assessment` | your brief (`mason run assessment --brief-file brief.md`), or a finding to investigate (`--finding sentry-errors/<key>#<id>`) | a note in mason, status `proposed`: what it found, the options, and what it would take. Read-only; it publishes nothing |
 | `dependency-report` | one calendar month of the Dependabot alert history | a post in the project's Discussions for the people it answers to: vulnerabilities fixed and still open, time to fix against targets, the year so far, and the plan for what remains |
 
 ## Set up
@@ -66,10 +65,9 @@ Then:
    uv tool install git+https://github.com/lincolnloop/mason@<tag>
    mason skills install lincolnloop/mason@<tag>
    ```
-   The first puts `mason` on your PATH. The second installs mason's own skills with `npx
-   skills`, with its telemetry turned off: `assessment` and `skill-changes`, which are
-   workflows, and `notes`, which tells an agent how to keep and find analyses ([Notes](#notes)) and
-   isn't run on its own. Install both from the same tag: the skills call `mason`'s commands.
+   The first puts `mason` on your PATH. The second installs mason's own skill, `skill-changes`,
+   with `npx skills`, with its telemetry turned off. Install both from the same tag: the skill
+   calls `mason`'s commands.
    `mason --version` says which release is installed.
 
    The tag is a release, such as `v0.9.0`, the first with packs (v0.8.0 and earlier have the
@@ -119,8 +117,8 @@ Then:
    mason project add <owner>/<repo> --as <group>/<name>
    mason project add <owner>/<repo> --workflow code-review --workflow dependency-upgrades --yes
    ```
-   A login that can only read the repository is enough for `assessment`, which publishes
-   nothing; every other workflow needs to push. With read-only access, `project add` still
+   A login that can only read the repository is enough for a workflow that publishes nothing;
+   every other workflow needs to push. With read-only access, `project add` still
    writes the settings but says what won't work and that it didn't create the label, and `mason
    doctor --project <group>/<name>` fails on it until the access is fixed.
    A project is named `<group>/<name>` in your own terms: a client, a team, a purpose. By default
@@ -481,27 +479,10 @@ all of them within a period (`--within 2026`). dependency-upgrades reads the lat
 this way, and each retrospective its previous report, so where a result is published never
 changes what reads it.
 
-### Notes
-
-Analyses and assessments (a design review, an investigation, an option paper) are kept in mason
-too, per project, rather than in a `docs/notes/` folder in the project's history. Each has a
-status that says what became of it:
-
-```sh
-mason note save analysis.md --project <group>/<name> --title 'Workflow orchestration' --status proposed
-mason note list --project <group>/<name>
-mason note show 2026-11-25-workflow-orchestration --project <group>/<name>
-mason note status 2026-11-25-workflow-orchestration adopted --project <group>/<name> --link <PR>
-```
-
-`--repo` can be left out in a checkout of the project. The `notes` skill tells an agent when and
-how to use them, including reading earlier notes before a new analysis; install the skills with
-`--global` to ask for it in any session.
-
 ## Layout
 
 ```
-skills/<name>/SKILL.md      mason's own skills: assessment, notes, skill-changes. The packs'
+skills/<name>/SKILL.md      mason's own skill, skill-changes. The packs'
                             are in mason-packs
 lib/artifacts/schemas/      the artifact contracts, with examples (`schemas/` links to it;
                             `mason schema <name>` prints one, a pack's included)

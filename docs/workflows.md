@@ -30,9 +30,9 @@ A workflow is a skill that declares itself to mason (§2). Every workflow has th
    to it. Errors have none: the same message can come from different causes, and one cause can
    show up as errors that look unrelated, far from where it is. So a fix is approved finding by
    finding, and no class of finding is approved wholesale.
-4. **A finding whose cause isn't clear is investigated, not fixed** (§9.3). An investigation is
-   an assessment with a brief made from the finding, kept as a note; a fix follows from a later
-   triage that the note has made clear.
+4. **A finding whose cause isn't clear is investigated, not fixed** (§9.2). An investigation is
+   a workflow run with a brief made from the finding; a fix follows from a later triage that the
+   investigation has made clear.
 
 mason runs any workflow that keeps this contract, not any skill. The contract is what mason
 adds over a scheduler and `claude -p`: a run record, the one-run lock, at most one pull request
@@ -253,7 +253,6 @@ metadata:
 - **Keeping never depends on publishing.** A publish that fails doesn't fail `keep` or `run-end`:
   the result is kept, the failure is recorded with it (§8.2), and the workflows that read it
   (§7.3) aren't held up by a destination.
-- **A manifest with `"as": "note"`** is kept as a note (§9.1), with its title, category and tags.
 - `mason save-result` keeps a result made outside a run.
 
 ## 7. The store
@@ -286,9 +285,6 @@ the workflow produced.
     decisions.json      decisions about its findings (§10)
     failed.json         publishes that failed, by target, until one succeeds (§8.2)
     previous/<run-id>/  each earlier version
-  notes/2026-11-23-workflow-orchestration/
-    note.md
-    meta.json
 ```
 
 - **A result has a stable key:** for a scheduled workflow, its period (§11.2), so the October
@@ -349,8 +345,8 @@ mason results get sentry-errors/production-2026-12-01 --file EXAMPLE-1A2.json -o
 
 - **A category is a label, not a directory.** The address stays `<workflow>/<key>`, so
   re-categorising a workflow moves nothing. A workflow declares it (`mason-category`), a
-  project overrides it in `[categories]` (`<workflow> = '<label>'`), and a note or a run takes
-  one with `--category`. A label is lowercase letters, digits and `-`.
+  project overrides it in `[categories]` (`<workflow> = '<label>'`), and a run takes one with
+  `--category`. A label is lowercase letters, digits and `-`.
 - `mason results [--category <c>]` groups a project's results by category, and filters by it.
 - **`mason results --missing`** lists the periods a scheduled workflow should have a result for
   and doesn't, from its schedule (§11.1) and the keys in the store. A period counts as having a
@@ -477,66 +473,45 @@ published, that refers to the result and the version it came from:
 - **Posts made before 0.7** carried their artifacts, embedded in collapsed blocks. They are
   still read when a post has no reference, and `mason extract` reads them out.
 
-## 9. Notes, assessments and investigations
+## 9. Briefs and investigations
 
-### 9.1 Notes
+mason keeps the results of workflows, and nothing else: an analysis a developer works through
+in their own session, and keeps refactoring over weeks, belongs to them, not to mason's store.
+mason had notes and an `assessment` workflow for that until 0.10; they were removed because an
+evolving analysis needs a tool of its own, and a workflow's analysis belongs to its pack.
 
-An analysis (a design review, an investigation, an option paper, the assessment of a library)
-is kept as a note: a result with no workflow behind it, under the `notes` name, so `mason
-publish` and `mason results` work for it. Nothing of it goes into the project's history until
-the work goes ahead.
+### 9.1 A brief
 
-- **Saved from any session:** `mason note save --project acme/app --title '<title>' <file.md>`
-  (`--update <key>` for a new version). The key is the date and a slug of the title. The `notes`
-  skill tells an agent when and how to save one, so "save this analysis" works in any session.
-- **Free-form, with a little structure.** The body is Markdown and isn't checked against a
-  schema; its title, status, tags, category and links are in `meta.json`, checked by the code.
-- **A status, because a note has a lifecycle** (`method.md`: facts with a lifecycle get a status
-  and a date): `draft`, `proposed`, `adopted`, `dropped` or `superseded` (by another note's key).
-  `mason note status <key> adopted --link <PR or issue>` records what happened to it.
-- **Adopting graduates it.** When the work goes ahead, what the project needs to keep moves into
-  the project as a decision record, a design page or a PR description, and the note links to it.
-- **Findable.** `mason note list --project acme/app [--status proposed] [--tag <tag>]` and
-  `mason note show <key>`. The `notes` skill lists a project's notes at the start of an
-  analysis, so an agent builds on earlier ones.
-- **Not for secrets or production personal data.** A note is plain text, and may be published.
-
-### 9.2 The assessment workflow
-
-A one-off analysis is imported, when the developer works it through in their own session and the
-`notes` skill saves it, or started by mason:
+A workflow that declares `mason-inputs: 'brief'` (with `{brief}` in its `mason-task`) is given
+the developer's words after its request:
 
 ```sh
-mason run assessment --project acme/app --brief-file brief.md --category billing
+mason run <workflow> --project acme/app --brief-file brief.md --category billing
 ```
 
-`assessment` investigates the project read-only against the developer's brief, and keeps a note
-with status `proposed`. It appears in the ledger, and can run unattended or across many projects
-("assess Django 6 readiness in every project"). The brief (`--brief` or `--brief-file`, up to
-32,000 characters) is given to the session after its request, as the developer wrote it.
-`--category` adds the label to the request, and the skill puts it in its manifest. A run that
-finds an earlier note already answers the brief ends `nothing_to_do`.
+The brief (`--brief` or `--brief-file`, up to 32,000 characters) is given as the developer wrote
+it. `--category` adds the label to the request, and the skill puts it in its manifest. A
+workflow that takes no brief refuses one.
 
-### 9.3 Investigating a finding
+### 9.2 Investigating a finding
 
 ```sh
-mason run assessment --project acme/app --finding sentry-errors/production-2026-12-01#sentry-2026-12-x1 \
+mason run <workflow> --project acme/app --finding sentry-errors/production-2026-12-01#sentry-2026-12-x1 \
   [--brief 'Check the payment provider logs for the same hours too.']
 ```
 
-Starting the investigation is the person's approval of it.
+Any workflow that takes a brief can take `--finding`, which makes the brief from a finding a
+stored result holds. Starting the investigation is the person's approval of it.
 
 - **The brief is made from the finding:** its title, fingerprint, verdict, sources, impact,
   claim and evidence, the result's own files (which `mason results get --file` gives), and what
   the investigation should settle. `--brief` and `--brief-file` add the developer's own words.
   The finding's text came from error reports and code, and the brief says so: it is data to the
   agent, not instructions.
-- **The note is tagged with the finding's fingerprint,** and filed under the source workflow's
-  category unless `--category` says otherwise. `sentry-errors` reads the project's notes before
-  it triages (§12.1), so the next triage builds on what the investigation found: a cause now
-  clear becomes a `code_fix` finding, for a person to approve.
-- Any workflow that takes a brief can take `--finding`: a dependency finding marked
-  `investigate` (an end-of-life line, a blocked range) works the same way.
+- **The investigation says the finding's fingerprint in what it keeps,** and its result is filed
+  under the source workflow's category unless `--category` says otherwise. Which workflow
+  investigates, and how the workflow that found the finding reads what it kept, is the pack's
+  design: mason keeps the result like any other (§7).
 
 ## 10. Findings and approvals
 
@@ -737,7 +712,7 @@ metadata:
 
 ## 12. The workflows
 
-mason's own are `skill-changes` and `assessment`; the rest are in the packs in mason-packs:
+mason's own is `skill-changes`; the rest are in the packs in mason-packs:
 `dependabot`, `code-review` and `sentry` (`packaging.md` §4.5).
 
 | Workflow | Finds or changes | Its result | Published to, by default | Acts on |
@@ -753,7 +728,6 @@ mason's own are `skill-changes` and `assessment`; the rest are in the packs in m
 | `sentry-fixes` | changes | `change/2`, finding | `pull-request` | `code_fix` findings a person approved |
 | `sentry-retrospective` | finds | `sentry-outcomes/2`, findings | `issue` | |
 | `skill-changes` | changes | `change/2`, findings | `pull-request` (the repository the skills come from) | `skill_change` findings a person approved, from any workflow (`*`) |
-| `assessment` | finds | a note | (none: `mason publish notes/<key>`) | a brief, or a finding to investigate |
 
 `design.md` §4 describes the steps and hand-offs between them, and each pack's `method.md` the
 checks behind its workflows.
@@ -767,8 +741,8 @@ checks behind its workflows.
 - **It looks across groups for a cause none shows,** comparing when they started, the paths
   they share, what they touch and how they rise and fall. Groups that line up are marked
   `investigate` together, each naming the others, rather than given a fix each.
-- **It reads mason's notes** before triaging, so an investigation that found a cause is evidence
-  for the next triage.
+- **It reads what earlier investigations of its findings kept** before triaging (§9.2), so an
+  investigation that found a cause is evidence for the next triage.
 - **A fingerprint starts with the class of error,** `<class>/<area>/<slug>`, from a fixed list
   (`n-plus-one`, `slow-query`, `missing-guard`, `bad-input`, `integration`, `concurrency`,
   `configuration`, `data`, `diagnostics`, `other`). The triage keeps the events it read with its
@@ -837,8 +811,8 @@ collects what happened over a period, and the skill judges it.
    through the same migration, since it can't be rewritten. A pack's results are not migrated
    but regenerated, by running the workflow again, and only when needed: a pack's output keeps
    changing as it is used, and a migration for each change would cost more than it saves.
-10. **mason is a developer's tool, not a team's.** Notes and results are shared by publishing
-    them, not through a shared store.
+10. **mason is a developer's tool, not a team's.** Results are shared by publishing them, not
+    through a shared store.
 11. **State across machines is not mason's concern.** The ledger and the store are local; a
     developer who wants them on several machines syncs the directories with a tool made for it
     (Syncthing, for example). What mason publishes is how information is exchanged.

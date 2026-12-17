@@ -255,10 +255,10 @@ def _rank(c: Candidate) -> tuple[int, int, int, str]:
 def investigation(
     result: results.Result, found: Mapping[str, Any], added: str | None = None
 ) -> str:
-    """The brief for investigating a finding whose cause isn't clear (docs/workflows.md §9.3):
+    """The brief for investigating a finding whose cause isn't clear (docs/workflows.md §9.2):
     the finding as recorded, what the investigation should settle, and the developer's own words,
-    if any. The note it keeps is tagged with the fingerprint, so the workflow that found it reads
-    the note on its next run."""
+    if any. The investigation says the fingerprint in what it keeps, so the workflow that found
+    the finding can find it on its next run."""
     impact = found.get('impact')
     seen = (
         f'Seen: {impact.get("events", "?")} events from {impact.get("users", "?")} users in '
@@ -296,7 +296,8 @@ def investigation(
         'what other data would (logs, metrics, the database, support reports), and what to look '
         'for in it. If the cause is in this project and a fix is clear, describe the fix, so the '
         'next run of the workflow that found it can call it fixable.\n\n'
-        f'Tag the note with the fingerprint, {found["fingerprint"]}, so that workflow finds it.\n'
+        f'Say the fingerprint, {found["fingerprint"]}, in what you keep, so that workflow can '
+        'find it.\n'
     )
     if added and added.strip():
         lines += f'\nThe developer adds:\n\n{added.strip()}\n'

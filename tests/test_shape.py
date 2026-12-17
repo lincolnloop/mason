@@ -233,11 +233,11 @@ class DeclaredTests(unittest.TestCase):
             )
             self.assertEqual(skills.read(path).workflow.produces, ('finding/2',))
 
-    def test_every_workflow_but_the_assessment_keeps_a_result(self) -> None:
+    def test_every_workflow_keeps_a_result(self) -> None:
         root = Path(__file__).resolve().parent.parent / 'skills'
         for path in sorted(root.glob('*/SKILL.md')):
             skill = skills.read(path)
-            if skill.workflow is None or skill.name == 'assessment':  # it keeps a note
+            if skill.workflow is None:
                 continue
             with self.subTest(skill=skill.name):
                 self.assertTrue(skill.workflow.produces)

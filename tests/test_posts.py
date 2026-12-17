@@ -63,8 +63,8 @@ class ReferenceTests(unittest.TestCase):
         self.assertTrue(posts.is_masons(body))
 
     def test_a_result_no_run_saved(self) -> None:
-        line = posts.reference('notes', '2026-11-02-readiness', None)
-        self.assertEqual(posts.referenced(line), ('notes', '2026-11-02-readiness', None))
+        line = posts.reference('example-report', '2026-11', None)
+        self.assertEqual(posts.referenced(line), ('example-report', '2026-11', None))
 
     def test_what_people_wrote(self) -> None:
         for body in ('Looks good.', '<!-- mason:result ../x run y -->', ''):
