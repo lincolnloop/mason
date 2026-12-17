@@ -12,9 +12,7 @@ what that use turns up. No new features are planned until then.
 
 ## 0.10: the release candidate
 
-Released when there are no loose ends: the packs in mason-packs pass against it, having moved to
-the 0.10 contract (`packs.md` §9: their own credentials, the key/value store, tests through the
-API), and nothing in mason is half-done.
+Released 2026-12-17, with mason-packs moved to its contract (`packs.md` §9).
 
 ## 1.0: bug fixes
 

@@ -3,7 +3,15 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
-## Unreleased
+## 0.10.0
+
+The release candidate for 1.0. mason is complete, and what packs depend on is fixed: from 0.10
+to the next major release it only grows (`docs/packs.md` §9.2), so a pack declares `>=0.10,<2`.
+mason keeps no secrets: each pack reaches its own service. After installing, install each pack
+and its skills from mason-packs' v0.10.0. Then remove `~/.config/mason/env` and any
+`[credentials] env_file`, name the agent's token in `~/.config/mason/config.toml` (`[agent]
+token`) if you schedule runs, run `mason schedule install --systemd` again, and follow `mason
+doctor`.
 
 mason runs workflows from packs and keeps their results, and nothing else: notes and the
 `assessment` workflow are removed. An analysis that a developer works through and refactors over
