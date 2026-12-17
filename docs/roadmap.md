@@ -43,3 +43,30 @@ A new feature comes from experience in use, a problem met rather than an idea, a
 here before it is built. The ideas and open questions recorded before 1.0 were unproven, so they
 were dropped from this page; they are in its history (commit 8d630db) for when experience calls
 for one. Workflows to add are the packs' to plan, not mason's.
+
+Proposed from use so far:
+
+- **One report from several workflows** (from the dependabot pack, whose report and
+  retrospective publish separately). A target `append:<workflow>` publishes a result into the
+  latest published copies of another workflow's result, as a section after it, in the order the
+  workflows ran:
+
+  ```toml
+  [dependency-retrospective]
+  publish = ['append:dependency-report']
+  ```
+
+  - **A section, not text added to the end.** Each workflow's part sits between hidden markers
+    with its own reference (`<!-- mason:section dependency-retrospective/2026-12 … -->`), so
+    publishing either result again replaces only its own part: a daily run doesn't add the same
+    section again, and the report published again keeps the sections after it. The report's
+    reference stays first, so what reads a post (`posts.py`) still finds the report.
+  - **Where the named workflow's latest result was published**, as its `published.json` says:
+    an issue's body is updated, a `file:` or `pdf:` copy rewritten with the sections. A
+    discussion can't be rewritten (§8.2 of `workflows.md`), so there the section is a comment.
+    `review` and `pull-request` take no sections.
+  - **Nothing to append to yet** (the report hasn't been published) is a failed publish, kept in
+    `failed.json` and the inbox, and retried by `mason publish`, as any other.
+  - **Checked when the settings are read:** the named workflow is enabled for the project and
+    isn't the workflow itself, and a body with its sections is held to its target's limit
+    (65,536 characters on GitHub).
