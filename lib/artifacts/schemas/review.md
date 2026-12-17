@@ -69,7 +69,7 @@ diff --git a/shop/views.py b/shop/views.py
 
 ## Locations
 
-Take coordinates from the annotated diff (`mason annotate-diff`):
+Take coordinates from the annotated diff (the pack's, made with `artifacts.api.annotate_diff`):
 
 | Annotation | `side` | `line` |
 |---|---|---|

@@ -22,7 +22,7 @@ The engine never imports a pack: it reaches one only through this module.
 import argparse
 import functools
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points
 from pathlib import Path
@@ -73,13 +73,28 @@ class ChangeTerms:
 
 
 @dataclass(frozen=True)
+class DetectTerms:
+    """What a pack can find in a project's repository, so a project's settings can leave it out:
+    detectors its workflows' settings name as `detect = '<pack>.<name>'`."""
+
+    # Each detector, without the prefix, and how it finds its value, as `mason config` says.
+    detectors: Mapping[str, str]
+    # (the project's checkout, the files git tracks there) -> what it found: detector name ->
+    # value. A detector that finds nothing is left out, so the setting's default applies.
+    detect: Callable[[Path, Sequence[str]], Mapping[str, Any]]
+    # (the same) -> what `mason config` should say it found and can't read, such as a lockfile
+    # of a kind the pack doesn't support.
+    notes: Callable[[Path, Sequence[str]], Sequence[str]] | None = None
+
+
+@dataclass(frozen=True)
 class Pack:
     name: str
     # The mason versions it works with, as a skill's `mason-requires`; `mason doctor` checks it.
     requires: str
     # The workflow skills it ships, by name.
     skills: tuple[str, ...] = ()
-    # schema name ('assessment/1') -> its validator.
+    # schema name ('tally/1') -> its validator.
     schemas: Mapping[str, Validator] = field(default_factory=dict)
     # Where its schemas' pages are: `<name>.md` for each, read by `mason schema`.
     schema_pages: Path | None = None
@@ -88,6 +103,7 @@ class Pack:
     changes: Mapping[str, Changes] = field(default_factory=dict)
     finding_terms: FindingTerms | None = None
     change_terms: ChangeTerms | None = None
+    detect_terms: DetectTerms | None = None
 
 
 @dataclass(frozen=True)
@@ -175,6 +191,11 @@ def finding_terms() -> dict[str, FindingTerms]:
 def change_terms() -> dict[str, ChangeTerms]:
     """Each pack's terms for `change/2`, by the pack's name."""
     return {pack.name: pack.change_terms for pack in installed().packs if pack.change_terms}
+
+
+def detect_terms() -> dict[str, DetectTerms]:
+    """Each pack's detectors, by the pack's name."""
+    return {pack.name: pack.detect_terms for pack in installed().packs if pack.detect_terms}
 
 
 def changes() -> dict[str, Changes]:

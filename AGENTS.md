@@ -24,7 +24,8 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   values detected from the repository and defaults (`docs/design.md` §5). If a skill needs a
   value that isn't in the configuration, declare it in the skill's own `settings.toml`, with a
   default where one is safe, rather than hard-coding it. A value the repository can tell needs
-  a detector in `lib/artifacts/project.py` (`DETECTORS`), which the setting names.
+  a detector, which the setting names: a pack's (`DetectTerms`, `docs/packs.md` §7.2), or, for
+  what every pack shares, the engine's (`lib/artifacts/project.py`, `DETECTORS`).
 - **The code is Python 3.12, run as the `mason` command:** the engine, `artifacts`, installed as
   a uv tool, or `uv run mason` from a checkout (`pyproject.toml`, `uv.lock`). It must not import
   from a consuming repo. mason's packs (`dependabot`, `sentry`, `code-review`) and their skills
@@ -75,7 +76,6 @@ Style: single quotes, 100-character lines, explicit type hints, ruff for lint an
 - Schedules: `uv run mason status|due|overdue [--repo <owner>/<repo>]`, `mason history <repo>
   <workflow>`, `mason skip <repo> <workflow> <period> --reason <why>`, `mason schedule set <repo>
   <workflow> '<schedule>'`, `mason run-due [--dry-run]`, `mason schedule install [--systemd|--cron]`
-- A project's own code, in its container: `uv run mason sandbox [--dry-run] -- <command>`
 - Packs: `uv run mason pack install <source>|list|remove <name>|sync` (`docs/packs.md`)
 - What needs the developer: `uv run mason inbox [--repo <owner>/<repo>] [--count] [--json]`;
   `mason approve|dismiss <run>#<n> --repo <owner>/<repo>` for a deferred action

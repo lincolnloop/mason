@@ -19,6 +19,18 @@ weeks needs a tool of its own, and an analysis a workflow makes belongs to its p
 - **Changed:** a result manifest (`result/1`) no longer takes `as` or `tags`, which only notes
   used, and a manifest with either is refused. No pack writes them, so `result/1` keeps its
   version.
+- **Packs detect their own settings:** a pack declares `DetectTerms` (`docs/packs.md` §7.2),
+  and its workflows' settings name its detectors `<pack>.<name>`. The pip and npm detectors move
+  to the dependabot pack, as `dependabot.pip_requirements` and the rest, with its note on
+  lockfiles it doesn't read; the engine keeps only `conventions`. `artifacts.api` adds
+  `DetectTerms`. A detector name in a skill's settings is now checked, and `mason doctor` warns of
+  a skill whose settings name a detector no installed pack provides.
+- **Removed:** `mason sandbox` and the `[sandbox]` setting. No workflow ran a project's code
+  through it, and a container for a project's builds and tests belongs to the project or the pack
+  that runs them. A `[sandbox]` table left in a project's settings is noted and not read.
+- **Removed:** the `post-discussion` and `annotate-diff` commands, which no skill called.
+  Publishing to Discussions is the `discussion` target's, and a pack annotates a diff with
+  `artifacts.api.annotate_diff`.
 - After upgrading, delete the old `assessment` and `notes` skills from where `mason skills
   install` put them: `~/.local/share/mason/.claude/skills/` and `.agents/skills/` beside it, or
   your home directory's with `--global`. `mason doctor` reports them until then.

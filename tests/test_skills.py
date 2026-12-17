@@ -408,7 +408,27 @@ class SettingsTests(unittest.TestCase):
         block = re.search(r'### 7.1 Settings.*?```toml\n(.*?)```', text, re.S)
         settings = skills.parse_settings(block.group(1))
         self.assertEqual(sorted(settings.keys), ['globs', 'paths', 'publish', 'style'])
-        self.assertIn(settings.keys['paths'].detect, project.DETECTORS)
+        self.assertEqual(settings.keys['paths'].detect, 'todos.source_dirs')
+
+    def test_a_detector_is_the_engines_or_a_packs(self) -> None:
+        for name in ('conventions', 'dependabot.pip_requirements', 'code-review.rules'):
+            text = f"[x]\ntype = 'list'\ndetect = '{name}'\n"
+            self.assertEqual(skills.parse_settings(text).keys['x'].detect, name)
+        for bad in ("'Pip'", "'a.b.c'", "'.x'", '3'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(skills.SkillError, 'x: detect'):
+                skills.parse_settings(f"[x]\ntype = 'list'\ndetect = {bad}\n")
+
+    def test_doctor_warns_of_a_detector_no_pack_provides(self) -> None:
+        checks = {
+            c.name: c
+            for c in doctor.check_skills(
+                skills.installed(), version.package_version(), detectors=project.detectors()
+            )
+        }
+        self.assertEqual(checks['skill example-report'].status, doctor.OK)
+        upgrades = checks['skill dependency-upgrades']
+        self.assertEqual(upgrades.status, doctor.WARN)
+        self.assertIn('dependabot.npm_build, dependabot.npm_projects', upgrades.detail)
 
     def test_a_declaration(self) -> None:
         settings = skills.parse_settings(

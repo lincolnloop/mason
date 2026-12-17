@@ -8,8 +8,8 @@ project names is a project of the same name. The file is optional: a skill runs 
 Every value a skill reads comes from, in order:
 
 1. the settings file, if it sets the key (an empty list counts: it turns detection off);
-2. the repository, where it says (`detect.py`): the GitHub remote, origin/HEAD, compiled
-   requirements files and their headers, tracked npm lockfiles, an ignored `.env`;
+2. the repository, where it says: the GitHub remote, origin/HEAD, an ignored `.env`, a
+   conventions document (`detect.py`), and what each pack's detectors find (`DetectTerms`);
 3. a default, where one is safe (`DEFAULTS`).
 
 So a skill can run in a new repository straight away, and the file is added once a value needs
@@ -28,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, detect, paths, sandbox, schedules, skills, targets
+from . import credentials, detect, packs, paths, schedules, skills, targets
 from .checker import REPO_PATTERN, Checker
 
 # The format this version of mason reads. Bump it, and say how to update in UPGRADE_HINTS, when a
@@ -205,24 +205,42 @@ def detected(project: Path) -> dict[str, dict[str, tuple[Any, str]]]:
     return found
 
 
-# What a workflow's settings can name as `detect`: detector -> how it finds its value.
+# The engine's own detectors, which a workflow's settings name as `detect`: detector -> how it
+# finds its value. A pack's are named `<pack>.<name>` (`detectors`).
 DETECTORS = {
-    'pip_requirements': 'tracked .txt files with a pip-compile header',
-    'pip_sources': 'the .in file beside each compiled file',
-    'pip_compile': "the command in the compiled files' headers",
-    'npm_projects': 'directories with a tracked package-lock.json',
-    'npm_build': 'a package.json with a build script; skip directories without one',
     'conventions': 'a tracked conventions document',
 }
 
 
-def detected_values(project: Path) -> dict[str, tuple[Any, str]]:
-    """detector -> (value, how it was detected), for the values the repository says."""
+def detectors() -> dict[str, str]:
+    """Every detector a setting can name: the engine's, and each installed pack's, prefixed."""
+    found = dict(DETECTORS)
+    for pack, terms in packs.detect_terms().items():
+        found |= {f'{pack}.{name}': how for name, how in terms.detectors.items()}
+    return found
+
+
+def detected_values(project: Path) -> tuple[dict[str, tuple[Any, str]], list[str]]:
+    """detector -> (value, how it was detected), for the values the repository says; and the
+    notes the packs' detectors leave. A pack whose detection fails is noted, never fatal."""
     files = detect.tracked_files(project)
-    values = detect.pip(project, files) | detect.npm(project, files)
+    values: dict[str, tuple[Any, str]] = {}
     if conventions := detect.conventions(files):
-        values['conventions'] = conventions
-    return {name: (value, DETECTORS[name]) for name, value in values.items()}
+        values['conventions'] = (conventions, DETECTORS['conventions'])
+    notes: list[str] = []
+    for pack, terms in packs.detect_terms().items():
+        try:
+            found = dict(terms.detect(project, files))
+            notes += [str(note) for note in (terms.notes(project, files) if terms.notes else ())]
+        except Exception as exc:  # a broken pack mustn't break a project's configuration
+            notes.append(f"the {pack} pack's detection failed: {type(exc).__name__}: {exc}")
+            continue
+        for name, value in found.items():
+            if name in terms.detectors:
+                values[f'{pack}.{name}'] = (value, terms.detectors[name])
+            else:
+                notes.append(f"the {pack} pack detected {name!r}, which it doesn't declare")
+    return values, notes
 
 
 def schema(
@@ -248,7 +266,7 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
     Only types and unknown keys are checked here; `require` checks completeness."""
     file_config, source, notes = read_file(project, env)
     found = detected(project)
-    by_detector = detected_values(project)
+    by_detector, detection_notes = detected_values(project)
     sections = schema(file_config.get('skills'), env)
     resolved = Resolved(
         config={},
@@ -274,11 +292,10 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
                 resolved.sources[(section, key)] = 'default'
         if values or section in file_config:
             resolved.config[section] = values
-    known = {'skills', 'grants', 'schedule', 'credentials', 'sandbox', 'categories'}
+    known = {'skills', 'grants', 'schedule', 'credentials', 'categories'}
     for section in sorted(set(file_config) - set(sections) - known):
         resolved.notes.append(f'[{section}] is for no installed workflow, so it is not read')
-    for path in detect.unsupported_lockfiles(detect.tracked_files(project)):
-        resolved.notes.append(f'{path}: not read; only pip-compile and npm lockfiles are')
+    resolved.notes += detection_notes
     return resolved
 
 
@@ -339,10 +356,6 @@ def check(
                         checker.error(f'{where}.since', 'must be a date, e.g. 2026-11-25')
             else:
                 _check_schedule(checker, value, where)
-    # The container the project's own code runs in (sandbox.py).
-    if 'sandbox' in config:
-        for problem in sandbox.check(config['sandbox']):
-            checker.error('$.sandbox', problem)
     # Where the project's credentials come from (credentials.py).
     if 'credentials' in config:
         for problem in credentials.check(config['credentials']):
@@ -634,8 +647,3 @@ def added(repo: str, env: Mapping[str, str] | None = None) -> date | None:
     """When the project was added (`mason project add`): its schedules count from then."""
     value = settings(repo, env).get('project', {}).get('added')
     return value if isinstance(value, date) else None
-
-
-def sandbox_for(repo: str, env: Mapping[str, str] | None = None) -> sandbox.Sandbox | None:
-    """The container the project's own code runs in, or None when it has none (`[sandbox]`)."""
-    return sandbox.configured(settings(repo, env))

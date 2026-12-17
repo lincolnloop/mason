@@ -4,8 +4,8 @@
 # not the project's: nothing is added to the project.
 #
 # The file is optional, and so is every key in it. A key the file leaves out is detected from the
-# repository (the GitHub remote, origin/HEAD, compiled requirements headers, tracked npm
-# lockfiles, an ignored .env) or defaulted. So a project only needs the file once a value has to
+# repository (the GitHub remote, origin/HEAD, an ignored .env, and what each pack's detectors
+# find, such as the dependabot pack's lockfiles) or defaulted. So a project only needs the file once a value has to
 # differ, and then only the keys that differ. To see what a project resolves to, and where each
 # value came from, as a starting file:
 #   mason config <project dir> --toml

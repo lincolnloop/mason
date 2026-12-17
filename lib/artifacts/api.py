@@ -14,7 +14,7 @@ from .command import read as read_input
 from .diff import HUNK_HEADER
 from .diff import annotate as annotate_diff
 from .diff import scan as scan_diff
-from .packs import ChangeTerms, FindingTerms, Pack
+from .packs import ChangeTerms, DetectTerms, FindingTerms, Pack
 from .paths import runs as runs_directory
 from .posts import artifacts as posted_artifacts
 from .posts import attach as attach_posts
@@ -43,8 +43,9 @@ def validate(artifact: object, diff_text: str | None = None) -> list[str]:
 
 
 __all__ = [
-    # Declaring a pack, and what it adds to finding/2 and change/2
+    # Declaring a pack, what it adds to finding/2 and change/2, and what it detects
     'ChangeTerms',
+    'DetectTerms',
     'FindingTerms',
     'Pack',
     # Commands: an input problem, a project argument, the files a command reads

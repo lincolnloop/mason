@@ -135,14 +135,6 @@ class CliTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_annotate_diff(self) -> None:
-        out = self.tmp / 'annotated.txt'
-        result = run(
-            'annotate-diff', str(self.write('pr.diff', DIFF)), '-o', str(out), cwd=self.tmp
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('[NEW:12]     new = get_or_404(slug)', out.read_text(encoding='utf-8'))
-
     def test_render_review_comment_and_payload(self) -> None:
         args = [
             'render-review',

@@ -99,6 +99,7 @@ PACK = Pack(
 | `commands` | a function that adds its commands to mason's (§5) |
 | `changes` | optional: for a schema whose result is published again to the same issue, a function of the previous artifact, the current one and the run, returning what changed for the comment mason adds, or `''` when nothing did |
 | `finding_terms`, `change_terms` | optional: what the pack adds to mason's findings and changes (§6.1) |
+| `detect_terms` | optional: what the pack can find in a project's repository, for its workflows' settings (§7.2) |
 
 ## 5. Commands
 
@@ -292,7 +293,7 @@ one_of_hint = 'found nothing to search'
 type = 'list'          # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets'
 required = true        # a run needs a value: from the file, detection or the default
 default = []
-detect = 'pip_sources' # a detector in mason (project.DETECTORS), when the repository can tell
+detect = 'todos.source_dirs'  # a detector, when the repository can tell (§7.2)
 
 [globs]
 type = 'list'
@@ -318,6 +319,42 @@ from the branch the run pushed) for a change. A list publishes each target when 
 the result; a table says when, per target: `on-save`, `manual` (only by `mason publish`), or a
 schedule, which publishes the result for the period just ended, as in
 `[todo-report.publish] 'discussion:Reports' = 'monthly day 1'`. Empty: kept, not published.
+
+### 7.2 Detectors
+
+A setting the repository can tell, such as where the source is or which lockfiles there are,
+names a detector, so a project's settings file can leave it out. mason has one of its own,
+`conventions` (a tracked conventions document). A pack declares the rest, named
+`<pack>.<name>` in its settings:
+
+```python
+from pathlib import Path, PurePosixPath
+from typing import Any, Sequence
+
+from artifacts.api import DetectTerms
+
+
+def detect(project: Path, files: Sequence[str]) -> dict[str, Any]:
+    dirs = sorted({str(PurePosixPath(f).parent) for f in files if f.endswith('.py')})
+    return {'source_dirs': dirs} if dirs else {}
+
+
+DETECT = DetectTerms(
+    detectors={'source_dirs': 'directories with tracked Python files'},
+    detect=detect,
+)
+```
+
+| `DetectTerms` | What it is |
+|---|---|
+| `detectors` | each detector, without the prefix, and how it finds its value: `mason config` shows it as where the value came from |
+| `detect` | the project's checkout and the files git tracks there, to what it found, by detector. Leave out what it doesn't find, so the setting's default applies |
+| `notes` | optional: the same arguments, to what `mason config` should say it found and can't read, such as a lockfile of a kind the pack doesn't support |
+
+A value in the project's settings file always wins, and an empty list turns detection off.
+Detection reads only the repository, without running anything in it. A detector that fails is
+noted by `mason config`, not fatal, and the setting falls back to its default; a skill whose
+settings name a detector no installed pack provides is a warning in `mason doctor`.
 
 ## 8. Developing, testing and installing
 
@@ -371,7 +408,7 @@ whose changelog says so. `help(artifacts.api)` lists it:
 
 | For | Names |
 |---|---|
-| Declaring a pack | `Pack`, and `FindingTerms` and `ChangeTerms` for what it adds to findings and changes |
+| Declaring a pack | `Pack`; `FindingTerms` and `ChangeTerms` for what it adds to findings and changes; `DetectTerms` for what it detects |
 | Commands | `Refused`, `project_dir` and `PROJECT_HELP`, `load_artifacts` and `read_input` for the files a command reads, `period` for a retrospective's period, `store_name` |
 | Schemas | `Checker`, `check_envelope`, `ENVELOPE_FIELDS`, `SHA_PATTERN`, `RUN_ID_PATTERN`, and `validate`, for an artifact of any schema, the pack's own included |
 | A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |

@@ -3,18 +3,21 @@ pack adds them (docs/packs.md §6.1), with nothing behind them.
 
 A finding about a package carries it under `example`; `example.upgrade` and
 `example.major_upgrade` need it. A change's `example` lists rows, rendered as a table, and its
-signal `example.closed` names what closes.
+signal `example.closed` names what closes. It detects a project's READMEs (`example.readmes`),
+and notes the ones it can't read.
 """
 
 import argparse
 import json
-from pathlib import Path
+from collections.abc import Sequence
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from artifacts.api import (
     ENVELOPE_FIELDS,
     ChangeTerms,
     Checker,
+    DetectTerms,
     FindingTerms,
     Pack,
     Refused,
@@ -97,6 +100,17 @@ def _tally(args: argparse.Namespace) -> str:
     return json.dumps({'counts': counts}) + '\n'
 
 
+def detect(project: Path, files: Sequence[str]) -> dict[str, Any]:
+    found = [path for path in files if PurePosixPath(path).name == 'README.md']
+    if any(PurePosixPath(path).name == 'BROKEN' for path in files):
+        raise OSError('a detector that fails')
+    return {'readmes': found} if found else {}
+
+
+def notes(project: Path, files: Sequence[str]) -> list[str]:
+    return [f'{path}: not read; only README.md is' for path in files if path.endswith('.rst')]
+
+
 PACK = Pack(
     name='example',
     requires='>=0.9',
@@ -110,5 +124,8 @@ PACK = Pack(
     ),
     change_terms=ChangeTerms(
         signals=('closed',), check=check_change, sections=sections, signal=signal
+    ),
+    detect_terms=DetectTerms(
+        detectors={'readmes': 'tracked README.md files'}, detect=detect, notes=notes
     ),
 )

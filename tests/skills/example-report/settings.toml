@@ -1,3 +1,9 @@
+# The READMEs it counts, which the pack detects.
+[readmes]
+type = 'list'
+default = []
+detect = 'example.readmes'
+
 # Where the tally is published.
 [publish]
 type = 'targets'

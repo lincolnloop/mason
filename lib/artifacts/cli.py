@@ -21,8 +21,6 @@ from . import (
     collect,
     command,
     credentials,
-    diff,
-    discussions,
     doctor,
     embed,
     inbox,
@@ -40,7 +38,6 @@ from . import (
     run,
     rundue,
     runner,
-    sandbox,
     schedules,
     skills,
     targets,
@@ -58,10 +55,6 @@ def main(argv: list[str] | None = None) -> int:
     cmd = commands.add_parser('validate', help='validate an artifact file; exit 1 if invalid')
     cmd.add_argument('file', type=Path, help='the artifact JSON file')
     cmd.add_argument('--diff', type=Path, help="the PR's unified diff (required for a review)")
-
-    cmd = commands.add_parser('annotate-diff', help='prefix every diff line with its coordinates')
-    cmd.add_argument('input', type=Path, nargs='?', help='unified diff (default: stdin)')
-    cmd.add_argument('-o', '--output', type=Path)
 
     cmd = commands.add_parser('render-review', help='render a review as a comment or API payload')
     cmd.add_argument('file', type=Path)
@@ -107,15 +100,6 @@ def main(argv: list[str] | None = None) -> int:
         'schema', help="print a schema's page: what each field of an artifact means"
     )
     cmd.add_argument('name', nargs='?', help='e.g. finding or run; omit to list them')
-
-    cmd = commands.add_parser(
-        'post-discussion',
-        help='publish markdown as a new discussion; refuses a title the category already has',
-    )
-    cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
-    cmd.add_argument('--category', required=True, help='the Discussions category, by name')
-    cmd.add_argument('--title', required=True)
-    cmd.add_argument('--body-file', type=Path, required=True)
 
     cmd = commands.add_parser(
         'run-start', help="create a run's directory and record; prints dir, id and branch"
@@ -492,13 +476,6 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_argument('--every', type=int, default=15, help='minutes between starts (default 15)')
     command.project_option(cmd, 'group/name; repeatable', default=[])
 
-    cmd = commands.add_parser(
-        'sandbox', help="run a project's own code in its container: mason sandbox -- <command>"
-    )
-    command.project_option(cmd, 'group/name (default: the project of the checkout here)')
-    cmd.add_argument('--dry-run', action='store_true', help='print the container command')
-    cmd.add_argument('argv', nargs=argparse.REMAINDER, help='-- then the command')
-
     cmd = commands.add_parser('lock', help='take or release the one-run-at-a-time lock')
     cmd.add_argument('action', choices=('acquire', 'release'))
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
@@ -532,10 +509,6 @@ def main(argv: list[str] | None = None) -> int:
 def _validate(args: argparse.Namespace) -> str:
     artifacts = command.load(args.file, diff_file=args.diff)
     return f'{args.file}: valid {artifacts[0]["schema"]}\n'
-
-
-def _annotate(args: argparse.Namespace) -> str:
-    return diff.annotate(command.read(args.input) if args.input else sys.stdin.read())
 
 
 def _render_review(args: argparse.Namespace) -> str:
@@ -618,20 +591,6 @@ def _schema(args: argparse.Namespace) -> str:
     if name not in pages:
         raise Refused(f'no schema {args.name!r} (known: {", ".join(sorted(pages))})')
     return pages[name].read_text(encoding='utf-8')
-
-
-def _post_discussion(args: argparse.Namespace) -> str:
-    try:
-        repo = project.load(args.project)['repo']['name']
-    except project.ConfigError as exc:
-        raise Refused(str(exc)) from exc
-    body = command.read(args.body_file)
-    if not body.strip():
-        raise Refused(f'{args.body_file}: is empty')
-    try:
-        return discussions.post(collect.gh, repo, args.category, args.title, body) + '\n'
-    except (discussions.DiscussionError, collect.CollectError) as exc:
-        raise Refused(str(exc)) from exc
 
 
 def _project_of(directory: Path) -> str:
@@ -728,8 +687,9 @@ def _doctor(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     checks = doctor.run_checks(tokens, dict(os.environ), args.unattended)
     checks += doctor.check_skills(
-        skills.installed(), version.package_version(), args.workflow, skills.unreadable()
-    )
+        skills.installed(), version.package_version(), args.workflow, skills.unreadable(),
+        project.detectors(),
+    )  # fmt: skip
     checks += doctor.check_store(migrate.pending())
     checks += doctor.check_packs(
         packs.installed(), version.package_version(), getattr(args, 'pack_problems', ())
@@ -751,23 +711,6 @@ def _doctor(args: argparse.Namespace) -> str:
                 for status, detail in credentials.token_checks(environ)
             ]
         checks += _github_access(args.repo, environ)
-        try:
-            box = project.sandbox_for(args.repo)
-        except project.ConfigError as exc:
-            checks.append(doctor.Check('sandbox', doctor.FAIL, str(exc)))
-        else:
-            if box is None:
-                checks.append(
-                    doctor.Check(
-                        'sandbox', doctor.WARN, "none: the project's code runs on this machine"
-                    )
-                )
-            elif shutil.which(box.engine) is None:
-                checks.append(
-                    doctor.Check('sandbox', doctor.FAIL, f'{box.engine} is not installed')
-                )
-            else:
-                checks.append(doctor.Check('sandbox', doctor.OK, f'{box.engine}, {box.image}'))
         try:
             settings = [
                 _publish_setting(args.repo, w) for w in project.enabled_workflows(args.repo)
@@ -921,20 +864,16 @@ def _run(args: argparse.Namespace) -> str:
             skills.stage(args.workflow, session, mapping)
         except skills.SkillError as exc:
             raise Refused(f'{exc}\n{args.workflow} not started') from exc
-    try:
-        sandboxed = project.sandbox_for(repo) is not None
-    except project.ConfigError as exc:
-        raise Refused(str(exc)) from exc
     if args.unattended:
         command = runner.command(
             directory, state, args.workflow, tuple(args.allow), args.claude, args.pr, session,
-            args.request, spec, skill_file, sandboxed, brief,
+            args.request, spec, skill_file, brief,
         )  # fmt: skip
         env = runner.environment(args.trigger)
     else:
         command = runner.interactive_command(
             directory, state, args.workflow, session, args.claude, args.pr, args.request, spec,
-            skill_file, sandboxed, brief,
+            skill_file, brief,
         )  # fmt: skip
         env = dict(os.environ)
     try:
@@ -988,8 +927,7 @@ def _here(
         text = runner.prompt(
             args.workflow, args.pr, args.request, spec=spec, skill_file=skill_file, brief=brief
         )
-        sandboxed = project.sandbox_for(repo) is not None
-    except (ValueError, project.ConfigError) as exc:
+    except ValueError as exc:
         raise Refused(str(exc)) from exc
     lines = [
         text.rstrip(),
@@ -997,8 +935,6 @@ def _here(
         f'The project ($PROJECT) is {directory}; its run state is in {state}.',
         runner.UNTRUSTED.strip(),
     ]
-    if sandboxed:
-        lines.append(runner.SANDBOXED.strip())
     if period:
         lines.append(f'The run is for {period}: give `--period {period}` to `mason run-start`.')
     return '\n'.join(lines) + '\n'
@@ -1788,35 +1724,6 @@ def _install_heartbeat(args: argparse.Namespace) -> str:
     )
 
 
-def _sandbox(args: argparse.Namespace) -> str:
-    argv = args.argv[1:] if args.argv[:1] == ['--'] else args.argv
-    workdir = Path.cwd()
-    repo = args.repo or _checkout_repo(None)
-    if repo is None:
-        raise Refused('give --project, or run it in a checkout of the project')
-    try:
-        found = project.sandbox_for(repo)
-    except (project.ConfigError, ValueError) as exc:
-        raise Refused(str(exc)) from exc
-    if found is None:
-        raise Refused(f'{repo} has no [sandbox]: set its image in {paths.settings(repo)}')
-    if not sandbox.inside(workdir, repo):
-        raise Refused(
-            f"{workdir} is not in mason's clone of {repo} or one of its runs: a sandbox mounts "
-            'only those'
-        )
-    try:
-        if args.dry_run:
-            cache = paths.project_state(repo) / 'sandbox-cache'
-            return shlex.join(sandbox.command(found, workdir, cache, argv)) + '\n'
-        status = sandbox.run(found, repo, workdir, argv)
-    except sandbox.SandboxError as exc:
-        raise Refused(str(exc)) from exc
-    if status != 0:
-        raise Refused(f'the command exited with status {status}')
-    return ''
-
-
 def _lock(args: argparse.Namespace) -> str:
     try:
         project.load(args.project)
@@ -1855,19 +1762,16 @@ COMMANDS = {
     'overdue': _overdue,
     'history': _history,
     'run-due': _run_due,
-    'sandbox': _sandbox,
     'skip': _skip,
     'schedule': _schedule,
     'run': _run,
     'skills': _skills,
     'validate': _validate,
     'render-change': _render_change,
-    'annotate-diff': _annotate,
     'open-findings': _open_findings,
     'render-review': _render_review,
     'run-start': _run_start,
     'schema': _schema,
     'source': _source,
-    'post-discussion': _post_discussion,
     'extract': _extract,
 }

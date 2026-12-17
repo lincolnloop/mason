@@ -93,7 +93,7 @@ one_of_hint = 'found no compiled requirements files or npm lockfiles'
 type = 'list'          # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets'
 required = true        # a run needs a value: from the file, detection or the default
 default = []
-detect = 'pip_requirements'
+detect = 'dependabot.pip_requirements'   # the dependabot pack's detector
 
 [inline]
 type = 'str'
@@ -104,9 +104,9 @@ choices = ['none', 'suggestions', 'all']
 - **A workflow that keeps a result declares `publish`,** of type `targets` (§8), or its skill is
   refused. The format and the targets are explained once, in `packs.md` §7.1.
 - **The engine keeps only its own sections** (`workflows`, `skills`, `project`, `repo`, `limits`,
-  `verify`, `grants`, `categories`, `credentials`, `sandbox`, `schedule`) and the detectors. A
-  setting the repository can tell names its detector (`project.DETECTORS`) rather than shipping
-  code.
+  `verify`, `grants`, `categories`, `credentials`, `schedule`) and one detector,
+  `conventions`. A setting the repository can tell names a detector: the engine's, or a pack's,
+  `<pack>.<name>` (`packs.md` §7.2), rather than shipping code.
 - **A section for no installed workflow is noted, not an error,** so uninstalling a workflow
   doesn't break the file; unknown keys within a known section are errors.
 
@@ -176,9 +176,6 @@ base tools + Bash(mason *) + (requested, if trusted or granted) + --allow − DE
   refused until that tool is granted.
 - **`DENIED_TOOLS` can't be overridden.** A grant can't allow merging, approving or requesting
   changes on a PR, or force-pushing: they stay in `--disallowedTools`, which wins.
-- **The project's own code runs in its sandbox.** With `[sandbox]` set, an unattended run may run
-  the project's builds, installs and tests only as `mason sandbox -- <command>` (`design.md`
-  §4.3).
 - `--allow` on the command line adds a tool for one run.
 
 Interactive runs are different: the person approves actions under their own permission settings.

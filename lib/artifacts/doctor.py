@@ -10,7 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -283,9 +283,11 @@ def check_skills(
     engine: str,
     workflow: str | None = None,
     unreadable: Sequence[tuple[Path, str]] = (),
+    detectors: Collection[str] | None = None,
 ) -> list[Check]:
     """Each installed workflow skill, and whether it works with this mason (`engine`); and each
-    that can't be read."""
+    that can't be read. With `detectors`, the detectors installed: a skill whose settings name
+    another is warned about, since its pack is missing and those keys must be set by hand."""
     broken = [Check(f'skill {path.parent.name}', FAIL, f'{problem}, in {path.parent.parent}')
               for path, problem in unreadable]  # fmt: skip
     if not found and not broken:
@@ -300,7 +302,16 @@ def check_skills(
     for skill in found:
         problem = skill.problem(engine)
         detail = problem or f'{skill.version or "no version"}, in {skill.path.parent.parent}'
-        checks.append(Check(f'skill {skill.name}', FAIL if problem else OK, detail))
+        status = FAIL if problem else OK
+        named = skill.settings.keys.values() if skill.settings else ()
+        missing = sorted({s.detect for s in named if s.detect} - set(detectors or ()))
+        if detectors is not None and missing and not problem:
+            status = WARN
+            detail += (
+                f'; its settings name detectors no installed pack provides ({", ".join(missing)}):'
+                " install the pack, or set those keys in each project's settings"
+            )
+        checks.append(Check(f'skill {skill.name}', status, detail))
     if workflow and not any(skill.name == workflow for skill in found):
         checks.append(Check(f'skill {workflow}', WARN, 'not installed'))
     return checks

@@ -165,7 +165,7 @@ generic commands (`keep`, `results get`, `findings`, `validate`) is in its pack.
 - **The engine never imports a pack, nor names a pack's workflow** in what it runs, and tests
   hold it to both. A pack's skill refers only to its own pack's skills and mason's. What every workflow may publish stays the engine's: `change/2` is the
   `pull-request` target's contract and `review/1` the `review` target's, so the commands that
-  make them (`render-change`, `render-review`, `annotate-diff`) are generic.
+  make them (`render-change`, `render-review`) are generic.
 - **A pack whose skills need only mason's generic commands is skills alone,** with no package.
 - **What acts on every pack stays in mason:** the store, publishing, the inbox, scheduling, the
   generic commands, and `skill-changes`, which makes the changes every pack's retrospective

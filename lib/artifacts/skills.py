@@ -66,6 +66,10 @@ KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date, 'targ
 SETTINGS_FILE = 'settings.toml'
 
 
+# A detector's name: the engine's (`conventions`), or a pack's (`dependabot.pip_requirements`).
+DETECTOR = re.compile(r'^(?:[a-z][a-z0-9-]*\.)?[a-z][a-z0-9_]*$')
+
+
 @dataclass(frozen=True)
 class Setting:
     """One key of a workflow's settings, as its skill's `settings.toml` declares it."""
@@ -76,7 +80,8 @@ class Setting:
     # Whether a run needs a value: from the settings file, detection or the default.
     required: bool = False
     default: Any = None
-    # The detector that finds it in the repository (`project.DETECTORS`).
+    # The detector that finds it in the repository: the engine's (`project.DETECTORS`), or a
+    # pack's, `<pack>.<name>` (`packs.DetectTerms`).
     detect: str | None = None
     choices: tuple[str, ...] = ()
     # Required when this other key has a value.
@@ -114,6 +119,11 @@ def parse_settings(text: str) -> Settings:
         default = spec.get('default')
         if default is not None and not _is(kind, default):
             raise SkillError(f'{name}: default {default!r} is not a {kind}')
+        detect = spec.get('detect')
+        if detect is not None and (not isinstance(detect, str) or not DETECTOR.fullmatch(detect)):
+            raise SkillError(
+                f"{name}: detect names a detector, the engine's or '<pack>.<name>', got {detect!r}"
+            )
         choices = spec.get('choices', [])
         if choices and (kind != 'str' or not all(isinstance(c, str) for c in choices)):
             raise SkillError(f'{name}: choices are for a str key, as a list of strings')
@@ -121,7 +131,7 @@ def parse_settings(text: str) -> Settings:
             kind=kind,
             required=bool(spec.get('required', False)),
             default=default,
-            detect=spec.get('detect'),
+            detect=detect,
             choices=tuple(choices),
             required_with=spec.get('required_with'),
         )

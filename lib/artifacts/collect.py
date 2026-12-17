@@ -1,9 +1,7 @@
-"""Fetch what `outcomes.build` needs: the I/O half of outcome collection.
+"""Read GitHub for what the retrospectives and the inbox need: a workflow's pull requests, and the
+fingerprints of findings already in open automation pull requests and issues.
 
-GitHub is read through `gh`, so it uses whatever login `gh` has. The project's git history is
-read with `git`. Package registries (PyPI, npm) are read anonymously with `urllib`; only package
-names are sent. A registry or repository that can't be read gives that package an `error`, not a
-failed collection.
+GitHub is read through `gh`, so it uses whatever login `gh` has.
 """
 
 import json

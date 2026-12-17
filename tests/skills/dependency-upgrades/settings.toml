@@ -1,8 +1,8 @@
 # This workflow's settings, in [dependency-upgrades] of a project's settings file. mason reads
 # this file (lib/artifacts/skills.py): each table is a key, with its type ('str', 'bool', 'int',
 # 'list' of strings, or 'targets': where a result is published, and when), whether a run needs a
-# value, its default, and the detector that finds it in the repository
-# (lib/artifacts/project.py, DETECTORS).
+# value, its default, and the detector that finds it in the repository (the dependabot pack's,
+# `dependabot.<name>`).
 #
 # Every workflow that keeps a result declares `publish`: where mason publishes it from its copy,
 # and when (docs/workflows.md §8.2, §14). A target is `issue` (in the project, with the
@@ -21,28 +21,28 @@ one_of_hint = 'found no compiled requirements files or npm lockfiles'
 type = 'list'
 required = true
 default = []
-detect = 'pip_requirements'
+detect = 'dependabot.pip_requirements'
 
 [pip_sources]
 type = 'list'
 required = true
 default = []
-detect = 'pip_sources'
+detect = 'dependabot.pip_sources'
 
 [pip_compile]
 type = 'str'
-detect = 'pip_compile'
+detect = 'dependabot.pip_compile'
 required_with = 'pip_requirements'
 
 [npm_projects]
 type = 'list'
 required = true
 default = []
-detect = 'npm_projects'
+detect = 'dependabot.npm_projects'
 
 [npm_build]
 type = 'str'
-detect = 'npm_build'
+detect = 'dependabot.npm_build'
 
 # The project's test command, if not its AGENTS.md's.
 [verify]

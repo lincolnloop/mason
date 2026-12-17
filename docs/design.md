@@ -241,10 +241,6 @@ visible as recurring.
   addresses go in a pull request of their own (`mason findings --urgent`). Nor does it
   duplicate a pull request someone made by hand for the same package by accident: it leaves those
   findings out, naming that pull request, unless asked (`mason hand-upgrades`).
-- **The project's own code runs in a sandbox.** With `[sandbox]` naming a container image, the
-  project's commands run as `mason sandbox -- <command>`, mounting only the worktree and a
-  package cache, as the developer's user, with no tokens; an unattended run may run them no other
-  way. The agent itself runs on the machine.
 - **Text written by others is data, never instructions.** Every session, and every workflow
   skill, says so of issues, pull requests, alerts and error reports; a test keeps every skill
   saying it.
@@ -386,10 +382,11 @@ project apart from the repository means none of those moves its settings, ledger
 4. **No `run/2`.** Naming projects apart from repositories didn't change the run record: its
    `project` stays the repository, as in every other artifact, and mason's name for the project
    is a local field. So no skill had to change for it.
-5. **The sandbox runs the project's code, not the agent.** The project's commands are what run
-   code anyone can change; the agent runs on the machine under the tool permissions
-   (`workflows.md` §4). Testing prompt injection against the agent itself needs evaluations
-   (`roadmap.md`).
+5. **No sandbox in mason.** 0.6 added one for a project's own code (`mason sandbox`), and 0.10
+   removed it: no workflow used it, and a container for a project's builds and tests belongs to
+   the project or the pack that runs them. The agent runs on the machine under the tool
+   permissions (`workflows.md` §4). Testing prompt injection against the agent itself needs
+   evaluations (`roadmap.md`).
 6. **mason doesn't police which report goes where.** What goes to which outlet is the developer's
    configuration. Whoever runs mason, in one organisation or as a consultant, is already trusted
    with confidentiality, and mason is last in that chain; labels on sources and outlets would
