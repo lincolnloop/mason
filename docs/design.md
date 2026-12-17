@@ -399,3 +399,15 @@ project apart from the repository means none of those moves its settings, ledger
    Delivering in a destination's own format is still fine, such as the review API's payload
    with its line comments. Posts made before 0.7 still carry their data, which mason reads when
    the store doesn't hold it.
+8. **A pack reaches the store only through mason.** Until 0.10 the API handed a pack the runs
+   directory, and one kept records in its run directories for a later workflow to find: state
+   in mason's scratch space, in a layout no pack should know. Now a pack reads results through
+   `artifacts.api` and keeps its own state in a key/value store of its own per project. It is a
+   key/value store, not a place for files, so that it can't become notes again: values are
+   small JSON records, never published, and a skill reaches only its own pack's, as its run
+   says (`packs.md` §9.1).
+9. **0.10 is the contract 1.0 keeps.** The packs moved out in 0.9, and each change to the engine
+   then needed one to the packs, and back. From 0.10 what a pack depends on changes only by
+   addition until the next major release, with removals deprecated first, so a pack's range runs
+   to the next major (`packs.md` §9.2). A pack's tests hold to the same contract as its code:
+   `artifacts.api`, documented formats and the `mason` command.

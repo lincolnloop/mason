@@ -25,6 +25,7 @@ from . import (
     embed,
     inbox,
     keep,
+    kv,
     ledger,
     lock,
     migrate,
@@ -47,7 +48,8 @@ from . import (
 from .command import PROJECT_HELP, REPO_NAME, Answer, Refused, Unknown, project_dir
 
 
-def main(argv: list[str] | None = None) -> int:
+def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
+    """mason's own commands, before any pack's are added: the parser, and its subcommands."""
     parser = argparse.ArgumentParser(prog='mason', description=__doc__)
     parser.add_argument('--version', action='version', version=f'mason {version.package_version()}')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -351,6 +353,25 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     cmd = commands.add_parser(
+        'kv',
+        help='what a pack keeps for itself between runs: small JSON values, by key, in the '
+        "project's store",
+    )
+    cmd.add_argument('action', choices=('get', 'set', 'delete', 'list'))
+    cmd.add_argument('key', nargs='?', help='the key, as stopped/<run>; for list, a prefix')
+    cmd.add_argument('value', nargs='?', help="set: the value, as JSON; '-' reads it from stdin")
+    cmd.add_argument(
+        '--run',
+        type=Path,
+        help="the run's run.json: the values of the pack that ships its workflow, for its project",
+    )
+    cmd.add_argument(
+        '--pack', help="with --project: a pack's values, to look at (get, list) or delete"
+    )
+    command.project_option(cmd, 'group/name, with --pack')
+    cmd.add_argument('--expires', help='set: keep it only this long, as 30d, 12h or 45m')
+
+    cmd = commands.add_parser(
         'save-result', help="keep a run's output as the result for a key: mason's master copy"
     )
     cmd.add_argument('files', type=Path, nargs='*', help='the files to keep, its data among them')
@@ -480,7 +501,11 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument('action', choices=('acquire', 'release'))
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
     cmd.add_argument('workflow', help='the workflow: its skill name')
+    return parser, commands
 
+
+def main(argv: list[str] | None = None) -> int:
+    parser, commands = engine_parser()
     added, failed = packs.add_commands(commands)
     handlers = {**COMMANDS, **added}
     args = parser.parse_args(argv)
@@ -1216,6 +1241,61 @@ def _defer(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
 
 
+def _kv(args: argparse.Namespace) -> str:
+    """A pack's key/value store (`kv.py`). A run's skill reaches its own pack's values through
+    `--run`; the developer looks at or deletes any pack's with `--project` and `--pack`."""
+    if args.run is not None:
+        if args.pack or args.repo:
+            raise Refused('--run says whose values they are: give it without --pack or --project')
+        (record,) = command.load(args.run, schema='run/1')
+        workflow = record['produced_by']['skill']
+        pack = packs.shipping(workflow)
+        if pack is None:
+            raise Refused(f"{workflow} is not a pack's workflow: it has no values to keep")
+        store_name = record.get('mason_project') or record['project']
+        name = pack.name
+    else:
+        if not args.pack or not args.repo:
+            raise Refused('give the run (--run), or the project and the pack (--project, --pack)')
+        if args.action == 'set':
+            raise Refused('set: a pack keeps its own values, from a run (--run)')
+        store_name, name = args.repo, args.pack
+    try:
+        values = kv.store(store_name, name)
+        if args.action == 'list':
+            if args.value is not None:
+                raise Refused('list: takes a prefix, not a value')
+            lines = [
+                f'{key}  set {when}' + (f', expires {until}' if until else '')
+                for key, when, until in values.entries(args.key or '')
+            ]
+            return ''.join(f'{line}\n' for line in lines)
+        if not args.key:
+            raise Refused(f'{args.action}: give the key')
+        if args.action == 'get':
+            missing = object()
+            value = values.get(args.key, missing)
+            if value is missing:
+                raise Refused(f'no value for {args.key}')
+            return json.dumps(value, indent=2, ensure_ascii=False) + '\n'
+        if args.action == 'delete':
+            if not values.delete(args.key):
+                raise Refused(f'no value for {args.key}')
+            return f'Deleted {args.key}.\n'
+        if args.value is None:
+            raise Refused('set: give the value, as JSON, or - to read it from stdin')
+        text = sys.stdin.read() if args.value == '-' else args.value
+        try:
+            value = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise Refused(f'set: the value is not JSON: {exc}') from exc
+        expires = kv.duration(args.expires) if args.expires else None
+        values.set(args.key, value, expires)
+    except kv.KVError as exc:
+        raise Refused(str(exc)) from exc
+    return f'Kept {args.key} for the {name} pack.\n'
+
+
 def _save_result(args: argparse.Namespace) -> str:
     try:
         saved = results.save(
@@ -1748,6 +1828,7 @@ COMMANDS = {
     'pack': _pack,
     'inbox': _inbox,
     'defer': _defer,
+    'kv': _kv,
     'approve': _approve,
     'dismiss': _dismiss,
     'findings': _findings,

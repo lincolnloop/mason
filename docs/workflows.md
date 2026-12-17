@@ -282,6 +282,7 @@ the workflow produced.
     decisions.json      decisions about its findings (§10)
     failed.json         publishes that failed, by target, until one succeeds (§8.2)
     previous/<run-id>/  each earlier version
+  pack-state.sqlite3    what each pack keeps for itself (§7.7)
 ```
 
 - **A result has a stable key:** for a scheduled workflow, its period (§11.2), so the October
@@ -378,8 +379,11 @@ mason migrate --dry-run     # what would change
 mason migrate               # rewrite every result, in every version kept, in the new format
 ```
 
-Nothing reads an old format: `mason validate`, `mason results get` and every workflow refuse one,
-saying to run `mason migrate`. A reader then knows only the current format, however many
+Nothing reads an old format: `mason validate`, `mason results get` and every workflow refuse one
+that is kept, saying to run `mason migrate`. What a skill writes is different: within a major
+release, a skill written for an earlier format keeps working (`packs.md` §9.2), so mason
+upgrades an artifact in a format the migration knows as it reads the run's output, and refuses
+the old format only from the next major release. A reader then knows only the current format, however many
 releases a developer skips, and a migration can be as involved as the change needs. Running it
 again changes nothing. A copy published before a migration (an issue body, a PR comment) keeps
 the format it was published in; a workflow that reads one, such as a retrospective reading a
@@ -390,6 +394,16 @@ workflows became the dependabot pack (`lib/artifacts/migrate.py` says how each f
 That migration names the packs' keys and kinds, since the data it moves was mason's before 0.9;
 it is the last that will. A body kept as Markdown is left as it was published, with any
 artifacts embedded in it read through the migration.
+
+### 7.7 What a pack keeps for itself
+
+Beside the results, each pack has a small key/value store per project, for records only its own
+code reads later, such as the runs that stopped for an open pull request
+(`lib/artifacts/kv.py`). Its values are small JSON, never published or listed as results, and
+a pack reaches only its own: its code through `artifacts.api`, its skills through `mason kv
+... --run $RUN/run.json`, where the run says whose they are. The limits are in `packs.md`
+§9.1. `mason kv list --project <project> --pack <pack>` shows what a pack keeps, and `mason kv
+delete` removes a value.
 
 ## 8. Publishing
 

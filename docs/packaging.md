@@ -95,7 +95,7 @@ Each workflow skill declares the mason versions it works with in its frontmatter
 
 ```yaml
 metadata:
-  mason-requires: '>=0.7,<0.8'
+  mason-requires: '>=0.10,<2'
 ```
 
 `mason doctor` checks every installed workflow skill. `mason run`, and `mason run-start` (the
@@ -103,6 +103,12 @@ first command every workflow skill runs), refuse a skill whose range this mason 
 the command to fix it, rather than failing partway through a run. The range covers the schemas
 too: they ship with the engine. A skill that starts using a new command or field raises its
 lower bound in the same change.
+
+From 0.10, what skills and packs depend on changes only by addition until the next major
+release, with anything removed deprecated for a release first (`packs.md` §9.2). So a range runs
+from the release that added the newest thing the skill uses to the next major, and a mason
+release that adds nothing a skill uses needs no release of the skill. Before 0.10 each minor
+release could break, and ranges stopped at the next minor.
 
 ### 4.3 What `npx skills` does (checked 2026-11-19, version 1.8.1)
 

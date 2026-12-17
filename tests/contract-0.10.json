@@ -1,0 +1,341 @@
+{
+ "api": [
+  "ChangeTerms",
+  "Checker",
+  "CollectError",
+  "ConfigError",
+  "DetectTerms",
+  "ENVELOPE_FIELDS",
+  "FindingTerms",
+  "HUNK_HEADER",
+  "KVError",
+  "KV_MAX_KEYS",
+  "KV_MAX_VALUE",
+  "KeyValueStore",
+  "PROJECT_HELP",
+  "PR_FIELDS",
+  "PR_STATES",
+  "Pack",
+  "RESULT_MANIFEST",
+  "REVIEW_SEVERITIES",
+  "RUN_ID_PATTERN",
+  "Refused",
+  "ResultError",
+  "SHA_PATTERN",
+  "StoredResult",
+  "annotate_diff",
+  "artifacts_in",
+  "attach_posts",
+  "check_envelope",
+  "findings_section",
+  "gh",
+  "in_period",
+  "is_masons_post",
+  "key_value_store",
+  "latest_result",
+  "load_artifacts",
+  "parse_time",
+  "period",
+  "period_name",
+  "posted_artifacts",
+  "pr_outcome",
+  "pr_record",
+  "project_dir",
+  "project_settings",
+  "published",
+  "read_input",
+  "require_settings",
+  "resolve_project",
+  "review_is_inline",
+  "run_line",
+  "run_record_line",
+  "scan_diff",
+  "store_name",
+  "stored_result",
+  "stored_results",
+  "time_stamp",
+  "validate",
+  "workflow_prs"
+ ],
+ "commands": {
+  "approve": [
+   "--note",
+   "--project",
+   "--repo",
+   "--yes",
+   "<id>"
+  ],
+  "config": [
+   "--section",
+   "--toml",
+   "<project>"
+  ],
+  "defer": [
+   "--action",
+   "--command",
+   "--reason",
+   "<run>"
+  ],
+  "dismiss": [
+   "--project",
+   "--reason",
+   "--repo",
+   "<id>"
+  ],
+  "doctor": [
+   "--project",
+   "--repo",
+   "--unattended",
+   "--workflow"
+  ],
+  "due": [
+   "--project",
+   "--repo",
+   "--within"
+  ],
+  "extract": [
+   "--output",
+   "--schema",
+   "<input>"
+  ],
+  "findings": [
+   "--for",
+   "--output",
+   "--project",
+   "--repo",
+   "--urgent",
+   "--waiting"
+  ],
+  "history": [
+   "--count",
+   "<repo>",
+   "<workflow>"
+  ],
+  "inbox": [
+   "--count",
+   "--json",
+   "--project",
+   "--repo"
+  ],
+  "keep": [
+   "--publish",
+   "<run>"
+  ],
+  "kv": [
+   "--expires",
+   "--pack",
+   "--project",
+   "--repo",
+   "--run",
+   "<action>",
+   "<key>",
+   "<value>"
+  ],
+  "lock": [
+   "<action>",
+   "<project>",
+   "<workflow>"
+  ],
+  "migrate": [
+   "--dry-run"
+  ],
+  "open-findings": [
+   "--output",
+   "<project>"
+  ],
+  "overdue": [
+   "--project",
+   "--repo"
+  ],
+  "pack": [
+   "install <source>",
+   "list",
+   "remove <name>",
+   "sync"
+  ],
+  "project": [
+   "add --as",
+   "add --dry-run",
+   "add --workflow",
+   "add --yes",
+   "add <repo>",
+   "archive --undo",
+   "archive <repo>",
+   "list",
+   "remove --yes",
+   "remove <repo>"
+  ],
+  "publish": [
+   "--project",
+   "--repo",
+   "--to",
+   "<result>"
+  ],
+  "render-change": [
+   "--findings",
+   "--issue",
+   "--not-in-this-pr",
+   "--output",
+   "--run",
+   "<file>"
+  ],
+  "render-review": [
+   "--diff",
+   "--inline",
+   "--output",
+   "--payload",
+   "--run",
+   "<file>"
+  ],
+  "results": [
+   "--category",
+   "--file",
+   "--latest",
+   "--missing",
+   "--output",
+   "--project",
+   "--remove",
+   "--repo",
+   "--schema",
+   "--since",
+   "--within",
+   "--workflow",
+   "--yes",
+   "<action>",
+   "<result>"
+  ],
+  "run": [
+   "--allow",
+   "--brief",
+   "--brief-file",
+   "--category",
+   "--claude",
+   "--dry-run",
+   "--finding",
+   "--here",
+   "--period",
+   "--pr",
+   "--project",
+   "--repo",
+   "--request",
+   "--trigger",
+   "--unattended",
+   "<workflow>"
+  ],
+  "run-due": [
+   "--claude",
+   "--dry-run",
+   "--project",
+   "--repo",
+   "--trigger"
+  ],
+  "run-end": [
+   "--outcome",
+   "--publish",
+   "<run>"
+  ],
+  "run-start": [
+   "--period",
+   "<project>",
+   "<workflow>"
+  ],
+  "save-result": [
+   "--body",
+   "--comment",
+   "--key",
+   "--run",
+   "--title",
+   "<files>"
+  ],
+  "schedule": [
+   "--project",
+   "--repo",
+   "install --cron",
+   "install --every",
+   "install --systemd",
+   "set <repo>",
+   "set <schedule>",
+   "set <workflow>"
+  ],
+  "schema": [
+   "<name>"
+  ],
+  "skills": [
+   "install --agent",
+   "install --global",
+   "install --skill",
+   "install <source>",
+   "list --global"
+  ],
+  "skip": [
+   "--reason",
+   "<period>",
+   "<repo>",
+   "<workflow>"
+  ],
+  "source": [
+   "--workflow",
+   "<directory>"
+  ],
+  "status": [
+   "--project",
+   "--repo"
+  ],
+  "validate": [
+   "--diff",
+   "<file>"
+  ],
+  "version": []
+ },
+ "declarations": {
+  "ChangeTerms": [
+   "signals",
+   "check",
+   "sections",
+   "signal"
+  ],
+  "DetectTerms": [
+   "detectors",
+   "detect",
+   "notes"
+  ],
+  "FindingTerms": [
+   "kinds",
+   "check",
+   "summary"
+  ],
+  "Pack": [
+   "name",
+   "requires",
+   "skills",
+   "schemas",
+   "schema_pages",
+   "commands",
+   "changes",
+   "finding_terms",
+   "change_terms",
+   "detect_terms"
+  ]
+ },
+ "key_value_store": [
+  "delete",
+  "entries",
+  "get",
+  "keys",
+  "set"
+ ],
+ "limits": {
+  "kv_max_key": 200,
+  "kv_max_keys": 1000,
+  "kv_max_value": 8192
+ },
+ "stored_result": [
+  "workflow",
+  "key",
+  "title",
+  "saved_at",
+  "run",
+  "artifacts",
+  "file"
+ ]
+}

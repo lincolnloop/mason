@@ -6,16 +6,20 @@ says so in its changelog, and a pack states the mason versions it works with in 
 """
 
 from .checker import ENVELOPE_FIELDS, SHA_PATTERN, Checker, check_envelope
-from .collect import CollectError, gh
-from .collect import upgrade_prs as workflow_prs
+from .collect import CollectError, gh, workflow_prs
 from .command import PROJECT_HELP, Refused, period, project_dir, store_name
 from .command import load as load_artifacts
 from .command import read as read_input
 from .diff import HUNK_HEADER
 from .diff import annotate as annotate_diff
 from .diff import scan as scan_diff
+from .keep import MANIFEST as RESULT_MANIFEST
+from .kv import MAX_KEYS as KV_MAX_KEYS
+from .kv import MAX_VALUE as KV_MAX_VALUE
+from .kv import KVError
+from .kv import Store as KeyValueStore
+from .kv import store as key_value_store
 from .packs import ChangeTerms, DetectTerms, FindingTerms, Pack
-from .paths import runs as runs_directory
 from .posts import artifacts as posted_artifacts
 from .posts import attach as attach_posts
 from .posts import is_masons as is_masons_post
@@ -33,6 +37,7 @@ from .render import findings_section, period_name, pr_outcome, run_line
 from .render import is_inline as review_is_inline
 from .run import ID_PATTERN as RUN_ID_PATTERN
 from .run import published
+from .stored import ResultError, StoredResult, latest_result, stored_result, stored_results
 
 
 def validate(artifact: object, diff_text: str | None = None) -> list[str]:
@@ -83,7 +88,19 @@ __all__ = [
     'workflow_prs',
     # Runs
     'published',
-    'runs_directory',
+    # The store: reading what runs kept, and keeping a result (`<run>/result.json`)
+    'RESULT_MANIFEST',
+    'ResultError',
+    'StoredResult',
+    'latest_result',
+    'stored_result',
+    'stored_results',
+    # The store: what a pack keeps for itself
+    'KVError',
+    'KV_MAX_KEYS',
+    'KV_MAX_VALUE',
+    'KeyValueStore',
+    'key_value_store',
     # Times, as artifacts write them
     'parse_time',
     'time_stamp',

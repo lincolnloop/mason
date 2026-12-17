@@ -462,6 +462,11 @@ all of them within a period (`--within 2026`). dependency-upgrades reads the lat
 this way, and each retrospective its previous report, so where a result is published never
 changes what reads it.
 
+A pack can also keep small records for its own later use, such as the runs that stopped for an
+open pull request. They are kept beside the results, never published, and only the pack that
+kept them reads them: `mason kv list --project <group>/<name> --pack <pack>` shows them, and
+`mason kv delete <key> --project <group>/<name> --pack <pack>` removes one.
+
 ## Layout
 
 ```
@@ -472,7 +477,7 @@ lib/artifacts/schemas/      the artifact contracts, with examples (`schemas/` li
 lib/artifacts/              validators, renderers, the store, config, locking, packs,
                             migrations, and the unattended runner
 lib/artifacts/cli.py        the `mason` command the skills call (`mason --help` lists them all):
-                            project, run, inbox, defer, config, doctor, run-start, lock,
+                            project, run, inbox, defer, kv, config, doctor, run-start, lock,
                             validate, schema, source, pack, migrate, the renderers,
                             extract, and each installed pack's. From a checkout,
                             `uv run mason` or `bin/artifact` runs it

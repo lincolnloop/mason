@@ -28,7 +28,7 @@ def gh(*args: str) -> str:
     return result.stdout
 
 
-def upgrade_prs(
+def workflow_prs(
     repo: str,
     workflow: str | Sequence[str],
     store: str | None = None,
@@ -111,7 +111,7 @@ def in_open_prs(
     """The fingerprints of the findings the workflow's open pull requests address, read from
     the store: what is already in front of a reviewer."""
     found: set[str] = set()
-    for pr in upgrade_prs(repo, workflow, store, env):
+    for pr in workflow_prs(repo, workflow, store, env):
         if (pr.get('state') or '').upper() != 'OPEN':
             continue
         addressed = {i for change in posts.of(pr, 'change/2') for i in change.get('findings', [])}

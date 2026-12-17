@@ -31,6 +31,21 @@ weeks needs a tool of its own, and an analysis a workflow makes belongs to its p
 - **Removed:** the `post-discussion` and `annotate-diff` commands, which no skill called.
   Publishing to Discussions is the `discussion` target's, and a pack annotates a diff with
   `artifacts.api.annotate_diff`.
+- **0.10 is the contract 1.0 keeps.** From this release, what a pack depends on (`artifacts.api`,
+  the commands its skills run, the skill metadata and settings, mason's schemas and the store's
+  limits) changes only by addition until the next major release; anything removed is deprecated
+  for a release first (`docs/packs.md` §9.2). Packs and skills can declare `'>=0.10,<2'`.
+- **Added: the store for packs.** `artifacts.api` reads stored results (`stored_results`,
+  `latest_result`, `stored_result`, `StoredResult`, `ResultError`) and names a run's manifest
+  (`RESULT_MANIFEST`). Each pack has a small key/value store per project for records its own
+  code reads later (`key_value_store`, `KeyValueStore`, `KVError`), and its skills reach it with
+  `mason kv get|set|delete|list --run <run.json>`; values are JSON of at most 8 KiB, a pack keeps
+  at most 1,000 in a project, and one may expire (`docs/packs.md` §9.1).
+- **Removed:** `artifacts.api.runs_directory`. A pack kept records in its run directories with
+  it, outside the store; keep them in the pack's key/value store instead.
+- **Changed:** a pack's tests import only `artifacts.api`, as its code does, and use the `mason`
+  command for anything more (`docs/packs.md` §8). mason now tests `workflow_prs` and what open
+  pull requests address itself.
 - After upgrading, delete the old `assessment` and `notes` skills from where `mason skills
   install` put them: `~/.local/share/mason/.claude/skills/` and `.agents/skills/` beside it, or
   your home directory's with `--global`. `mason doctor` reports them until then.

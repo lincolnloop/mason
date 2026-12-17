@@ -81,7 +81,7 @@ from . import cli, todos
 
 PACK = Pack(
     name='todos',
-    requires='>=0.9,<0.10',
+    requires='>=0.10,<2',
     skills=('todo-report',),
     schemas={todos.SCHEMA: todos.validate},
     schema_pages=Path(__file__).resolve().parent / 'schemas',
@@ -92,7 +92,7 @@ PACK = Pack(
 | Field | What it is |
 |---|---|
 | `name` | the pack's name, as `mason doctor` shows it |
-| `requires` | the mason versions it works with, as a skill's `mason-requires`; `mason doctor` checks it. Keep it the same as its skills' |
+| `requires` | the mason versions it works with, as a skill's `mason-requires`; `mason doctor` checks it. Keep it the same as its skills', from the release that added the newest thing it uses to the next major (§9.2) |
 | `skills` | the workflow skills it ships, by name |
 | `schemas` | each schema's name and version (`todos/1`) and its validator |
 | `schema_pages` | the directory of the schemas' pages, `<name>.md` each |
@@ -371,7 +371,21 @@ uv run --with-editable ../mason-todos mason collect-todos acme/app --sha "$(git 
 
 Test the pack's code as any other, the malformed input as well as the happy path: a validator
 given a missing field, a wrong type and an unknown key; a command given a project it can't
-read.
+read. A pack's tests hold to what its code does:
+
+- **They import only `artifacts.api` from mason,** as the pack does. Nothing else in mason is
+  promised, so a test that reaches past it breaks when mason changes nothing a pack can see.
+- **What mason hands a pack is data in a documented format:** a run record (`run/1`), a
+  result manifest (`result/1`), findings and changes (`finding/2`, `change/2`), each with its
+  page (`mason schema <name>`). Write those as fixtures, rather than making them with mason's
+  code.
+- **Anything more goes through the `mason` command,** as the skills use it: `mason validate`,
+  `mason config`, `mason doctor`, `mason run-start` and `mason keep`, with mason as a development
+  dependency and its directories pointed at a temporary one (`XDG_CONFIG_HOME`,
+  `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`).
+- **How mason puts a pack's parts together** (its sections in a pull request's body, its kinds
+  in a finding) is mason's to test, with its own test pack: a pack tests the functions it
+  gives mason.
 
 A developer installs the pack with `mason pack`, from a release tag, and its skills as any
 others; for one of several in a repository, from its directory:
@@ -413,12 +427,73 @@ whose changelog says so. `help(artifacts.api)` lists it:
 | Schemas | `Checker`, `check_envelope`, `ENVELOPE_FIELDS`, `SHA_PATTERN`, `RUN_ID_PATTERN`, and `validate`, for an artifact of any schema, the pack's own included |
 | A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |
 | GitHub, and what mason published there | `gh`, `CollectError`, `workflow_prs` (the pull requests a workflow opened), `pr_record`, `PR_FIELDS`, `PR_STATES`, `in_period`, `attach_posts`, `artifacts_in`, `posted_artifacts`, `is_masons_post`, `run_record_line` |
-| Runs and times | `published`, `runs_directory`, `parse_time`, `time_stamp` |
+| Runs and times | `published`, `parse_time`, `time_stamp` |
+| The store (§9.1) | `stored_results`, `latest_result`, `stored_result`, `StoredResult` and `ResultError` to read what runs kept; `RESULT_MANIFEST`, the file a run names its result in; `key_value_store`, `KeyValueStore`, `KVError`, `KV_MAX_VALUE` and `KV_MAX_KEYS` for what the pack keeps for itself |
 | The `review` target | `annotate_diff`, `scan_diff`, `HUNK_HEADER`, `REVIEW_SEVERITIES`, `review_is_inline` |
 | mason's look | `run_line`, `findings_section`, `period_name`, `pr_outcome`: what everything mason writes for people shares |
 
 Small helpers, such as a table cell or a pluralised count, are better copied into the pack than
 asked for: each is a promise mason would have to keep.
 
-State the mason versions you've tested in `requires`, and check the changelog of each mason
-release before widening it.
+### 9.1 The store
+
+A pack reaches mason's store only through these, never through its directories:
+
+- **Keeping a result:** the run writes a manifest, `<run>/result.json` (`RESULT_MANIFEST`, the
+  `result/1` page), and the skill runs `mason keep`. Results are for people: listed by `mason
+  results`, published, decided on in `mason inbox`.
+- **Reading results:** `stored_results(store, workflow)` lists a workflow's results for a
+  project, oldest saved first (with `within`, those for periods inside one);
+  `latest_result(store, workflow)` and `stored_result(store, workflow, key)` give one, or
+  `None`. A `StoredResult` has its `workflow`, `key`, `title`, `saved_at` and `run`, its
+  `artifacts(schema)` and a kept `file(name)`; it is read-only. `store_name` names a project's
+  store. Read the results of the pack's own workflows: packs are independent.
+- **What the pack keeps for itself:** `key_value_store(store, pack)` gives a pack its own
+  values in a project, kept beside the results and never published: `get(key, default)`,
+  `set(key, value, expires=None)`, `delete(key)` and `keys(prefix)`. A skill reaches the
+  same values with `mason kv get|set|delete|list <key> --run $RUN/run.json`, where mason works
+  out the pack from the run's workflow, so a skill can only reach its own pack's; the developer
+  looks at them with `mason kv list --project <project> --pack <pack>`.
+
+The key/value store is for records the pack's code reads later, such as the runs that stopped
+for an open pull request, which a retrospective counts. It is not for documents, and has limits
+to keep it so:
+
+- a value is JSON, at most `KV_MAX_VALUE` bytes (8 KiB) encoded: anything larger, or anything a
+  person should read, is a result;
+- a key is segments of letters, digits, `.`, `_` and `-`, joined by `/`, as `stopped/<run>`,
+  up to 200 characters, so a prefix lists a group;
+- a pack keeps at most `KV_MAX_KEYS` (1,000) values in a project; `expires` (or `--expires 30d`)
+  lets one lapse on its own;
+- no secrets: a skill's tokens come from `mason-env`;
+- mason never reads or migrates the values: their format over time is the pack's, as its
+  results' is.
+
+### 9.2 Compatibility
+
+From 0.10, mason changes what a pack depends on only by adding to it, until the next major
+release. What a pack depends on is:
+
+- `artifacts.api`, and the `Pack`, `FindingTerms`, `ChangeTerms` and `DetectTerms` it declares
+  itself with, including the arguments mason calls its functions with;
+- the commands its skills run, their options and their JSON output;
+- the skill metadata (`mason-*`), a skill's `settings.toml`, and the `{brief}` and `{pr}` of a
+  task;
+- mason's schemas (`run/1`, `result/1`, `finding/2`, `change/2`, `review/1`) and the store's
+  limits (§9.1).
+
+Within a major release, mason adds names, optional fields, commands, options and output fields,
+and widens limits; it doesn't remove, rename, change what a function is called with, or tighten
+a limit. Something that has to go is first deprecated: it keeps working for at least one
+release, `mason doctor` warns where it is used, and the changelog says what replaces it. A
+schema that changes gets a new version and a migration: `mason migrate` rewrites what is kept,
+and what a skill writes in the old version is upgraded as mason reads it, until the next major
+release (`workflows.md` §7.6).
+
+mason's tests hold it to this: `tests/contract-0.10.json` records the names, fields, commands,
+options and limits 0.10 shipped, and a release that takes one away fails them.
+
+So a pack's `requires`, and its skills' `mason-requires`, run from the release that added the
+newest thing it uses to the next major release: `'>=0.10,<2'`. 1.0 keeps 0.10's contract, so a
+pack written for 0.10 needs no release for it. Raise the lower bound when the pack starts using
+something new.

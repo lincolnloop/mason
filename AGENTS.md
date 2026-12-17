@@ -37,6 +37,11 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   (`lib/artifacts/api.py`): a change to what is in it is said in the changelog, and updates
   `docs/packs.md` §9. Dependencies are declared and locked; ask before adding one, and prefer
   the standard library where it does the job.
+- **What packs depend on only grows, from 0.10 to the next major release** (`docs/packs.md`
+  §9.2): `artifacts.api`, the declarations, the commands and their options, the skill metadata,
+  the schemas and the store's limits. Add; don't remove, rename or tighten. Something that has
+  to go is deprecated first. `tests/test_contract.py` checks against `tests/contract-0.10.json`,
+  which is never edited to make a removal pass.
 - **Contracts are stable.** Changing a schema in `schemas/`, or in a pack's `schemas/`, means
   bumping its version and updating every skill that reads or writes it in the same change.
 - **Skills are agent-neutral.** They use no tool or feature only one agent has. They call `mason`
@@ -77,6 +82,8 @@ Style: single quotes, 100-character lines, explicit type hints, ruff for lint an
   <workflow>`, `mason skip <repo> <workflow> <period> --reason <why>`, `mason schedule set <repo>
   <workflow> '<schedule>'`, `mason run-due [--dry-run]`, `mason schedule install [--systemd|--cron]`
 - Packs: `uv run mason pack install <source>|list|remove <name>|sync` (`docs/packs.md`)
+- What a pack keeps for itself: `uv run mason kv get|set|delete|list <key> --run <run.json>`, or
+  `mason kv list --project <owner>/<repo> --pack <pack>` to look
 - What needs the developer: `uv run mason inbox [--repo <owner>/<repo>] [--count] [--json]`;
   `mason approve|dismiss <run>#<n> --repo <owner>/<repo>` for a deferred action
 - Everything else: `uv run mason --help`
