@@ -29,6 +29,10 @@ Gaps found so far:
   `mason pack sync` should install the pack's skills from the same source and tag: for a git
   repository, its directory at that tag; for a local directory, that directory. A pack from a
   package index has no skills to fetch there, and mason should say so.
+- **A skill a pack drops is removed.** When a pack is installed again or synced, its skills that
+  the new release no longer ships are removed, so a renamed or retired workflow doesn't linger
+  and fail `mason doctor`. Every workflow's skill is now a pack's, so this covers them all;
+  mason's own skill, `skill-changes`, is installed with mason.
 - **`mason doctor` names the command that fixes a skill.** A skill that needs another mason gets
   a generic hint (`mason skills install <source>@<tag>`). mason knows which pack ships the skill
   and where the pack came from, so the hint should be the exact command.
