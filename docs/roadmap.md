@@ -21,6 +21,18 @@ doesn't, or something a pack needs and can't do. Nothing else is added. 1.0 is r
 mason and a suite of packs have been in use on real projects for a few weeks, with what that use
 turns up fixed, and after a security review of mason and its packs together.
 
+Gaps found so far:
+
+- **A pack's skills are installed with it.** `mason pack install` installs only the pack's code,
+  and its skills need `mason skills install` from the same tag, so reinstalling a pack leaves
+  its skills at the old release and `mason doctor` failing on them. `mason pack install` and
+  `mason pack sync` should install the pack's skills from the same source and tag: for a git
+  repository, its directory at that tag; for a local directory, that directory. A pack from a
+  package index has no skills to fetch there, and mason should say so.
+- **`mason doctor` names the command that fixes a skill.** A skill that needs another mason gets
+  a generic hint (`mason skills install <source>@<tag>`). mason knows which pack ships the skill
+  and where the pack came from, so the hint should be the exact command.
+
 ## After 1.0
 
 A new feature comes from experience in use, a problem met rather than an idea, and is designed
