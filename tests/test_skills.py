@@ -144,6 +144,9 @@ class RequirementTests(unittest.TestCase):
         self.assertTrue(skills.satisfies('0.2.9', '>=0.2, <0.3'))
         self.assertFalse(skills.satisfies('0.3.0', '>=0.2,<0.3'))
         self.assertFalse(skills.satisfies('0.1.9', '>=0.2'))
+        # main carries the next release as a development version, so packs can track it.
+        self.assertTrue(skills.satisfies('0.10.0.dev0', '>=0.10,<2'))
+        self.assertFalse(skills.satisfies('0.10.0.dev0', '>=0.11'))
         self.assertTrue(skills.satisfies('1.0', '==1.0.0'))
         self.assertTrue(skills.satisfies('0.2.0.dev1', '>0.1'))
 
@@ -394,6 +397,12 @@ class ProjectSkillTests(WithoutTheCheckout):
 
 
 class SettingsTests(unittest.TestCase):
+    def test_a_secret_setting(self) -> None:
+        settings = skills.parse_settings("[token]\ntype = 'secret'\ndefault = 'env:ACME_TOKEN'\n")
+        self.assertEqual(settings.keys['token'].kind, 'secret')
+        with self.assertRaisesRegex(skills.SkillError, 'token: its default is not a secret$'):
+            skills.parse_settings("[token]\ntype = 'secret'\ndefault = 'acme-token'\n")
+
     def test_every_workflow_skill_declares_readable_settings(self) -> None:
         for path in sorted((ROOT / 'skills').glob('*/settings.toml')):
             with self.subTest(skill=path.parent.name):

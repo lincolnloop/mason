@@ -291,7 +291,8 @@ one_of = ['paths', 'globs']
 one_of_hint = 'found nothing to search'
 
 [paths]
-type = 'list'          # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets'
+type = 'list'          # 'str', 'bool', 'int' (at least 1), 'list' of strings, 'targets',
+                       # or 'secret': where a secret is kept, never the secret (§9.3)
 required = true        # a run needs a value: from the file, detection or the default
 default = []
 detect = 'todos.source_dirs'  # a detector, when the repository can tell (§7.2)
@@ -365,7 +366,7 @@ development dependency):
 
 ```sh
 cd mason
-uv run --with-editable ../mason-todos mason doctor          # 'ok  pack todos  for mason >=0.9,<0.10'
+uv run --with-editable ../mason-todos mason doctor          # 'ok  pack todos  for mason >=0.10,<2'
 uv run --with-editable ../mason-todos mason schema todos
 uv run --with-editable ../mason-todos mason collect-todos acme/app --sha "$(git rev-parse HEAD)"
 ```
@@ -384,6 +385,12 @@ read. A pack's tests hold to what its code does:
   `mason config`, `mason doctor`, `mason run-start` and `mason keep`, with mason as a development
   dependency and its directories pointed at a temporary one (`XDG_CONFIG_HOME`,
   `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `XDG_DATA_HOME`).
+- **mason doctor --json** gives its checks on stdout, `{"ok": …, "checks": [{"name", "status",
+  "detail"}]}`, exiting 1 if any failed: what a pack's `checks` found is under `pack <name>`
+  (with `--project`).
+- **To test against mason's main branch,** depend on it from git: main carries the next release
+  as a development version (`0.10.0.dev0`), which meets a range such as `'>=0.10,<2'`, so a
+  pack can move to what is coming before it is released.
 - **How mason puts a pack's parts together** (its sections in a pull request's body, its kinds
   in a finding) is mason's to test, with its own test pack: a pack tests the functions it
   gives mason.
@@ -477,11 +484,13 @@ to keep it so:
 From 0.10, mason changes what a pack depends on only by adding to it, until the next major
 release. What a pack depends on is:
 
-- `artifacts.api`, and the `Pack`, `FindingTerms`, `ChangeTerms` and `DetectTerms` it declares
-  itself with, including the arguments mason calls its functions with;
+- `artifacts.api`: its names, its functions' parameters, the fields of what they return
+  (`Resolved`, with the `Settings` and `Setting` in its `schema`, `StoredResult`, a diff's
+  `Line`), and the `Pack`, `FindingTerms`, `ChangeTerms` and `DetectTerms` it declares itself
+  with, including the arguments mason calls its functions with;
 - the commands its skills run, their options and their JSON output;
-- the skill metadata (`mason-*`), a skill's `settings.toml`, and the `{brief}` and `{pr}` of a
-  task;
+- the skill metadata (`mason-*`), a skill's `settings.toml` and its types, and the `{brief}` and
+  `{pr}` of a task;
 - mason's schemas (`run/1`, `result/1`, `finding/2`, `change/2`, `review/1`) and the store's
   limits (§9.1).
 
@@ -493,8 +502,9 @@ schema that changes gets a new version and a migration: `mason migrate` rewrites
 and what a skill writes in the old version is upgraded as mason reads it, until the next major
 release (`workflows.md` §7.6).
 
-mason's tests hold it to this: `tests/contract-0.10.json` records the names, fields, commands,
-options and limits 0.10 shipped, and a release that takes one away fails them.
+mason's tests hold it to this: `tests/contract-0.10.json` records the names, parameters,
+fields, setting types, commands, options and limits 0.10 shipped, and a release that takes one
+away, renames a parameter or makes a new one required fails them.
 
 So a pack's `requires`, and its skills' `mason-requires`, run from the release that added the
 newest thing it uses to the next major release: `'>=0.10,<2'`. 1.0 keeps 0.10's contract, so a
@@ -509,10 +519,16 @@ its own, and mason holds none but GitHub's, which it uses itself (`README`, "Cre
 
 - **Log in with the service's own tool,** before the pack is used: `aws sso login`, the
   service's CLI, a token kept in the keyring. The pack's README says how.
-- **Settings say where a secret is, never what it is.** A setting such as `sentry_token =
-  'cmd:secret-tool lookup service sentry'` names it per project; `secret(reference)` fetches
-  it. A reference is `cmd:<command that prints it>`, run without a shell and with a timeout, or
-  `env:<VARIABLE>`. A `SecretError` says which command failed and how, never what it printed.
+- **Settings say where a secret is, never what it is.** Declare the setting with `type =
+  'secret'`, and a project names it, such as `sentry_token = 'cmd:secret-tool lookup service
+  sentry'`; `secret(reference)` fetches it. A reference is `cmd:<command that prints it>`, run
+  without a shell and with a timeout, or `env:<VARIABLE>`. mason checks the reference when the
+  settings are read, so a token pasted in its place is refused there, and no error repeats what
+  was written; a `SecretError` says which command failed and how, never what it printed.
+- **Prefer `cmd:` to `env:`.** A variable in the developer's environment is inherited by every
+  session mason starts, where the agent can read it; a `cmd:` secret is fetched only when the
+  pack's code needs it. `env:` is for a secret another tool puts in the environment for this
+  one command, and `mason doctor --project` warns of a secret setting that uses it.
 - **Fetch it in the pack's code, when it is needed.** A pack's command that calls the service
   fetches the secret itself, so it is never in the agent's session: whatever a session can
   read, the agent can, and the text it reads was written by others. Don't put one in the
@@ -531,6 +547,8 @@ from pathlib import Path
 from artifacts.api import SecretError, project_settings, secret
 
 
+# settings.toml: [token]
+#                type = 'secret'
 def checks(project: Path, name: str) -> list[tuple[str, str]]:
     reference = project_settings(project).get('todo-report', {}).get('token')
     if not reference:

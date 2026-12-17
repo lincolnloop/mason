@@ -3,11 +3,27 @@ check that a release only adds to it."""
 
 import argparse
 import dataclasses
+import inspect
 from typing import Any
 
-from artifacts import api, cli, kv, packs, stored
+from artifacts import api, cli, diff, kv, packs, project, skills, stored
 
 DECLARATIONS = (packs.Pack, packs.FindingTerms, packs.ChangeTerms, packs.DetectTerms)
+# What the API's functions return that a pack reads the fields of.
+RETURNED = (project.Resolved, skills.Settings, skills.Setting, diff.Line)
+
+
+def _parameters(function: Any) -> list[str]:
+    """A function's parameters, an optional one marked `name=`: a release may add optional ones,
+    and make a required one optional, but not rename, remove or require one."""
+    found = []
+    for name, parameter in inspect.signature(function).parameters.items():
+        optional = parameter.default is not inspect.Parameter.empty or parameter.kind in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        )
+        found.append(f'{name}=' if optional else name)
+    return found
 
 
 def _options(parser: argparse.ArgumentParser) -> list[str]:
@@ -28,6 +44,13 @@ def current() -> dict[str, Any]:
     return {
         'api': sorted(api.__all__),
         'declarations': {c.__name__: [f.name for f in dataclasses.fields(c)] for c in DECLARATIONS},
+        'returned': {c.__name__: [f.name for f in dataclasses.fields(c)] for c in RETURNED},
+        'functions': {
+            name: _parameters(getattr(api, name))
+            for name in sorted(api.__all__)
+            if inspect.isfunction(getattr(api, name))
+        },
+        'setting_types': sorted(skills.KINDS),
         'stored_result': [
             f.name for f in dataclasses.fields(stored.StoredResult) if not f.name.startswith('_')
         ]

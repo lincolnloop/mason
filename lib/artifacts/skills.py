@@ -43,7 +43,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from . import finding, paths, schedules, targets, version
+from . import finding, paths, schedules, secrets, targets, version
 
 INPUTS = ('pr', 'brief')
 GITHUB = ('alerts', 'discussions')
@@ -62,7 +62,15 @@ class SkillError(Exception):
     pass
 
 
-KINDS = {'str': str, 'bool': bool, 'int': int, 'list': list, 'date': date, 'targets': (list, dict)}
+KINDS = {
+    'str': str,
+    'bool': bool,
+    'int': int,
+    'list': list,
+    'date': date,
+    'targets': (list, dict),
+    'secret': str,
+}
 SETTINGS_FILE = 'settings.toml'
 
 
@@ -74,8 +82,9 @@ DETECTOR = re.compile(r'^(?:[a-z][a-z0-9-]*\.)?[a-z][a-z0-9_]*$')
 class Setting:
     """One key of a workflow's settings, as its skill's `settings.toml` declares it."""
 
-    # 'str', 'bool', 'int' (at least 1), 'list' of strings, or 'targets': where a result is
-    # published, and when (`targets.py`).
+    # 'str', 'bool', 'int' (at least 1), 'list' of strings, 'targets': where a result is
+    # published, and when (`targets.py`), or 'secret': where a secret is kept, `cmd:` or `env:`
+    # (`secrets.py`), never the secret.
     kind: str
     # Whether a run needs a value: from the settings file, detection or the default.
     required: bool = False
@@ -118,7 +127,8 @@ def parse_settings(text: str) -> Settings:
             raise SkillError(f'{name}: type must be one of {", ".join(KINDS)}, got {kind!r}')
         default = spec.get('default')
         if default is not None and not _is(kind, default):
-            raise SkillError(f'{name}: default {default!r} is not a {kind}')
+            shown = 'its default' if kind == 'secret' else f'default {default!r}'  # never repeated
+            raise SkillError(f'{name}: {shown} is not a {kind}')
         detect = spec.get('detect')
         if detect is not None and (not isinstance(detect, str) or not DETECTOR.fullmatch(detect)):
             raise SkillError(
@@ -144,6 +154,8 @@ def parse_settings(text: str) -> Settings:
 
 
 def _is(kind: str, value: Any) -> bool:
+    if kind == 'secret':
+        return secrets.check(value) is None
     if kind == 'targets':
         return not targets.check(value)
     if kind == 'list':

@@ -27,6 +27,33 @@ class ContractTests(unittest.TestCase):
             with self.subTest(declaration=name):
                 self.assertEqual([f for f in fields if f not in self.now['declarations'][name]], [])
 
+    def test_what_the_api_returns_keeps_every_field(self) -> None:
+        for name, fields in PROMISED['returned'].items():
+            with self.subTest(returned=name):
+                self.assertEqual([f for f in fields if f not in self.now['returned'][name]], [])
+
+    def test_functions_keep_their_parameters(self) -> None:
+        for name, parameters in PROMISED['functions'].items():
+            now = self.now['functions'][name]
+            names = [p.rstrip('=') for p in now]
+            with self.subTest(function=name):
+                for parameter in parameters:
+                    self.assertIn(parameter.rstrip('='), names, 'removed or renamed')
+                    if parameter.endswith('='):
+                        self.assertIn(parameter, now, 'an optional parameter became required')
+                added = [p for p in now if p.rstrip('=') not in {q.rstrip('=') for q in parameters}]
+                self.assertEqual(
+                    [p for p in added if not p.endswith('=')], [], 'a new one is required'
+                )
+                # Positional order is kept for those a pack may pass by position.
+                kept = [p.rstrip('=') for p in parameters]
+                self.assertEqual([n for n in names if n in kept], kept, 'reordered')
+
+    def test_setting_types_are_kept(self) -> None:
+        self.assertEqual(
+            sorted(set(PROMISED['setting_types']) - set(self.now['setting_types'])), []
+        )
+
     def test_the_store_keeps_its_methods(self) -> None:
         for method in PROMISED['stored_result']:
             self.assertTrue(

@@ -67,6 +67,19 @@ fixes and real gaps only, and new features wait for experience in use (`docs/roa
   warns of a classic GitHub token with scopes mason never needs, such as `delete_repo`.
 - **`mason pack install` asks first,** showing the pack, its version and source, and what it
   installs with it, read from its metadata without running its code (`--yes` for a script).
+- **A `secret` setting type** for a pack's `settings.toml`: the value must be a `cmd:` or `env:`
+  reference, checked when the settings are read, so a token pasted in its place is refused
+  there rather than by the pack. No error about a secret reference repeats what was written.
+- **`mason doctor --project` warns of a secret setting that uses `env:`:** every session mason
+  starts inherits the environment, so the agent can read the variable. Prefer `cmd:`.
+- **`mason doctor --json`** prints the checks on stdout, for a script or a pack's tests, and still
+  exits 1 if any failed.
+- **main carries the next version** as a development version (`0.10.0.dev0`), which meets a
+  range such as `>=0.10,<2`, so packs can be tested against main before a release.
+  mason's `skill-changes` skill (1.1.1) now states `>=0.10,<2`.
+- **The contract records more:** the API functions' parameters, the fields of what they return
+  (`Resolved`, `Settings`, `Setting`, a diff's `Line`) and the setting types, so a release that
+  renames a parameter or drops a field fails mason's tests.
 - **Removed:** the leftover `[sandbox]` section in `mason.toml.example`.
 - **Removed:** `--repo`, the old name for `--project` since 0.7: use `--project <group>/<name>`
   in scripts and schedulers. And `~/.config/mason/owners/<group>.toml` is no longer read: rename

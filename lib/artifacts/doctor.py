@@ -226,6 +226,13 @@ def render(checks: Sequence[Check]) -> str:
     return '\n'.join(lines) + '\n'
 
 
+def to_json(checks: Sequence[Check]) -> str:
+    """The checks for a script or a pack's tests: `{"ok": bool, "checks": [{"name", "status",
+    "detail"}]}`, status 'ok', 'warn' or 'fail' (docs/packs.md §8)."""
+    found = [{'name': c.name, 'status': c.status, 'detail': c.detail} for c in checks]
+    return json.dumps({'ok': not failed(checks), 'checks': found}, indent=1) + '\n'
+
+
 def failed(checks: Sequence[Check]) -> bool:
     return any(check.status == FAIL for check in checks)
 

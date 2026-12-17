@@ -58,6 +58,12 @@ class SecretTests(unittest.TestCase):
                 self.assertIsNotNone(secrets.check(bad))
                 with self.assertRaises(secrets.SecretError):
                     secrets.secret(bad)  # type: ignore[arg-type]
+        # What was written may be the secret itself, so a problem never repeats it.
+        for pasted in ('ghp_s3cr3t', 'env:sk-live-s3cr3t', 'vault:s3cr3t'):
+            self.assertNotIn('s3cr3t', secrets.check(pasted) or 'well formed?')
+            with self.assertRaises(secrets.SecretError) as said:
+                secrets.secret(pasted)
+            self.assertNotIn('s3cr3t', str(said.exception))
         self.assertIsNone(secrets.check('cmd:pass show sentry'))
         self.assertIsNone(secrets.check('env:SENTRY_AUTH_TOKEN'))
 

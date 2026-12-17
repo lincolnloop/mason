@@ -127,7 +127,7 @@ def checks(project: Path, name: str) -> list[tuple[str, str]]:
 
 PACK = Pack(
     name='example',
-    requires='>=0.9',
+    requires='>=0.10,<2',
     skills=('example-report', 'example-investigation'),
     schemas={TALLY: validate_tally},
     schema_pages=Path(__file__).resolve().parent / 'schemas',

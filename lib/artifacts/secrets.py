@@ -27,14 +27,18 @@ class SecretError(Exception):
 
 
 def check(reference: object) -> str | None:
-    """What is wrong with a reference, for a settings checker; None when it is well formed."""
+    """What is wrong with a reference, for a settings checker; None when it is well formed.
+
+    It never repeats the reference: what was written may be the secret itself, pasted where its
+    reference belongs."""
+    named = "a secret is named as 'cmd:<command that prints it>' or 'env:<VARIABLE>'"
     if not isinstance(reference, str):
-        return "a secret is named as 'cmd:<command>' or 'env:<VARIABLE>'"
+        return named
     kind, sep, rest = reference.partition(':')
     if not sep or kind not in KINDS or not rest.strip():
-        return f"a secret is named as 'cmd:<command>' or 'env:<VARIABLE>', got {reference!r}"
+        return f'{named}, never the secret itself'
     if kind == 'env' and not rest.isidentifier():
-        return f'env: names a variable, got {rest!r}'
+        return 'env: names a variable: letters, digits and underscores'
     if kind == 'cmd':
         try:
             shlex.split(rest)

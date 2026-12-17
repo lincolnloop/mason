@@ -230,8 +230,10 @@ token = 'cmd:secret-tool lookup service claude'   # or security, op read, pass s
 ```
 
 A secret is named as `cmd:<command that prints it>` (run without a shell, with a timeout) or
-`env:<VARIABLE>`. Never put one in a settings file or in the project's `.env` (it is copied into
-every run's worktree).
+`env:<VARIABLE>`. Prefer `cmd:`: a variable in your environment is in every session mason starts,
+where the agent can read it, and `mason doctor --project` warns of one. Never put a secret in a
+settings file or in the project's `.env` (it is copied into every run's worktree); a setting
+that names one is checked, so a token pasted in its place is refused.
 
 **Credentials per project.** Working for several organisations, give each its own GitHub account
 and identity rather than one login that reaches them all. In a project's settings, or in

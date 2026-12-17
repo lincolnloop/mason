@@ -7,7 +7,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from artifacts import detect, paths, project
+from artifacts import detect, paths, project, skills
 
 from . import ROOT
 
@@ -44,6 +44,16 @@ class FileCheckTests(unittest.TestCase):
         # A section for no installed workflow isn't an error: uninstalling one mustn't break the
         # file. resolve() notes it instead.
         self.assertFalse(any(e.startswith('$.deploy') for e in errors))
+
+    def test_a_secret_setting_names_where_it_is(self) -> None:
+        sections = {'acme': skills.parse_settings("[token]\ntype = 'secret'\n")}
+        for good in ('cmd:secret-tool lookup service acme', 'env:ACME_TOKEN'):
+            self.assertEqual(project.check({'acme': {'token': good}}, (), sections), [])
+        pasted = 'ghp_s3cr3tPastedWhereItsReferenceBelongs'
+        errors = project.check({'acme': {'token': pasted}}, (), sections)
+        self.assertEqual(len(errors), 1)
+        self.assertIn('$.acme.token: a secret is named as', errors[0])
+        self.assertNotIn(pasted, errors[0])  # the error never repeats what was written
 
     def test_types(self) -> None:
         errors = project.check({'limits': {'open_agent_prs': '3'}, 'verify': {'exclusive': 'yes'}})

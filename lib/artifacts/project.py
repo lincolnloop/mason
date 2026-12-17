@@ -28,7 +28,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, detect, packs, paths, schedules, skills, targets
+from . import credentials, detect, packs, paths, schedules, secrets, skills, targets
 from .checker import REPO_PATTERN, Checker
 
 # The format this version of mason reads. Bump it, and say how to update in UPGRADE_HINTS, when a
@@ -401,6 +401,9 @@ def check(
             elif setting.kind == 'targets':
                 for below, problem in targets.check(value):
                     checker.error(f'{where}{below}', problem)
+            elif setting.kind == 'secret':
+                if problem := secrets.check(value):
+                    checker.error(where, problem)
             else:
                 checker.string_array(value, where)
         if not complete:

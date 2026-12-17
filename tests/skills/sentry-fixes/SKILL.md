@@ -3,7 +3,7 @@ name: sentry-fixes
 description: 'A stand-in for the sentry-fixes workflow skill, for mason''s tests.'
 version: 1.0.0
 metadata:
-  mason-requires: '>=0.9,<0.10'
+  mason-requires: '>=0.10,<2'
   mason-task: 'Run the Sentry fixes for this project'
   mason-schedule: 'daily 08:00'
   mason-kind: 'check'

@@ -326,3 +326,57 @@ class PackAccessTests(unittest.TestCase):
             checks = None
 
         self.assertEqual(doctor.check_pack_access([Quiet()], self.project, 'o/app'), [])
+
+
+class JsonTests(unittest.TestCase):
+    def test_the_checks_as_json(self) -> None:
+        checks = [
+            doctor.Check('git', doctor.OK, 'git 2.47'),
+            doctor.Check('pack x', doctor.WARN, 'soon'),
+        ]
+        self.assertEqual(
+            json.loads(doctor.to_json(checks)),
+            {
+                'ok': True,
+                'checks': [
+                    {'name': 'git', 'status': 'ok', 'detail': 'git 2.47'},
+                    {'name': 'pack x', 'status': 'warn', 'detail': 'soon'},
+                ],
+            },
+        )
+        checks.append(doctor.Check('gh', doctor.FAIL, 'not logged in'))
+        self.assertFalse(json.loads(doctor.to_json(checks))['ok'])
+
+    def test_through_mason_it_is_on_stdout_either_way(self) -> None:
+        result = subprocess.run(
+            [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), 'doctor', '--json'],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        found = json.loads(result.stdout)
+        self.assertEqual(result.returncode, 0 if found['ok'] else 1, result.stderr)
+        self.assertIn('git', [c['name'] for c in found['checks']])
+        self.assertEqual(result.stderr, '')
+
+
+class SecretsInTheEnvironmentTests(unittest.TestCase):
+    def test_an_env_secret_is_warned_of(self) -> None:
+        from unittest import mock
+
+        from artifacts import cli, command, project, skills
+
+        schema = {'acme': skills.parse_settings("[token]\ntype = 'secret'\n[name]\ntype = 'str'\n")}
+
+        def resolved(token: str) -> project.Resolved:
+            return project.Resolved(
+                {'acme': {'token': token, 'name': 'env:NOT_A_SECRET'}}, schema=schema
+            )
+
+        with mock.patch.object(command, 'project_dir', return_value=Path('/work/app')):
+            with mock.patch.object(project, 'resolve', return_value=resolved('env:ACME_TOKEN')):
+                (check,) = cli._secrets_in_the_environment('o/app')
+            with mock.patch.object(project, 'resolve', return_value=resolved('cmd:pass acme')):
+                self.assertEqual(cli._secrets_in_the_environment('o/app'), [])
+        self.assertEqual((check.name, check.status), ('[acme] token', doctor.WARN))
+        self.assertIn(
+            'reads env:ACME_TOKEN: a variable in your environment is in every session', check.detail
+        )

@@ -83,6 +83,7 @@
    "<id>"
   ],
   "doctor": [
+   "--json",
    "--project",
    "--unattended",
    "--workflow"
@@ -307,6 +308,147 @@
    "checks"
   ]
  },
+ "functions": {
+  "annotate_diff": [
+   "diff_text"
+  ],
+  "artifacts_in": [
+   "post",
+   "schema="
+  ],
+  "attach_posts": [
+   "repo",
+   "posts",
+   "env="
+  ],
+  "check_envelope": [
+   "checker",
+   "artifact",
+   "schema"
+  ],
+  "findings_section": [
+   "findings"
+  ],
+  "gh": [
+   "args="
+  ],
+  "in_period": [
+   "pr",
+   "since"
+  ],
+  "is_masons_post": [
+   "markdown"
+  ],
+  "key_value_store": [
+   "store",
+   "pack",
+   "env="
+  ],
+  "latest_result": [
+   "store",
+   "workflow",
+   "env="
+  ],
+  "load_artifacts": [
+   "path",
+   "diff_file=",
+   "schema="
+  ],
+  "parse_time": [
+   "value"
+  ],
+  "period": [
+   "args",
+   "period_days"
+  ],
+  "period_name": [
+   "period"
+  ],
+  "posted_artifacts": [
+   "repo",
+   "markdown",
+   "env="
+  ],
+  "pr_outcome": [
+   "pr"
+  ],
+  "pr_record": [
+   "raw",
+   "until",
+   "policy"
+  ],
+  "project_dir": [
+   "value"
+  ],
+  "project_settings": [
+   "project",
+   "section="
+  ],
+  "published": [
+   "record",
+   "outcome"
+  ],
+  "read_input": [
+   "path"
+  ],
+  "require_settings": [
+   "resolved",
+   "section="
+  ],
+  "resolve_project": [
+   "project",
+   "env="
+  ],
+  "review_is_inline": [
+   "finding",
+   "inline"
+  ],
+  "run_line": [
+   "run"
+  ],
+  "run_record_line": [
+   "run",
+   "what"
+  ],
+  "scan_diff": [
+   "diff_text"
+  ],
+  "secret": [
+   "reference",
+   "env=",
+   "run=",
+   "timeout="
+  ],
+  "store_name": [
+   "directory",
+   "repo"
+  ],
+  "stored_result": [
+   "store",
+   "workflow",
+   "key",
+   "env="
+  ],
+  "stored_results": [
+   "store",
+   "workflow",
+   "within=",
+   "env="
+  ],
+  "time_stamp": [
+   "value"
+  ],
+  "validate": [
+   "artifact",
+   "diff_text="
+  ],
+  "workflow_prs": [
+   "repo",
+   "workflow",
+   "store=",
+   "env="
+  ]
+ },
  "key_value_store": [
   "delete",
   "entries",
@@ -319,6 +461,45 @@
   "kv_max_keys": 1000,
   "kv_max_value": 8192
  },
+ "returned": {
+  "Line": [
+   "raw",
+   "kind",
+   "path",
+   "old",
+   "new"
+  ],
+  "Resolved": [
+   "config",
+   "sources",
+   "notes",
+   "file_exists",
+   "file_path",
+   "schema"
+  ],
+  "Setting": [
+   "kind",
+   "required",
+   "default",
+   "detect",
+   "choices",
+   "required_with"
+  ],
+  "Settings": [
+   "keys",
+   "one_of",
+   "one_of_hint"
+  ]
+ },
+ "setting_types": [
+  "bool",
+  "date",
+  "int",
+  "list",
+  "secret",
+  "str",
+  "targets"
+ ],
  "stored_result": [
   "workflow",
   "key",

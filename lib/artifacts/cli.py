@@ -177,6 +177,11 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
     command.project_option(
         cmd, "group/name: also check this project's credentials and GitHub token"
     )
+    cmd.add_argument(
+        '--json',
+        action='store_true',
+        help='print the checks as JSON on stdout, for a script; still exit 1 if any fail',
+    )
 
     cmd = commands.add_parser(
         'run',
@@ -737,7 +742,8 @@ def _doctor(args: argparse.Namespace) -> str:
         environ = dict(os.environ)
         try:
             creds = credentials.load(args.repo)
-            print(creds.describe(), file=sys.stderr)
+            if not args.json:
+                print(creds.describe(), file=sys.stderr)
             if creds.get('env_file'):
                 checks.append(doctor.Check('credentials', doctor.WARN, _ENV_FILE))
             environ = credentials.environment(args.repo)
@@ -750,6 +756,7 @@ def _doctor(args: argparse.Namespace) -> str:
             ]
         checks += _github_access(args.repo, environ)
         checks += _pack_access(args.repo, [args.workflow] if args.workflow else None)
+        checks += _secrets_in_the_environment(args.repo)
         try:
             settings = [
                 _publish_setting(args.repo, w) for w in project.enabled_workflows(args.repo)
@@ -759,10 +766,39 @@ def _doctor(args: argparse.Namespace) -> str:
         else:
             if any(t.startswith('pdf:') for setting in settings for t, _ in setting):
                 checks.append(doctor.check_tool(doctor.PANDOC))
+    if args.json:
+        if doctor.failed(checks):
+            raise command.Answer(doctor.to_json(checks).rstrip('\n'))
+        return doctor.to_json(checks)
     report = doctor.render(checks)
     if doctor.failed(checks):
         raise Refused(report.rstrip('\n'))
     return report
+
+
+def _secrets_in_the_environment(name: str) -> list[doctor.Check]:
+    """A warning for each of the project's secret settings that names a variable (`env:`): every
+    session mason starts inherits the environment, so the agent can read it, where a `cmd:`
+    secret is fetched only by the pack's code when it is needed."""
+    try:
+        resolved = project.resolve(command.project_dir(name))
+    except (argparse.ArgumentTypeError, project.ConfigError):
+        return []  # the credentials and pack checks say what is wrong with the project
+    found = []
+    for section, settings in resolved.schema.items():
+        for key, setting in settings.keys.items():
+            value = resolved.config.get(section, {}).get(key)
+            if setting.kind == 'secret' and isinstance(value, str) and value.startswith('env:'):
+                found.append(
+                    doctor.Check(
+                        f'[{section}] {key}',
+                        doctor.WARN,
+                        f'reads {value}: a variable in your environment is in every session mason '
+                        "starts, where the agent can read it. Keep it in the keyring: 'cmd:<command "
+                        "that prints it>'",
+                    )
+                )
+    return found
 
 
 _MASON_ENV = (
