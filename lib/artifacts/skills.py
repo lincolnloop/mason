@@ -17,7 +17,7 @@ an unattended run needs (lists are comma-separated, since metadata values are st
       mason-task: 'Run the code review for pull request #{pr} in this project'
       mason-inputs: 'pr'                      # what `mason run` must be given: pr, brief
       mason-tools: 'Bash(make *), Bash(npm *)'  # beyond the base tools, for unattended runs
-      mason-env: 'SENTRY_AUTH_TOKEN'          # tokens it can't run without
+      mason-env: 'SENTRY_AUTH_TOKEN'          # before 0.10: read, but no longer acted on
       mason-github: 'alerts, discussions'     # what the GitHub login must reach beyond pushing
       mason-produces: 'assessment/1, finding/2'  # what its result holds: the first schema must be
                                               # there (keep.py); its settings.toml then declares

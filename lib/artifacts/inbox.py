@@ -274,23 +274,8 @@ def github_items(
 # --- Everything for one project ------------------------------------------------------------------
 
 
-def token_file(env: Mapping[str, str] | None = None) -> set[str]:
-    """The names set in ~/.config/mason/env, where a developer keeps the workflows' tokens
-    (README, "Tokens"). Values are never read into the inbox."""
-    path = paths.config_home(env) / 'env'
-    if not path.is_file():
-        return set()
-    names = set()
-    for line in path.read_text(encoding='utf-8').splitlines():
-        name, sep, value = line.removeprefix('export ').partition('=')
-        if sep and value.strip() and not name.lstrip().startswith('#'):
-            names.add(name.strip())
-    return names
-
-
 def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> list[Item]:
     found = []
-    kept = token_file(env)
     problems: dict[str, list[str]] = {}
     declared = skills.workflows(env)
     enabled: dict[str, skills.Workflow] = {}
@@ -321,11 +306,6 @@ def local_items(repo: str, workflows: Sequence[str], env: Mapping[str, str]) -> 
                     f'{", ".join(missing_tools)}',
                     f'[grants] in {paths.settings(repo, env)}',
                 )
-            )
-        missing = [t for t in spec.env if not env.get(t) and t not in kept]
-        if missing:
-            found.append(
-                Item(repo, BROKEN, f'{name} needs {", ".join(missing)}', '~/.config/mason/env')
             )
         found += finding_items(repo, name, spec, env)
     found += person_items(repo, enabled, env)

@@ -100,6 +100,7 @@ PACK = Pack(
 | `changes` | optional: for a schema whose result is published again to the same issue, a function of the previous artifact, the current one and the run, returning what changed for the comment mason adds, or `''` when nothing did |
 | `finding_terms`, `change_terms` | optional: what the pack adds to mason's findings and changes (§6.1) |
 | `detect_terms` | optional: what the pack can find in a project's repository, for its workflows' settings (§7.2) |
+| `checks` | optional: a function of the project's checkout and its name, returning `(status, detail)` for each thing the pack needs, such as a login to its service: `mason doctor` shows them, and a run of its workflows doesn't start while one fails (§9.3) |
 
 ## 5. Commands
 
@@ -428,6 +429,7 @@ whose changelog says so. `help(artifacts.api)` lists it:
 | A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |
 | GitHub, and what mason published there | `gh`, `CollectError`, `workflow_prs` (the pull requests a workflow opened), `pr_record`, `PR_FIELDS`, `PR_STATES`, `in_period`, `attach_posts`, `artifacts_in`, `posted_artifacts`, `is_masons_post`, `run_record_line` |
 | Runs and times | `published`, `parse_time`, `time_stamp` |
+| Credentials (§9.3) | `secret` and `SecretError`, to fetch a secret where the developer keeps it |
 | The store (§9.1) | `stored_results`, `latest_result`, `stored_result`, `StoredResult` and `ResultError` to read what runs kept; `RESULT_MANIFEST`, the file a run names its result in; `key_value_store`, `KeyValueStore`, `KVError`, `KV_MAX_VALUE` and `KV_MAX_KEYS` for what the pack keeps for itself |
 | The `review` target | `annotate_diff`, `scan_diff`, `HUNK_HEADER`, `REVIEW_SEVERITIES`, `review_is_inline` |
 | mason's look | `run_line`, `findings_section`, `period_name`, `pr_outcome`: what everything mason writes for people shares |
@@ -465,7 +467,8 @@ to keep it so:
   up to 200 characters, so a prefix lists a group;
 - a pack keeps at most `KV_MAX_KEYS` (1,000) values in a project; `expires` (or `--expires 30d`)
   lets one lapse on its own;
-- no secrets: a skill's tokens come from `mason-env`;
+- no secrets: anything a skill can read, the agent can, so a pack fetches its secrets in its own
+  code (§9.3);
 - mason never reads or migrates the values: their format over time is the pack's, as its
   results' is.
 
@@ -497,3 +500,47 @@ So a pack's `requires`, and its skills' `mason-requires`, run from the release t
 newest thing it uses to the next major release: `'>=0.10,<2'`. 1.0 keeps 0.10's contract, so a
 pack written for 0.10 needs no release for it. Raise the lower bound when the pack starts using
 something new.
+
+### 9.3 Credentials
+
+There are as many ways to reach a service as there are services: a `gh` login, an AWS SSO
+session, an OAuth2 token another tool refreshes, a token in the keyring. So each pack handles
+its own, and mason holds none but GitHub's, which it uses itself (`README`, "Credentials"):
+
+- **Log in with the service's own tool,** before the pack is used: `aws sso login`, the
+  service's CLI, a token kept in the keyring. The pack's README says how.
+- **Settings say where a secret is, never what it is.** A setting such as `sentry_token =
+  'cmd:secret-tool lookup service sentry'` names it per project; `secret(reference)` fetches
+  it. A reference is `cmd:<command that prints it>`, run without a shell and with a timeout, or
+  `env:<VARIABLE>`. A `SecretError` says which command failed and how, never what it printed.
+- **Fetch it in the pack's code, when it is needed.** A pack's command that calls the service
+  fetches the secret itself, so it is never in the agent's session: whatever a session can
+  read, the agent can, and the text it reads was written by others. Don't put one in the
+  key/value store, a result, or a file the run keeps.
+- **Check before a run** (`checks`): that the login is there and current, that the secret can be
+  fetched, that the service answers. Each check is `('ok' | 'warn' | 'fail', detail)`, with a
+  detail that says what to do: `no login to AppPack for acme/app: run apppack login`. `mason
+  doctor --project` shows them, `mason project add` lists what isn't ready, and a run of one of
+  the pack's workflows doesn't start while one fails, so an unattended run whose login has lapsed
+  stops before a session starts rather than partway through. A check that raises is reported as
+  a failure.
+
+```python
+from pathlib import Path
+
+from artifacts.api import SecretError, project_settings, secret
+
+
+def checks(project: Path, name: str) -> list[tuple[str, str]]:
+    reference = project_settings(project).get('todo-report', {}).get('token')
+    if not reference:
+        return [('fail', f'[todo-report] token is not set for {name}: name where it is kept')]
+    try:
+        secret(reference)
+    except SecretError as exc:
+        return [('fail', f'the todos token for {name}: {exc}')]
+    return [('ok', f'the todos token for {name} can be fetched')]
+```
+
+A skill's `mason-env` is no longer acted on: mason puts no service's token in a session, and
+`mason doctor` warns of a skill that declares one.

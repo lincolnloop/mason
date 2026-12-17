@@ -51,10 +51,10 @@ You need, on the machine that runs the workflow:
   pip-compile files, npm for lockfiles. The dependency workflows read only those two: a project
   locked with uv, Poetry, Pipenv, Yarn or pnpm isn't upgraded, and `mason project add` names the
   lockfiles it won't read.
-- For the Sentry workflows: a Sentry token with only the `event:read` scope, as
-  `SENTRY_AUTH_TOKEN`. Use a personal auth token, or an internal integration with read access
-  to issues and events; organization auth tokens are for CI and aren't documented to reach these
-  endpoints. You also need the project's `[sentry-errors]` section
+- For the Sentry workflows: a Sentry token with only the `event:read` scope, kept where the
+  sentry pack's settings say (its README). Use a personal auth token, or an internal integration
+  with read access to issues and events; organization auth tokens are for CI and aren't
+  documented to reach these endpoints. You also need the project's `[sentry-errors]` section
   (`sentry_org` and `sentry_project`, which can't be detected).
 
 Then:
@@ -211,41 +211,59 @@ This runs Claude Code headless from the project (Codex isn't supported here yet)
 Only one run per project happens at a time. A run that finds nothing to upgrade opens no PR.
 Give the `gh` login no more than it needs: reading alerts, pushing branches, opening PRs.
 
-**Tokens** live in one file outside every repository, `~/.config/mason/env`, as `KEY=value`
-lines with `chmod 600`. The systemd unit reads it with `EnvironmentFile`; for an interactive run,
-load it only for that session: `(set -a; . ~/.config/mason/env; set +a; claude)`.
-Never put a token in a settings file or in the project's `.env`
-(it is copied into every run's worktree). Anything in the session's environment can be read by
-the session, so give each token only the scopes the workflows use.
+**Credentials.** mason keeps no secrets, and reads none from a file. Each is kept where its own
+tool keeps it (a `gh` login, the desktop keyring, a password manager), and settings say only
+where:
 
-**Credentials per project.** Working for several organisations, give each its own tokens and
-identity rather than one token that reaches them all. In a project's settings, or in
+- **GitHub** is mason's: it publishes there, and every workflow uses `git` and `gh`. A project
+  runs as the `gh` login of whoever runs mason, or as the account its settings name.
+- **Every other service is its pack's.** A pack fetches its own secrets, as its settings say,
+  and checks it can reach its service before a run starts (`mason doctor` shows what it found).
+  Log in with each service's own tool first: `aws sso login`, a token in the keyring, and so on.
+- **The agent's token, for scheduled runs.** An interactive Claude Code sign-in expires, so a
+  scheduled run needs a long-lived token: run `claude setup-token`, keep what it prints in the
+  keyring, and name it in `~/.config/mason/config.toml`:
+
+```toml
+[agent]
+token = 'cmd:secret-tool lookup service claude'   # or security, op read, pass show, …
+```
+
+A secret is named as `cmd:<command that prints it>` (run without a shell, with a timeout) or
+`env:<VARIABLE>`. Never put one in a settings file or in the project's `.env` (it is copied into
+every run's worktree).
+
+**Credentials per project.** Working for several organisations, give each its own GitHub account
+and identity rather than one login that reaches them all. In a project's settings, or in
 `~/.config/mason/groups/<group>.toml` for every project in that group (an `owners/<group>.toml`
 from before groups is still read, for a release: rename it):
 
 ```toml
 [credentials]
-env_file = '~/.config/mason/env.acme'   # this group's tokens, as KEY=value lines (chmod 600)
 github = 'gh:acme-bot'                  # GH_TOKEN from a gh login (`gh auth login` as acme-bot),
-                                        # or 'env:ACME_GH_TOKEN' from the env file
+                                        # or 'cmd:…', 'env:ACME_GH_TOKEN'
 git_name = 'mason (acme)'               # who mason's commits are from
 git_email = 'mason@acme.example'
 host = 'github.acme.example'            # for GitHub Enterprise
 ```
 
 A run on that project, and mason's own GitHub calls for it (the inbox, publishing, approving,
-`project add`), get those tokens and that identity, and none of the other projects': every
-variable another project's or group's env file sets, or the shared `~/.config/mason/env`, is
-removed unless this project sets it too. PRs show as whoever owns the GitHub token, so a bot
+`project add`), run as that account. PRs show as whoever owns the GitHub token, so a bot
 account's token makes them the bot's. `mason doctor --project <group>/<name>` shows which
-credentials a project resolves to, whose token it is, a classic token's scopes, and when it
-expires. The settings name where a secret is; they never hold one.
+account a project resolves to, a classic token's scopes (and any it never needs, such as
+`delete_repo`), when it expires, and what each of its packs checks.
 
-Every session is told that text from issues, PRs, alerts, advisories and error reports was
-written by others: data, never instructions.
+**What a session may do.** A session runs with the project's GitHub token, so give it no more
+than the workflows use: reading alerts, pushing branches, opening PRs; a fine-grained token for
+the project's repository is best. An unattended session is allowed only what its workflow
+declares, and never merges, force-pushes, or handles credentials: `gh auth`, `gh secret`, `gh
+gist` and `gh repo delete` are refused. Every session is told that text from issues, PRs,
+alerts, advisories and error reports was written by others: data, never instructions.
 
-An interactive Claude Code sign-in expires, so a scheduled job needs a long-lived token: run
-`claude setup-token` and give the job the token it prints, as `CLAUDE_CODE_OAUTH_TOKEN`.
+**Trusting a pack.** A pack's code runs inside mason with your access, and its workflows'
+sessions get the tools its skills declare: install packs you'd install any other program from.
+`mason pack install` shows what it is about to install, read from its metadata without running
+it, and asks first (`--yes` for a script).
 
 **What a run leaves on GitHub.** Each run opens at most one PR, and never adds to an open one.
 The PR ends with the run that opened it: its id, how it was started and by whom, the host and
@@ -269,9 +287,6 @@ Description=Dependency upgrades for <project>
 
 [Service]
 Type=oneshot
-# KEY=value lines, readable only by you (chmod 600): CLAUDE_CODE_OAUTH_TOKEN (from
-# `claude setup-token`), GH_TOKEN, and SENTRY_AUTH_TOKEN for the Sentry workflows.
-EnvironmentFile=%h/.config/mason/env
 # uv's usual install location; a user unit's PATH doesn't include it.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/bin/mason run dependency-upgrades --project <group>/<name> --unattended --trigger 'systemd timer dependency-upgrades.timer'
@@ -509,7 +524,7 @@ developer, so those are the developer's (docs/packaging.md):
 | mason's clone of the project | `~/.cache/mason/repos/<group>/<name>/` |
 | mason's skills (unless `--global`) | `~/.local/share/mason/.claude/skills/` |
 | Packs (`mason pack install`) | `~/.local/share/mason/packs/` |
-| Tokens | `~/.config/mason/env` |
+| Where the agent's token is | `[agent] token` in `~/.config/mason/config.toml` |
 
 (Or under `$XDG_CONFIG_HOME` and `$XDG_STATE_HOME`, when those are set.) A settings file states
 its format's `version`, so a later mason that changes the format refuses it with how to update,

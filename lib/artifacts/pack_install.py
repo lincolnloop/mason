@@ -25,6 +25,14 @@ RECORD = 'installed.json'
 
 # Runs `uv pip install --target <directory> <source>`: replaced in tests.
 Install = Callable[[str, Path], subprocess.CompletedProcess[str]]
+# Shown what a pack would be trusted with, answers whether to install it.
+Confirm = Callable[[str], bool]
+
+TRUST = (
+    "A pack's code runs inside mason with your access: your files, your logins, and the "
+    "network. Its workflows' sessions get the tools its skills declare, and run as the project's "
+    'GitHub account. Install packs you would install any other program from.'
+)
 
 
 class PackError(Exception):
@@ -79,13 +87,45 @@ def _declared(target: Path) -> tuple[str, list[str]]:
     return found[0]
 
 
+def _version(info: Path) -> str:
+    for line in (info / 'METADATA').read_text(encoding='utf-8', errors='replace').splitlines():
+        if line.startswith('Version:'):
+            return line.partition(':')[2].strip()
+        if not line.strip():
+            break
+    return 'unknown version'
+
+
+def summary(source: str, target: Path, package: str, names: list[str]) -> str:
+    """What installing the pack staged in `target` would trust, read from its metadata only:
+    its code is not run until it is installed."""
+    infos = sorted(target.glob('*.dist-info'))
+    own = [i for i in infos if i.name.split('-')[0].replace('_', '-').lower() == package]
+    others = sorted(
+        f'{i.name.removesuffix(".dist-info").rpartition("-")[0]} '
+        f'{i.name.removesuffix(".dist-info").rpartition("-")[2]}'
+        for i in infos
+        if i not in own
+    )
+    lines = [
+        f'{package} {_version(own[0]) if own else "unknown version"}, from {source}',
+        f'  declares the pack{"s" if len(names) > 1 else ""} {", ".join(names)}',
+        f'  installs with it: {", ".join(others) if others else "nothing else"}',
+        '',
+        TRUST,
+    ]
+    return '\n'.join(lines) + '\n'
+
+
 def install(
     source: str,
     env: Mapping[str, str] | None = None,
     run: Install | None = None,
     now: datetime | None = None,
+    confirm: Confirm | None = None,
 ) -> str:
-    """Install the pack at `source`, replacing an earlier install of the same package."""
+    """Install the pack at `source`, replacing an earlier install of the same package. With
+    `confirm`, only once it has seen what the pack would be trusted with and agreed."""
     run = run or _uv
     home = paths.packs_home(env)
     home.mkdir(parents=True, exist_ok=True)
@@ -104,6 +144,8 @@ def install(
                 "names the mason versions it works with in its Pack's `requires`, not in its "
                 'dependencies (docs/packs.md §3)'
             )
+        if confirm is not None and not confirm(summary(source, target, package, names)):
+            return 'Nothing installed.\n'
         final = home / package
         if final.exists():
             shutil.rmtree(final)

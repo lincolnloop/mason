@@ -254,15 +254,15 @@ def cron_line(mason: str, minutes: int, log: str) -> str:
     return f'*/{minutes} * * * * {mason} run-due --trigger cron >> {log} 2>&1'
 
 
-def systemd_units(mason: str, minutes: int, env_file: str) -> dict[str, str]:
+def systemd_units(mason: str, minutes: int) -> dict[str, str]:
     """A user service that runs `mason run-due`, and a timer that starts it every few minutes.
-    The service reads the developer's tokens from their env file (README, "Tokens")."""
+    It reads no tokens from a file: the agent's is fetched where `config.toml` says, and each
+    pack fetches its own (credentials.py)."""
     service = f"""[Unit]
 Description=mason: run every workflow period that is due
 
 [Service]
 Type=oneshot
-EnvironmentFile=-{env_file}
 # uv's usual install location: a user unit's PATH doesn't include it.
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart={mason} run-due --trigger 'systemd timer {UNIT}.timer'

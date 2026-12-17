@@ -13,16 +13,16 @@ milestone leaves this page.
 
 ## 1.0: after a few weeks of use
 
-0.9 is feature complete. 1.0 is 0.9 once it has run on real projects for a few weeks, with
-what that use turns up fixed, and how it handles credentials reviewed: tokens are still kept in
-a file (`~/.config/mason/env`), and mason should keep none where it can avoid it.
+0.10 is the release candidate: feature complete, with the contract packs depend on fixed
+(`packs.md` §9.2) and credentials reviewed (mason keeps none; each pack reaches its own
+service). 1.0 is 0.10 once it has run on real projects, with a suite of packs, for a few weeks,
+with what that use turns up fixed, and a security review of mason and its packs together once
+they are in use.
 
 ## Later
 
 Ordered roughly by when they are likely to matter. Each gets a design before it is built.
 
-- **Detectors from packs** (an open question below): the dependency settings' detectors, which
-  read lockfiles, are still the engine's. Moved from 0.9.
 - **Reports from other tools' data,** designed for 0.9 and left out of it: a workflow that runs
   a command against another tool's data, such as paper's journals, keeps the result, and
   publishes it later.
@@ -46,10 +46,10 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   Better kept in mason-packs than in the engine, which should do one thing. Running a skill
   unchanged, with its declarations in the developer's settings ("adopted skills"), was dropped
   for this: a pack is how workflows are added.
-- **Unattended sign-in that lasts,** with credentials kept in the desktop keyring, never in a
-  file. Needs research first: whether the agent can renew its sign-in from the keyring without a
-  long-lived token. (`mason doctor` already warns before a sign-in expires.) Moved from 0.8,
-  which was released without it.
+- **Unattended sign-in that lasts.** A scheduled run uses a long-lived token kept in the
+  keyring (`[agent] token`, 0.10). Still to research: whether the agent can renew an ordinary
+  sign-in itself, so no long-lived token is needed. (`mason doctor` warns before a sign-in
+  expires.)
 - **Notifying the developer of what has a deadline,** such as a critical alert heading past its
   target or a run that keeps failing. mason runs on the developer's own computer, so the
   channel is a desktop notification there, not email or a message service. Deferred from 0.8:
@@ -90,8 +90,6 @@ Ordered roughly by when they are likely to matter. Each gets a design before it 
   a private remote is the developer's choice. That gives a history and a backup without a new
   dependency; syncing between machines stays the developer's tool's job (`workflows.md` §13,
   decision 11).
-- **Detectors from packs.** A skill's setting can name only a built-in detector. Should a pack add
-  its own?
 - **Grant storage.** Are grants best in the project's settings, or in a separate file that `mason
   doctor --approve` writes, so a grant is never hand-edited?
 - **Credentials by GitHub owner.** A token grants access to a GitHub organisation, not to a

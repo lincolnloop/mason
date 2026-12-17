@@ -46,6 +46,25 @@ weeks needs a tool of its own, and an analysis a workflow makes belongs to its p
 - **Changed:** a pack's tests import only `artifacts.api`, as its code does, and use the `mason`
   command for anything more (`docs/packs.md` §8). mason now tests `workflow_prs` and what open
   pull requests address itself.
+- **Credentials are each pack's.** mason no longer reads `~/.config/mason/env` or a project's
+  `[credentials] env_file`, and no longer puts a skill's `mason-env` tokens in its session:
+  there are as many ways to reach a service as there are packs, and a token in a session is one
+  the agent can read. A pack fetches its own secrets with `artifacts.api.secret`, from where its
+  settings say (`cmd:<command that prints it>` or `env:<VARIABLE>`), and checks it can reach its
+  service with `Pack.checks`: `mason doctor --project` shows the checks, `mason project add`
+  lists what isn't ready, and a run of the pack's workflows doesn't start while one fails
+  (`docs/packs.md` §9.3). GitHub stays mason's: `[credentials] github` also takes `cmd:`.
+  `mason doctor` warns of the old file, an `env_file` key and a skill's `mason-env`.
+- **The agent's token for scheduled runs** is named in `~/.config/mason/config.toml`: `[agent]
+  token = 'cmd:secret-tool lookup service claude'`, kept in the keyring rather than a file. One
+  already in the environment is used as it is. `mason schedule install --systemd` no longer
+  loads a token file: run it again to rewrite the unit.
+- **Sessions can't handle credentials:** `gh auth`, `gh secret`, `gh variable`, `gh gist`, `gh
+  repo delete`, `gh ssh-key` and `gh gpg-key` are refused in unattended runs. `mason doctor`
+  warns of a classic GitHub token with scopes mason never needs, such as `delete_repo`.
+- **`mason pack install` asks first,** showing the pack, its version and source, and what it
+  installs with it, read from its metadata without running its code (`--yes` for a script).
+- **Removed:** the leftover `[sandbox]` section in `mason.toml.example`.
 - After upgrading, delete the old `assessment` and `notes` skills from where `mason skills
   install` put them: `~/.local/share/mason/.claude/skills/` and `.agents/skills/` beside it, or
   your home directory's with `--global`. `mason doctor` reports them until then.

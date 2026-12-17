@@ -300,6 +300,7 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
         help='anything uv installs: git+https://github.com/<owner>/<repo>@<tag>'
         '[#subdirectory=<dir>], a directory, or a package name',
     )
+    sub.add_argument('--yes', action='store_true', help='install without asking, as from a script')
     action.add_parser('list', help='every pack: what it is for, and where it came from')
     sub = action.add_parser('remove', help='remove a pack installed with mason pack')
     sub.add_argument('name', help='the pack, or its package')
@@ -707,10 +708,20 @@ def _config(args: argparse.Namespace) -> str:
 
 def _doctor(args: argparse.Namespace) -> str:
     try:
-        tokens = runner.declared(args.workflow).env if args.workflow else ()
+        spec = runner.declared(args.workflow) if args.workflow else None
     except ValueError as exc:
         raise Refused(str(exc)) from exc
-    checks = doctor.run_checks(tokens, dict(os.environ), args.unattended)
+    environ = dict(os.environ)
+    agent: list[doctor.Check] = []
+    if args.unattended:
+        try:
+            environ = credentials.with_agent_token(environ)
+        except credentials.CredentialError as exc:
+            agent.append(doctor.Check('agent token', doctor.FAIL, str(exc)))
+    checks = doctor.run_checks((), environ, args.unattended) + agent
+    checks += _token_files()
+    if spec is not None and spec.env:
+        checks.append(doctor.Check(f'skill {args.workflow}', doctor.WARN, _MASON_ENV))
     checks += doctor.check_skills(
         skills.installed(), version.package_version(), args.workflow, skills.unreadable(),
         project.detectors(),
@@ -726,7 +737,10 @@ def _doctor(args: argparse.Namespace) -> str:
     if args.repo:
         environ = dict(os.environ)
         try:
-            print(credentials.load(args.repo).describe(), file=sys.stderr)
+            creds = credentials.load(args.repo)
+            print(creds.describe(), file=sys.stderr)
+            if creds.get('env_file'):
+                checks.append(doctor.Check('credentials', doctor.WARN, _ENV_FILE))
             environ = credentials.environment(args.repo)
         except (credentials.CredentialError, ValueError) as exc:
             checks.append(doctor.Check('credentials', doctor.FAIL, str(exc)))
@@ -736,6 +750,7 @@ def _doctor(args: argparse.Namespace) -> str:
                 for status, detail in credentials.token_checks(environ)
             ]
         checks += _github_access(args.repo, environ)
+        checks += _pack_access(args.repo, [args.workflow] if args.workflow else None)
         try:
             settings = [
                 _publish_setting(args.repo, w) for w in project.enabled_workflows(args.repo)
@@ -749,6 +764,45 @@ def _doctor(args: argparse.Namespace) -> str:
     if doctor.failed(checks):
         raise Refused(report.rstrip('\n'))
     return report
+
+
+_MASON_ENV = (
+    'declares mason-env, which mason no longer acts on (0.10): it puts no tokens in a session. '
+    "The skill's pack fetches what it needs itself, and checks it (docs/packs.md §9.3)"
+)
+_ENV_FILE = (
+    "[credentials] env_file is no longer read (0.10): mason holds no service's tokens. Each "
+    'pack fetches its own, as its settings say (docs/packs.md §9.3); remove the key'
+)
+
+
+def _token_files() -> list[doctor.Check]:
+    """The shared token file, which mason read until 0.10, if it is still there."""
+    path = paths.config_home() / 'env'
+    if not path.exists():
+        return []
+    return [
+        doctor.Check(
+            'tokens file',
+            doctor.WARN,
+            f"{path} is no longer read (0.10). Name the agent's token for unattended runs in "
+            f"{paths.config_file()} ([agent] token = 'cmd:<command that prints it>'), and set each "
+            "pack's secrets as its settings say; then delete the file, and run `mason schedule "
+            'install --systemd` again if its timer loaded it',
+        )
+    ]
+
+
+def _pack_access(name: str, workflows: list[str] | None = None) -> list[doctor.Check]:
+    """What the packs of the project's workflows (or of `workflows`) check they can reach,
+    from the project's checkout."""
+    try:
+        directory = command.project_dir(name)
+        wanted = workflows if workflows is not None else project.enabled_workflows(name)
+    except (argparse.ArgumentTypeError, project.ConfigError) as exc:
+        return [doctor.Check('packs', doctor.WARN, f'not checked: {exc}')]
+    found = {pack.name: pack for w in wanted if (pack := packs.shipping(w))}
+    return doctor.check_pack_access(found.values(), directory, name)
 
 
 def _github_access(name: str, environ: dict[str, str]) -> list[doctor.Check]:
@@ -880,6 +934,15 @@ def _run(args: argparse.Namespace) -> str:
     state = paths.project_state(repo)
     if args.here:
         return _here(args, skill.path, spec, directory, state, period, brief, repo)
+    if not args.dry_run and (pack := packs.shipping(args.workflow)):
+        reached = doctor.check_pack_access([pack], directory, repo)
+        for check in reached:
+            if check.status != doctor.OK:
+                print(f'{check.name}: {check.status}: {check.detail}', file=sys.stderr)
+        if doctor.failed(reached):
+            raise Refused(
+                f"{args.workflow} not started: the {pack.name} pack can't reach what it needs"
+            )
     # The session's own skills directory: this workflow's skill and the skills it names, linked
     # from where the settings or the install put them, so it sees no others of mason's.
     session = state / 'sessions' / runner.log_path(Path(), args.workflow).stem
@@ -903,6 +966,8 @@ def _run(args: argparse.Namespace) -> str:
         env = dict(os.environ)
     try:
         env = credentials.environment(repo, base=env)
+        if args.unattended and not args.dry_run:
+            env = credentials.with_agent_token(env)
     except credentials.CredentialError as exc:
         raise Refused(f'{exc}\n{args.workflow} not started') from exc
     if period:
@@ -997,7 +1062,7 @@ def _skills(args: argparse.Namespace) -> str:
 def _pack(args: argparse.Namespace) -> str:
     try:
         if args.action == 'install':
-            return pack_install.install(args.source)
+            return pack_install.install(args.source, confirm=None if args.yes else _trust)
         if args.action == 'remove':
             return pack_install.remove(args.name)
         if args.action == 'sync':
@@ -1042,6 +1107,11 @@ def _project_add(args: argparse.Namespace) -> str:
         return projects.apply(plan)
     except projects.ProjectError as exc:
         raise Refused(str(exc)) from exc
+
+
+def _trust(summary: str) -> bool:
+    print(summary, file=sys.stderr)
+    return _ask('Install it? [y/N] ').strip().lower() in ('y', 'yes')
 
 
 def _ask(question: str) -> str:
@@ -1785,7 +1855,7 @@ def _install_heartbeat(args: argparse.Namespace) -> str:
     log = paths.state_home() / 'run-due.log'
     if args.cron:
         return rundue.cron_line(mason, args.every, str(log)) + '\n'
-    units = rundue.systemd_units(mason, args.every, str(paths.config_home() / 'env'))
+    units = rundue.systemd_units(mason, args.every)
     if not args.systemd:
         return (
             'Either a systemd user timer (`mason schedule install --systemd` writes it):\n\n'

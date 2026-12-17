@@ -68,7 +68,7 @@ metadata:
 | `mason-task` | The request `mason run` starts the session with. It makes a skill a workflow: a skill without it is a knowledge skill (`packaging.md` §4.1). |
 | `mason-requires` | The mason versions the skill works with (`packaging.md` §4.2). |
 | `mason-inputs` | What `mason run` must be given: `pr`, `brief`. A task names `{pr}` or `{brief}` exactly when its inputs include it. |
-| `mason-tools`, `mason-env` | What an unattended run may use beyond the base tools (§4), and the tokens it can't run without. |
+| `mason-tools` | What an unattended run may use beyond the base tools (§4). (`mason-env`, the tokens a run needed, is no longer acted on from 0.10: a pack fetches its own, `packs.md` §9.3.) |
 | `mason-github` | What the GitHub login must reach beyond pushing (`alerts`, `discussions`), which `mason project add` checks. |
 | `mason-schedule`, `mason-kind`, `mason-catch-up`, `mason-grace` | Its default schedule, whether it is a `report` or a `check`, how missed periods are run, and how long after a period is due it is overdue (§11). |
 | `mason-consumes` | The workflow whose results it consolidates (§11.6). |

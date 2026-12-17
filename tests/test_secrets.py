@@ -1,0 +1,70 @@
+import stat
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from artifacts import api, secrets
+
+
+class SecretTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.tmp = Path(self._tmp.name)
+
+    def script(self, body: str) -> Path:
+        path = self.tmp / 'print-secret'
+        path.write_text(f'#!/bin/sh\n{body}\n')
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        return path
+
+    def test_from_a_command(self) -> None:
+        path = self.script('echo "s3cret with spaces"')
+        self.assertEqual(secrets.secret(f'cmd:{path}'), 's3cret with spaces')
+        # Arguments are split as a shell would, but no shell runs: `;` is just an argument.
+        echo = self.script('printf "%s|" "$@"')
+        self.assertEqual(secrets.secret(f"cmd:{echo} 'a b' c; rm -rf x"), 'a b|c;|rm|-rf|x|')
+
+    def test_from_the_environment(self) -> None:
+        self.assertEqual(secrets.secret('env:TOKEN', {'TOKEN': 'abc'}), 'abc')
+        with self.assertRaisesRegex(secrets.SecretError, 'TOKEN is not set'):
+            secrets.secret('env:TOKEN', {'TOKEN': ''})
+
+    def test_a_failure_never_says_the_secret(self) -> None:
+        for body, said in (
+            ('echo leaked; echo also-leaked >&2; exit 4', 'failed with status 4'),
+            ('true', 'printed nothing'),
+            ('echo "   "', 'printed nothing'),
+        ):
+            with self.subTest(body=body):
+                with self.assertRaisesRegex(secrets.SecretError, said) as found:
+                    secrets.secret(f'cmd:{self.script(body)}')
+                self.assertNotIn('leaked', str(found.exception))
+
+    def test_a_command_that_is_missing_or_hangs(self) -> None:
+        with self.assertRaisesRegex(secrets.SecretError, 'not installed or not on the PATH'):
+            secrets.secret('cmd:no-such-secret-command-here x')
+
+        def hangs(argv, **kwargs):
+            raise subprocess.TimeoutExpired(argv, kwargs['timeout'])
+
+        with self.assertRaisesRegex(secrets.SecretError, 'longer than 30s: is the keyring'):
+            secrets.secret('cmd:secret-tool lookup service x', run=hangs)
+
+    def test_malformed_references(self) -> None:
+        for bad in ('', 'token', 'vault:x', 'cmd:', 'cmd:   ', 'env:', 'env:A-B', "cmd:'open", 3):
+            with self.subTest(reference=bad):
+                self.assertIsNotNone(secrets.check(bad))
+                with self.assertRaises(secrets.SecretError):
+                    secrets.secret(bad)  # type: ignore[arg-type]
+        self.assertIsNone(secrets.check('cmd:pass show sentry'))
+        self.assertIsNone(secrets.check('env:SENTRY_AUTH_TOKEN'))
+
+    def test_the_api_offers_it(self) -> None:
+        self.assertIs(api.secret, secrets.secret)
+        self.assertIs(api.SecretError, secrets.SecretError)
+
+
+if __name__ == '__main__':
+    unittest.main()

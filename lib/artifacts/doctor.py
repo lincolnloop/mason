@@ -192,7 +192,9 @@ def check_tokens(
                     'claude token',
                     WARN,
                     f'none of {", ".join(CLAUDE_TOKENS)} is set: a scheduled run needs a '
-                    'long-lived token (`claude setup-token`), since an interactive sign-in expires',
+                    'long-lived token (`claude setup-token`), since an interactive sign-in '
+                    'expires. Keep it in the keyring and name it in config.toml: [agent] token = '
+                    "'cmd:<command that prints it>'",
                 )
             )
     return checks
@@ -226,6 +228,30 @@ def render(checks: Sequence[Check]) -> str:
 
 def failed(checks: Sequence[Check]) -> bool:
     return any(check.status == FAIL for check in checks)
+
+
+def check_pack_access(found: Any, directory: Path, project: str) -> list[Check]:
+    """What each pack checks it can reach for this project (`Pack.checks`), as checks. A pack
+    whose checks raise is a failure, not a crash."""
+    checks: list[Check] = []
+    for pack in found:
+        if pack.checks is None:
+            continue
+        name = f'pack {pack.name}'
+        try:
+            results = list(pack.checks(directory, project))
+        except Exception as exc:  # a pack's bug mustn't stop doctor
+            checks.append(Check(name, FAIL, f'its checks failed: {type(exc).__name__}: {exc}'))
+            continue
+        if not results:
+            checks.append(Check(name, OK, 'nothing to check'))
+        for result in results:
+            status, detail = (result if isinstance(result, (tuple, list)) and len(result) == 2
+                              else ('fail', f'a check returned {result!r}'))  # fmt: skip
+            if status not in (OK, WARN, FAIL):
+                status, detail = FAIL, f'a check returned status {status!r}: {detail}'
+            checks.append(Check(name, status, str(detail)))
+    return checks
 
 
 def check_packs(found: Any, engine: str, commands: Sequence[tuple[str, str]] = ()) -> list[Check]:

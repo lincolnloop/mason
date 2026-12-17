@@ -4,7 +4,10 @@ pack adds them (docs/packs.md §6.1), with nothing behind them.
 A finding about a package carries it under `example`; `example.upgrade` and
 `example.major_upgrade` need it. A change's `example` lists rows, rendered as a table, and its
 signal `example.closed` names what closes. It detects a project's READMEs (`example.readmes`),
-and notes the ones it can't read.
+and notes the ones it can't read. It checks it can reach its service, as a pack with its own
+credentials would: a marker file in the project stands in for a login that has lapsed
+(`EXAMPLE_LOCKED`), one that is about to (`EXAMPLE_EXPIRING`), or a check that breaks
+(`EXAMPLE_BROKEN`).
 """
 
 import argparse
@@ -111,6 +114,17 @@ def notes(project: Path, files: Sequence[str]) -> list[str]:
     return [f'{path}: not read; only README.md is' for path in files if path.endswith('.rst')]
 
 
+def checks(project: Path, name: str) -> list[tuple[str, str]]:
+    if (project / 'EXAMPLE_BROKEN').exists():
+        raise RuntimeError('a check that breaks')
+    if (project / 'EXAMPLE_LOCKED').exists():
+        return [('fail', f'no login to the example service for {name}: `example login` first')]
+    found = [('ok', f'reaches the example service for {name}')]
+    if (project / 'EXAMPLE_EXPIRING').exists():
+        found.append(('warn', 'the example login expires in 2 days'))
+    return found
+
+
 PACK = Pack(
     name='example',
     requires='>=0.9',
@@ -128,4 +142,5 @@ PACK = Pack(
     detect_terms=DetectTerms(
         detectors={'readmes': 'tracked README.md files'}, detect=detect, notes=notes
     ),
+    checks=checks,
 )

@@ -1,20 +1,22 @@
 """Which identity a project's work runs as: its tokens, and who its commits are from.
 
-A developer working for several organisations shouldn't run every project with one token that
-reaches all of them. A project's settings, or the settings for every project in its group
-(`~/.config/mason/groups/<group>.toml`, docs/design.md §8), say where its credentials come from:
+A developer working for several organisations shouldn't run every project with one GitHub
+account that reaches all of them. A project's settings, or the settings for every project in its
+group (`~/.config/mason/groups/<group>.toml`, docs/design.md §8), say which it runs as:
 
     [credentials]
-    env_file = '~/.config/mason/env.acme'   # KEY=value lines: this project's tokens
-    github = 'gh:acme-bot'                  # GH_TOKEN from a gh account, or 'env:NAME'
+    github = 'gh:acme-bot'                  # GH_TOKEN from a gh account, or 'cmd:…', 'env:NAME'
     git_name = 'mason (acme)'               # who mason's commits are from
     git_email = 'mason@acme.example'
     host = 'github.acme.example'            # GitHub Enterprise; github.com when unset
 
-The settings never hold a secret, only where one is. The environment a project's work runs in
-(a `mason run` session, and mason's own GitHub calls for it) gets that project's tokens, and
-loses every other project's: every variable set in any project's or group's env file, and in the
-shared `~/.config/mason/env`, that this project doesn't set itself.
+GitHub, and who commits, are mason's: it publishes there, reads its results back, and every
+skill uses git and gh. Every other service is its pack's: the pack fetches its own secrets
+(`api.secret`) and checks it can reach the service before a run (`Pack.checks`), so mason holds
+no service's token and puts none in a session's environment (docs/packs.md §9.3).
+
+The settings never hold a secret, only where one is (`secrets.py`). The agent's own token, for
+unattended runs, is named the same way in `config.toml` (`agent_token`).
 """
 
 import json
@@ -26,9 +28,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import paths
+from . import paths, secrets
 
-KEYS = ('env_file', 'github', 'git_name', 'git_email', 'host')
+KEYS = ('github', 'git_name', 'git_email', 'host')
+# Read before 0.10, now ignored: `mason doctor` says what to do instead.
+OBSOLETE = ('env_file',)
 # Tokens GitHub's CLI reads, in its order of preference; a project's own replaces them all.
 GITHUB_VARIABLES = ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN')
 
@@ -49,35 +53,14 @@ def check(section: object) -> list[str]:
     """Problems with a [credentials] table, for the settings checker."""
     if not isinstance(section, dict):
         return ['must be a table']
-    problems = [f'{key}: is not a known field' for key in section if key not in KEYS]
+    problems = [f'{key}: is not a known field' for key in section if key not in (*KEYS, *OBSOLETE)]
     for key, value in section.items():
         if key in KEYS and (not isinstance(value, str) or not value.strip()):
             problems.append(f'{key}: must be a string')
     source = section.get('github')
-    if isinstance(source, str) and not source.startswith(('env:', 'gh:')):
-        problems.append("github: is 'env:<VARIABLE>' or 'gh:<account>'")
+    if isinstance(source, str) and not source.startswith('gh:') and secrets.check(source):
+        problems.append("github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'")
     return problems
-
-
-def read_env_file(path: Path) -> dict[str, str]:
-    """KEY=value lines (an optional `export`, comments and blank lines allowed)."""
-    try:
-        text = path.read_text(encoding='utf-8')
-    except FileNotFoundError as exc:
-        raise CredentialError(f'{path}: no such env file') from exc
-    values = {}
-    for number, line in enumerate(text.splitlines(), start=1):
-        line = line.strip()
-        if not line or line.startswith('#'):
-            continue
-        name, sep, value = line.removeprefix('export ').partition('=')
-        if not sep or not name.strip().isidentifier():
-            raise CredentialError(f'{path}:{number}: not a KEY=value line')
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in '\'"':
-            value = value[1:-1]
-        values[name.strip()] = value
-    return values
 
 
 def _settings_table(path: Path) -> dict[str, str]:
@@ -105,7 +88,7 @@ class Credentials:
 
     def describe(self) -> str:
         if not self.settings:
-            return f'{self.repo}: the shared credentials (no [credentials] set)'
+            return f'{self.repo}: the gh login and git identity of whoever runs mason (no [credentials] set)'
         lines = [f'{self.repo}:']
         for key in KEYS:
             if key in self.settings:
@@ -122,24 +105,6 @@ def load(repo: str, env: Mapping[str, str] | None = None) -> Credentials:
         for key, value in _settings_table(path).items():
             found.settings[key] = (value, path)
     return found
-
-
-def every_env_file(env: Mapping[str, str] | None = None) -> list[Path]:
-    """Every env file any project or group names, and the shared one."""
-    files = {paths.config_home(env) / 'env'}
-    root = paths.config_home(env)
-    for path in [
-        *root.glob('groups/*.toml'),
-        *root.glob('owners/*.toml'),
-        *root.glob('projects/*/*.toml'),
-    ]:
-        try:
-            value = _settings_table(path).get('env_file')
-        except CredentialError:
-            continue
-        if value:
-            files.add(Path(value).expanduser())
-    return sorted(files)
 
 
 def _gh_token(account: str, host: str | None) -> str:
@@ -170,27 +135,17 @@ def environment(
     if not creds.settings:
         return base
     own: dict[str, str] = {}
-    if env_file := creds.get('env_file'):
-        own.update(read_env_file(Path(env_file).expanduser()))
-    # Every other project's secrets out: what any env file sets, unless this project sets it.
-    for path in every_env_file(env):
-        try:
-            others = read_env_file(path)
-        except CredentialError:
-            continue
-        for name in others:
-            if name not in own:
-                base.pop(name, None)
     host = creds.get('host')
     source = creds.get('github')
     if source:
         kind, _, name = source.partition(':')
-        if kind == 'env':
-            token = own.get(name) or base.get(name)
-            if not token:
-                raise CredentialError(f'{repo}: github = {source!r}, but {name} is not set')
-        else:
+        if kind == 'gh':
             token = gh_token(name, host)
+        else:
+            try:
+                token = secrets.secret(source, base)
+            except secrets.SecretError as exc:
+                raise CredentialError(f'{repo}: github = {source!r}: {exc}') from exc
         for variable in GITHUB_VARIABLES:
             base.pop(variable, None)
         own['GH_TOKEN'] = token
@@ -207,6 +162,51 @@ def environment(
     return base | own
 
 
+def agent_token(env: Mapping[str, str] | None = None) -> str | None:
+    """Where the agent's token for unattended runs is, from `[agent] token` in `config.toml`
+    (`cmd:<command>` or `env:<VARIABLE>`), or None when it doesn't say. Refused
+    (CredentialError) when the file or the reference is malformed."""
+    path = paths.config_file(env)
+    if not path.exists():
+        return None
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise CredentialError(f'{path}: {exc}') from exc
+    agent = data.get('agent', {})
+    if not isinstance(agent, dict):
+        raise CredentialError(f'{path}: [agent] must be a table')
+    reference = agent.get('token')
+    if reference is None:
+        return None
+    if problem := secrets.check(reference):
+        raise CredentialError(f'{path}: [agent] token: {problem}')
+    return reference
+
+
+AGENT_VARIABLES = ('CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY')
+
+
+def with_agent_token(
+    base: Mapping[str, str], env: Mapping[str, str] | None = None, run=None
+) -> dict[str, str]:
+    """`base` with the agent's token for an unattended run: as it is when it already has one
+    (set by the developer's own means), else fetched where `config.toml` says."""
+    found = dict(base)
+    if any(found.get(name) for name in AGENT_VARIABLES):
+        return found
+    reference = agent_token(env)
+    if reference is None:
+        return found
+    try:
+        found['CLAUDE_CODE_OAUTH_TOKEN'] = (
+            secrets.secret(reference, base) if run is None else secrets.secret(reference, base, run)
+        )
+    except secrets.SecretError as exc:
+        raise CredentialError(f'the agent token ([agent] token = {reference!r}): {exc}') from exc
+    return found
+
+
 def activate(repo: str, env: Mapping[str, str] | None = None) -> None:
     """Run the rest of this command as the project's identity: for a command that works on one
     project and calls gh or git itself."""
@@ -214,6 +214,24 @@ def activate(repo: str, env: Mapping[str, str] | None = None) -> None:
     for name in set(os.environ) - set(updated):
         del os.environ[name]
     os.environ.update(updated)
+
+
+# Classic token scopes beyond reading and writing repositories: mason's work needs none of them,
+# and a session runs with the token, so it could use them.
+EXCESS_SCOPES = (
+    'admin:enterprise',
+    'admin:gpg_key',
+    'admin:org',
+    'admin:org_hook',
+    'admin:public_key',
+    'admin:repo_hook',
+    'admin:ssh_signing_key',
+    'codespace',
+    'delete:packages',
+    'delete_repo',
+    'site_admin',
+    'user',
+)
 
 
 def token_checks(environ: Mapping[str, str], run=subprocess.run) -> list[tuple[str, str]]:
@@ -249,6 +267,15 @@ def token_checks(environ: Mapping[str, str], run=subprocess.run) -> list[tuple[s
             )
         else:
             found.append(('ok', f'classic token, scopes: {scopes}'))
+        if excess := sorted(granted & set(EXCESS_SCOPES)):
+            found.append(
+                (
+                    'warn',
+                    f'classic token with scopes mason never needs ({", ".join(excess)}): a '
+                    'session runs with this token, so it can do what they allow; use a token '
+                    "without them, or a fine-grained token for the project's repository",
+                )
+            )
     else:
         found.append(
             (

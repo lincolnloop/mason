@@ -37,6 +37,7 @@ from .render import findings_section, period_name, pr_outcome, run_line
 from .render import is_inline as review_is_inline
 from .run import ID_PATTERN as RUN_ID_PATTERN
 from .run import published
+from .secrets import SecretError, secret
 from .stored import ResultError, StoredResult, latest_result, stored_result, stored_results
 
 
@@ -95,6 +96,9 @@ __all__ = [
     'latest_result',
     'stored_result',
     'stored_results',
+    # A pack's secrets, fetched where they are kept (docs/packs.md §9.3)
+    'SecretError',
+    'secret',
     # The store: what a pack keeps for itself
     'KVError',
     'KV_MAX_KEYS',

@@ -60,6 +60,9 @@ class HeadlessCommandTests(unittest.TestCase):
         self.assertIn('Bash(docker *)', allowed)
         denied = command[command.index('--disallowedTools') + 1 :]
         self.assertIn('Bash(gh pr merge *)', denied)
+        # A session never handles credentials: those of the token it runs with, or the project's.
+        for refused in ('Bash(gh auth *)', 'Bash(gh secret *)', 'Bash(gh repo delete *)'):
+            self.assertIn(refused, denied)
 
     def test_skills_kept_for_mason_are_added(self) -> None:
         command = runner.command(Path('/work/app'), STATE, 'dependency-report', skills=SKILLS)
@@ -200,6 +203,21 @@ class RunCommandTests(unittest.TestCase):
     def tearDown(self) -> None:
         self._tmp.cleanup()
         shutil.rmtree(paths.data_home(), ignore_errors=True)
+
+    def test_a_run_waits_for_its_pack_to_reach_its_service(self) -> None:
+        (self.project / 'EXAMPLE_LOCKED').touch()
+        self.addCleanup(shutil.rmtree, paths.project_state('o/app'), True)
+        refused = mason('run', 'example-report', '--project', str(self.project), '--unattended')
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn(
+            'pack example: fail: no login to the example service for o/app', refused.stderr
+        )
+        self.assertIn("example-report not started: the example pack can't reach", refused.stderr)
+        self.assertFalse(paths.logs('o/app').exists())  # no session started
+        self.assertFalse((paths.project_state('o/app') / 'sessions').exists())  # nor staged
+        # A dry run starts nothing, so it checks nothing.
+        planned = mason('run', 'example-report', '--project', str(self.project), '--dry-run')
+        self.assertEqual(planned.returncode, 0, planned.stderr)
 
     def test_unattended_dry_run(self) -> None:
         result = mason(

@@ -220,7 +220,8 @@ Per developer, outside every repository:
 - Facts the team needs, such as which manifests reach production, belong in the project's own
   documents, written for people (a deployment page, `AGENTS.md`), which skills read anyway. A
   developer can copy them into their settings; the project doesn't depend on a tool's config.
-- Secrets come from the environment or a keyring, never from these files.
+- Settings name where a secret is (`cmd:<command>`, `env:<VARIABLE>`, a `gh` login), never the
+  secret. GitHub's is mason's; every other service's is its pack's (`packs.md` §9.3).
 
 ## 6. State
 

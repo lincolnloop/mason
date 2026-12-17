@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from . import paths, project, skills, workspace
+from . import doctor, packs, paths, project, skills, workspace
 
 LABEL = 'automation'
 LABEL_DESCRIPTION = 'Opened by an agent workflow'
@@ -147,8 +147,8 @@ class Plan:
     label_missing: bool = False
     # workflow -> what it still needs in the settings file before it can run.
     missing: dict[str, str] = field(default_factory=dict)
-    # Tokens the workflows need that the environment doesn't have.
-    tokens: list[str] = field(default_factory=list)
+    # What the workflows' packs check and found wanting (`Pack.checks`): (pack, status, detail).
+    packs_wanting: list[tuple[str, str, str]] = field(default_factory=list)
     # The project's name in mason, `<group>/<name>`: the repository's unless `--as` gave one.
     name: str = ''
 
@@ -171,11 +171,10 @@ class Plan:
         if self.missing:
             lines += ['', f'Settings still to add to {self.settings}:']
             lines += [f'- {name}: {problem}' for name, problem in self.missing.items()]
-        if self.tokens:
+        if self.packs_wanting:
+            lines += ['', 'What the packs need before their workflows run:']
             lines += [
-                '',
-                f'Tokens not set: {", ".join(self.tokens)}. Keep them in ~/.config/mason/env '
-                '(README, "Tokens"), never in the settings file.',
+                f'- {pack} ({status}): {detail}' for pack, status, detail in self.packs_wanting
             ]
         return '\n'.join(lines) + '\n'
 
@@ -245,7 +244,12 @@ def plan(
                 problems = [line.removeprefix('- ') for line in str(exc).splitlines()[1:]]
                 missing[name] = '; '.join(problems) or str(exc)
     access = check_access(repo, run_gh)
-    tokens = sorted({t for n in workflows for t in declared[n].env if not env.get(t)})
+    found = {pack.name: pack for n in workflows if (pack := packs.shipping(n))}
+    wanting = [
+        (check.name.removeprefix('pack '), check.status, check.detail)
+        for check in doctor.check_pack_access(found.values(), directory, project_name)
+        if check.status != doctor.OK
+    ]
     return Plan(
         repo=repo,
         clone=directory,
@@ -256,7 +260,7 @@ def plan(
         access_problems=access.problems(workflows),
         label_missing=not access.label and not access.write,
         missing=missing,
-        tokens=tokens,
+        packs_wanting=wanting,
         name=project_name,
     )
 

@@ -2,9 +2,11 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 
 from artifacts import doctor
 
@@ -165,7 +167,8 @@ class ClaudeAuthTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def test_missing_workflow_token_exits_1_and_reports_everything(self) -> None:
+    def test_a_declared_token_is_no_longer_masons_to_check(self) -> None:
+        # mason-env is from before 0.10: the skill's pack fetches and checks its own tokens.
         env = {k: v for k, v in os.environ.items() if k != 'SENTRY_AUTH_TOKEN'}
         result = subprocess.run(
             [
@@ -181,10 +184,11 @@ class CliTests(unittest.TestCase):
             env=env,
             check=False,
         )
-        self.assertEqual(result.returncode, 1)
-        self.assertIn('fail  SENTRY_AUTH_TOKEN', result.stderr)
-        self.assertIn('git', result.stderr)
-        self.assertIn('failed,', result.stderr)
+        said = result.stdout + result.stderr
+        self.assertNotIn('SENTRY_AUTH_TOKEN', said)
+        self.assertIn('warn  skill sentry-errors', said)
+        self.assertIn('declares mason-env, which mason no longer acts on', said)
+        self.assertIn('git', said)
 
     def test_unknown_workflow_is_refused(self) -> None:
         result = subprocess.run(
@@ -272,3 +276,53 @@ class VersionFlagTests(unittest.TestCase):
         )  # fmt: skip
         self.assertEqual(result.returncode, 0)
         self.assertRegex(result.stdout, r'^mason \d+\.\d+')
+
+
+class PackAccessTests(unittest.TestCase):
+    def setUp(self) -> None:
+        from artifacts import packs
+
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.project = Path(self._tmp.name)
+        self.example = [p for p in packs.installed().packs if p.name == 'example']
+
+    def checked(self) -> list[tuple[str, str, str]]:
+        found = doctor.check_pack_access(self.example, self.project, 'o/app')
+        return [(c.name, c.status, c.detail) for c in found]
+
+    def test_what_the_pack_checks(self) -> None:
+        self.assertEqual(
+            self.checked(), [('pack example', 'ok', 'reaches the example service for o/app')]
+        )
+        (self.project / 'EXAMPLE_EXPIRING').touch()
+        self.assertEqual(
+            self.checked()[1], ('pack example', 'warn', 'the example login expires in 2 days')
+        )
+        (self.project / 'EXAMPLE_LOCKED').touch()
+        self.assertEqual(self.checked()[0][1], 'fail')
+
+    def test_a_broken_or_odd_check_is_a_failure_not_a_crash(self) -> None:
+        (self.project / 'EXAMPLE_BROKEN').touch()
+        self.assertEqual(
+            self.checked(),
+            [('pack example', 'fail', 'its checks failed: RuntimeError: a check that breaks')],
+        )
+
+        class Odd:
+            name = 'odd'
+
+            @staticmethod
+            def checks(project, name):
+                return [('maybe', 'x'), 'not a pair']
+
+        found = doctor.check_pack_access([Odd()], self.project, 'o/app')
+        self.assertEqual([c.status for c in found], ['fail', 'fail'])
+        self.assertIn("status 'maybe'", found[0].detail)
+
+    def test_a_pack_without_checks_is_left_out(self) -> None:
+        class Quiet:
+            name = 'quiet'
+            checks = None
+
+        self.assertEqual(doctor.check_pack_access([Quiet()], self.project, 'o/app'), [])

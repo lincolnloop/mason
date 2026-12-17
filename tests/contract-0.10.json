@@ -22,6 +22,7 @@
   "Refused",
   "ResultError",
   "SHA_PATTERN",
+  "SecretError",
   "StoredResult",
   "annotate_diff",
   "artifacts_in",
@@ -50,6 +51,7 @@
   "run_line",
   "run_record_line",
   "scan_diff",
+  "secret",
   "store_name",
   "stored_result",
   "stored_results",
@@ -148,6 +150,7 @@
    "--repo"
   ],
   "pack": [
+   "install --yes",
    "install <source>",
    "list",
    "remove <name>",
@@ -314,7 +317,8 @@
    "changes",
    "finding_terms",
    "change_terms",
-   "detect_terms"
+   "detect_terms",
+   "checks"
   ]
  },
  "key_value_store": [

@@ -26,19 +26,17 @@ class Clean(unittest.TestCase):
         path.write_text(text)
         return path
 
+    def script(self, name: str, body: str) -> Path:
+        """An executable that does `body` (shell), to name as a `cmd:` secret."""
+        path = self.write(self.tmp / name, f'#!/bin/sh\n{body}\n')
+        path.chmod(path.stat().st_mode | stat.S_IEXEC)
+        return path
+
     def project_settings(self, repo: str, credentials_table: str) -> Path:
         return self.write(paths.settings(repo), f'version = 1\n[credentials]\n{credentials_table}')
 
 
 class ReadTests(Clean):
-    def test_env_file(self) -> None:
-        path = self.write(self.tmp / 'env', '# tokens\nexport A=1\nB=\'two words\'\n\nC="3"\n')
-        self.assertEqual(credentials.read_env_file(path), {'A': '1', 'B': 'two words', 'C': '3'})
-        with self.assertRaisesRegex(credentials.CredentialError, ':2: not a KEY=value'):
-            credentials.read_env_file(self.write(self.tmp / 'bad', 'A=1\nnot a line\n'))
-        with self.assertRaisesRegex(credentials.CredentialError, 'no such env file'):
-            credentials.read_env_file(self.tmp / 'missing')
-
     def test_check(self) -> None:
         self.assertEqual(credentials.check({'github': 'gh:bot', 'git_name': 'mason'}), [])
         self.assertEqual(
@@ -46,10 +44,18 @@ class ReadTests(Clean):
             [
                 'token: is not a known field',
                 'host: must be a string',
-                "github: is 'env:<VARIABLE>' or 'gh:<account>'",
+                "github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'",
             ],
         )
         self.assertEqual(credentials.check('x'), ['must be a table'])
+        # Read before 0.10, now ignored rather than refused: `mason doctor` says to remove it.
+        self.assertEqual(credentials.check({'env_file': '~/.config/mason/env.acme'}), [])
+        for good in ('env:ACME_TOKEN', 'cmd:secret-tool lookup service github'):
+            self.assertEqual(credentials.check({'github': good}), [])
+        self.assertEqual(
+            credentials.check({'github': "cmd:unterminated 'quote"}),
+            ["github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'"],
+        )
         self.assertIn(
             '$.credentials: token: is not a known field',
             project.check({'credentials': {'token': 'x'}}),
@@ -64,48 +70,44 @@ class ReadTests(Clean):
         found = credentials.load(REPO)
         self.assertEqual((found.get('git_name'), found.get('host')), ('app bot', 'gh.acme.example'))
         self.assertIn('host = gh.acme.example  (', found.describe())
-        self.assertIn('the shared credentials', credentials.load('other/app').describe())
+        self.assertIn('no [credentials] set', credentials.load('other/app').describe())
 
 
 class EnvironmentTests(Clean):
     def test_no_credentials_leaves_the_environment(self) -> None:
         self.assertEqual(credentials.environment(REPO, base={'GH_TOKEN': 'x'}), {'GH_TOKEN': 'x'})
 
-    def test_only_this_projects_tokens(self) -> None:
-        acme = self.write(
-            self.tmp / 'env.acme', 'ACME_GH_TOKEN=acme-token\nSENTRY_AUTH_TOKEN=acme-sentry\n'
-        )
-        other = self.write(
-            self.tmp / 'env.other', 'OTHER_GH_TOKEN=other-token\nSENTRY_AUTH_TOKEN=other-sentry\n'
-        )
+    def test_no_service_tokens_are_added_or_read_from_files(self) -> None:
+        acme = self.write(self.tmp / 'env.acme', 'SENTRY_AUTH_TOKEN=from-a-file\n')
         self.write(paths.config_home() / 'env', 'SHARED_TOKEN=shared\n')
         self.project_settings(
             REPO,
-            f"env_file = '{acme}'\ngithub = 'env:ACME_GH_TOKEN'\ngit_name = 'acme bot'\ngit_email = 'bot@acme.example'\n",
+            f"env_file = '{acme}'\ngithub = 'env:ACME_GH_TOKEN'\ngit_name = 'acme bot'\n"
+            "git_email = 'bot@acme.example'\n",
         )
-        self.project_settings('other/app', f"env_file = '{other}'\n")
-        base = {
-            'PATH': '/bin',
-            'GH_TOKEN': 'mine',
-            'GITHUB_TOKEN': 'mine',
-            'OTHER_GH_TOKEN': 'other-token',
-            'SHARED_TOKEN': 'shared',
-            'SENTRY_AUTH_TOKEN': 'other-sentry',
-        }
-        found = credentials.environment(REPO, base=base)
+        base = {'PATH': '/bin', 'GH_TOKEN': 'mine', 'GITHUB_TOKEN': 'mine', 'ACME_GH_TOKEN': 'acme'}
         self.assertEqual(
-            found,
+            credentials.environment(REPO, base=base),
             {
                 'PATH': '/bin',
-                'GH_TOKEN': 'acme-token',
-                'ACME_GH_TOKEN': 'acme-token',
-                'SENTRY_AUTH_TOKEN': 'acme-sentry',
+                'ACME_GH_TOKEN': 'acme',
+                'GH_TOKEN': 'acme',
                 'GIT_AUTHOR_NAME': 'acme bot',
                 'GIT_COMMITTER_NAME': 'acme bot',
                 'GIT_AUTHOR_EMAIL': 'bot@acme.example',
                 'GIT_COMMITTER_EMAIL': 'bot@acme.example',
             },
         )
+
+    def test_a_github_token_from_a_command(self) -> None:
+        good = self.script('good', 'echo cmd-token')
+        self.project_settings(REPO, f"github = 'cmd:{good}'\n")
+        self.assertEqual(credentials.environment(REPO, base={})['GH_TOKEN'], 'cmd-token')
+        bad = self.script('bad', 'echo secret-on-stdout; exit 3')
+        self.project_settings(REPO, f"github = 'cmd:{bad}'\n")
+        with self.assertRaisesRegex(credentials.CredentialError, 'failed with status 3') as said:
+            credentials.environment(REPO, base={})
+        self.assertNotIn('secret-on-stdout', str(said.exception))
 
     def test_a_gh_account_and_a_host(self) -> None:
         self.project_settings(REPO, "github = 'gh:acme-bot'\nhost = 'gh.acme.example'\n")
@@ -173,6 +175,56 @@ class TokenTests(unittest.TestCase):
         )
 
 
+class AgentTokenTests(Clean):
+    def config(self, text: str) -> None:
+        self.write(paths.config_file(), text)
+
+    def test_none_named(self) -> None:
+        self.assertIsNone(credentials.agent_token())
+        self.config("[store]\npath = '/tmp/x'\n")
+        self.assertIsNone(credentials.agent_token())
+        self.assertEqual(credentials.with_agent_token({'PATH': '/bin'}), {'PATH': '/bin'})
+
+    def test_fetched_when_the_environment_has_none(self) -> None:
+        agent = self.script('agent', 'echo agent-token')
+        self.config(f"[agent]\ntoken = 'cmd:{agent}'\n")
+        self.assertEqual(credentials.with_agent_token({})['CLAUDE_CODE_OAUTH_TOKEN'], 'agent-token')
+        # A token the developer set by their own means is used as it is.
+        for variable in credentials.AGENT_VARIABLES:
+            self.assertEqual(
+                credentials.with_agent_token({variable: 'theirs'}), {variable: 'theirs'}
+            )
+
+    def test_refusals(self) -> None:
+        for text, said in (
+            ("[agent]\ntoken = 'vault:x'\n", 'a secret is named'),
+            ('[agent]\ntoken = 3\n', 'a secret is named'),
+            ("agent = 'x'\n", 'must be a table'),
+            ('[agent\n', 'config.toml'),
+        ):
+            with self.subTest(text=text):
+                self.config(text)
+                with self.assertRaisesRegex(credentials.CredentialError, said):
+                    credentials.with_agent_token({})
+        self.config("[agent]\ntoken = 'env:NOT_SET_HERE'\n")
+        with self.assertRaisesRegex(credentials.CredentialError, 'NOT_SET_HERE is not set'):
+            credentials.with_agent_token({})
+
+
+class ScopeTests(unittest.TestCase):
+    def test_scopes_mason_never_needs_are_warned_of(self) -> None:
+        def run(command, **kwargs):
+            headers = 'X-Oauth-Scopes: repo, delete_repo, admin:org'
+            return subprocess.CompletedProcess(
+                command, 0, f'HTTP/2.0 200 OK\r\n{headers}\r\n\r\n{{"login": "me"}}', ''
+            )
+
+        found = credentials.token_checks({}, run)
+        self.assertEqual(found[1][0], 'ok')
+        self.assertEqual(found[2][0], 'warn')
+        self.assertIn('admin:org, delete_repo', found[2][1])
+
+
 class InboxTests(Clean):
     def test_each_project_is_read_with_its_own_token(self) -> None:
         bin_dir = self.tmp / 'bin'
@@ -181,10 +233,11 @@ class InboxTests(Clean):
         fake = bin_dir / 'gh'
         fake.write_text(f'#!/bin/sh\necho "$GH_TOKEN" >> {record}\necho "[]"\n')
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-        acme = self.write(self.tmp / 'env.acme', 'ACME=acme-token\n')
-        self.project_settings(REPO, f"env_file = '{acme}'\ngithub = 'env:ACME'\n")
+        self.project_settings(REPO, "github = 'env:ACME'\n")
         self.write(paths.settings('other/app'), 'version = 1\n')
-        env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', GH_TOKEN='mine')
+        env = dict(
+            os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', GH_TOKEN='mine', ACME='acme-token'
+        )
         saved = os.environ['PATH']
         os.environ['PATH'] = env['PATH']
         try:

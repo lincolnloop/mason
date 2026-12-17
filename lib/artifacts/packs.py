@@ -104,6 +104,11 @@ class Pack:
     finding_terms: FindingTerms | None = None
     change_terms: ChangeTerms | None = None
     detect_terms: DetectTerms | None = None
+    # (the project's checkout, its name in mason) -> (status, detail) for each thing the pack
+    # needs and can check, such as a login to its service or a secret it can fetch: status is
+    # 'ok', 'warn' or 'fail'. `mason doctor` shows them, and a run of one of its workflows
+    # doesn't start while one fails (docs/packs.md §9.3).
+    checks: Callable[[Path, str], Sequence[tuple[str, str]]] | None = None
 
 
 @dataclass(frozen=True)

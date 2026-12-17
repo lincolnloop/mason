@@ -71,13 +71,24 @@ BRIEF_LIMIT = 32_000
 
 
 # Never, whatever the workflow: merging and reviewing are other steps' jobs, and history on a
-# shared branch is not rewritten.
+# shared branch is not rewritten. Nor does a session handle credentials or anything that could
+# carry them off: it can't print its token, read or set a repository's secrets, publish a gist,
+# delete a repository, or change the account's keys. What it reads was written by others
+# (`UNTRUSTED`), so these back that up with permissions. A pack's own code fetches what it needs
+# outside the session (`api.secret`).
 DENIED_TOOLS = (
     'Bash(gh pr merge *)',
     'Bash(gh pr review *)',
     'Bash(git push --force *)',
     'Bash(git push -f *)',
     'Bash(git push --force-with-lease *)',
+    'Bash(gh auth *)',
+    'Bash(gh secret *)',
+    'Bash(gh variable *)',
+    'Bash(gh gist *)',
+    'Bash(gh repo delete *)',
+    'Bash(gh ssh-key *)',
+    'Bash(gh gpg-key *)',
 )
 
 

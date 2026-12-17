@@ -32,19 +32,13 @@ code-review = '~/Work/example-org-skills/code-review'
 code-review = ['Bash(make *)']
 
 [credentials]
-# Who this project's work runs as (or set it for every project in the group, in
-# ~/.config/mason/groups/<group>.toml). The settings name where a secret is, never the secret.
-env_file = '~/.config/mason/env.example-org'
+# Who this project's work runs as on GitHub (or set it for every project in the group, in
+# ~/.config/mason/groups/<group>.toml). The settings name where a secret is, never the secret:
+# 'gh:<account>' (a gh login), 'cmd:<command that prints it>' or 'env:<VARIABLE>'. Every other
+# service's secrets are its pack's, named in that pack's settings.
 github = 'gh:example-org-bot'
 git_name = 'mason (example-org)'
 git_email = 'mason@example-org.example'
-
-[sandbox]
-# A container with the project's toolchain, for its own code: builds, installs, tests. Unattended
-# runs then run those only through `mason sandbox -- <command>`.
-image = 'python:3.12'
-engine = 'docker'
-network = true
 
 [project]
 # Written by `mason project archive`, and removed by `--undo`: an archived project runs nothing.

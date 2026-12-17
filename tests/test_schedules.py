@@ -603,12 +603,12 @@ class ConsolidationTests(Clean):
 
 class HeartbeatTests(unittest.TestCase):
     def test_units_and_cron(self) -> None:
-        units = rundue.systemd_units('/bin/mason', 10, '/home/me/.config/mason/env')
+        units = rundue.systemd_units('/bin/mason', 10)
         self.assertIn(
             "ExecStart=/bin/mason run-due --trigger 'systemd timer mason-run-due.timer'",
             units['mason-run-due.service'],
         )
-        self.assertIn('EnvironmentFile=-/home/me/.config/mason/env', units['mason-run-due.service'])
+        self.assertNotIn('EnvironmentFile', units['mason-run-due.service'])  # no token file
         self.assertIn('OnUnitActiveSec=10min', units['mason-run-due.timer'])
         self.assertEqual(
             rundue.cron_line('/bin/mason', 15, '/l'),

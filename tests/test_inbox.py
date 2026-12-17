@@ -175,20 +175,13 @@ class LocalTests(Clean):
             dict(os.environ, SENTRY_AUTH_TOKEN=''),
         )  # fmt: skip
         texts = [i.text for i in items]
-        self.assertIn('sentry-errors needs SENTRY_AUTH_TOKEN', texts)
+        # A token is its pack's to check (Pack.checks), when a run starts: not the inbox's.
+        self.assertFalse(any('SENTRY_AUTH_TOKEN' in t for t in texts))
         self.assertIn('dependency-upgrades failed at 2026-11-25 12:00 UTC (status 1)', texts)
         self.assertFalse(any('code-review' in t for t in texts))
         (deferred,) = [i for i in items if i.kind == inbox.DECIDE]
         self.assertIn('Create the label (dependency-assessment, run 20261124-', deferred.text)
         self.assertEqual(deferred.where, 'gh label create automation')
-
-    def test_tokens_kept_in_the_env_file_count(self) -> None:
-        path = paths.config_home() / 'env'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('# tokens\nexport SENTRY_AUTH_TOKEN=s3cr3t\nEMPTY=\n')
-        self.assertEqual(inbox.token_file(), {'SENTRY_AUTH_TOKEN'})
-        env = dict(os.environ, SENTRY_AUTH_TOKEN='')
-        self.assertEqual(inbox.local_items(REPO, ['sentry-errors'], env), [])
 
     def test_one_item_for_skills_with_the_same_problem(self) -> None:
         from artifacts import skills
@@ -213,7 +206,8 @@ class LocalTests(Clean):
 class CollectTests(Clean):
     def test_most_urgent_first_and_archived_skipped(self) -> None:
         settings(
-            REPO, '[workflows]\nenabled = ["sentry-errors"]\n[schedule]\nsentry-errors = "off"\n'
+            REPO,
+            '[workflows]\nenabled = ["sentry-errors", "gone"]\n[schedule]\nsentry-errors = "off"\n',
         )
         settings('o/old', "[project]\narchived = '2026-11-01'\n")
         gh = FakeGh(prs=[pr(2), pr(3, mergeable='CONFLICTING')], issues=[issue(4)])
@@ -224,7 +218,7 @@ class CollectTests(Clean):
         )
         self.assertEqual({i.project for i in items}, {REPO})
         text = inbox.render(items)
-        self.assertTrue(text.startswith('o/app\n  ! sentry-errors needs SENTRY_AUTH_TOKEN'))
+        self.assertTrue(text.startswith('o/app\n  ! gone is enabled but not installed'))
         self.assertTrue(text.endswith('1 broken, 1 blocked, 1 review, 1 respond\n'))
         self.assertEqual(json.loads(inbox.to_json(items))[0]['kind'], inbox.BROKEN)
 

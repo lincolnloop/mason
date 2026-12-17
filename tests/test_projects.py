@@ -133,7 +133,7 @@ class PlanTests(unittest.TestCase):
         plan = self.plan(['example-report', 'code-review'], gh)
         self.assertEqual(plan.clone, paths.clone(REPO))
         self.assertTrue(plan.create_label)
-        self.assertEqual((plan.access_problems, plan.missing, plan.tokens), ([], {}, []))
+        self.assertEqual((plan.access_problems, plan.missing, plan.packs_wanting), ([], {}, []))
         self.assertFalse(plan.settings.exists())  # planning writes nothing
         settings = tomllib.loads(plan.settings_text)
         self.assertEqual(settings['workflows'], {'enabled': ['example-report', 'code-review']})
@@ -146,13 +146,32 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(gh.calls[-1][:3], ['label', 'create', 'automation'])
         self.assertEqual(project.enabled_workflows(REPO), ['example-report', 'code-review'])
 
-    def test_settings_and_tokens_still_needed(self) -> None:
+    def test_settings_still_needed(self) -> None:
         plan = self.plan(['sentry-errors'], env={'SENTRY_AUTH_TOKEN': ''})
         self.assertIn('sentry_org', plan.missing['sentry-errors'])
-        self.assertEqual(plan.tokens, ['SENTRY_AUTH_TOKEN'])
-        described = plan.describe()
-        self.assertIn('Settings still to add', described)
-        self.assertIn('Tokens not set: SENTRY_AUTH_TOKEN', described)
+        self.assertIn('Settings still to add', plan.describe())
+        self.assertNotIn('SENTRY_AUTH_TOKEN', plan.describe())  # tokens are the pack's
+
+    def test_what_the_packs_need(self) -> None:
+        def locked(repo: str, directory: Path) -> str:
+            said = make_clone(repo, directory)
+            (directory / 'EXAMPLE_LOCKED').touch()
+            return said
+
+        plan = projects.plan(REPO, ['example-report'], FakeGh(), env=dict(os.environ), clone=locked)
+        self.assertEqual(
+            plan.packs_wanting,
+            [
+                (
+                    'example',
+                    'fail',
+                    f'no login to the example service for {REPO}: `example login` first',
+                )
+            ],
+        )
+        self.assertIn(
+            'What the packs need before their workflows run:\n- example (fail)', plan.describe()
+        )
 
     def test_existing_label_and_read_only_login(self) -> None:
         plan = self.plan(['dependency-assessment'], FakeGh(label=True))
