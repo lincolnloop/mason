@@ -42,11 +42,8 @@ class CredentialError(Exception):
 
 
 def group_settings(group: str, env: Mapping[str, str] | None = None) -> Path:
-    """The group's settings file: `groups/<group>.toml`, or, until it is renamed, the
-    `owners/<group>.toml` that held them before groups (read for one release)."""
-    path = paths.group_settings(group, env)
-    old = paths.config_home(env) / 'owners' / f'{group}.toml'
-    return old if not path.exists() and old.exists() else path
+    """The group's settings file: `groups/<group>.toml`."""
+    return paths.group_settings(group, env)
 
 
 def check(section: object) -> list[str]:

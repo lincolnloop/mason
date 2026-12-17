@@ -9,6 +9,9 @@ mason runs workflows from packs and keeps their results, and nothing else: notes
 `assessment` workflow are removed. An analysis that a developer works through and refactors over
 weeks needs a tool of its own, and an analysis a workflow makes belongs to its pack.
 
+0.10 is the release candidate for 1.0, and mason is complete: from here to 1.0 it takes bug
+fixes and real gaps only, and new features wait for experience in use (`docs/roadmap.md`).
+
 - **Removed:** `mason note` and the `notes` skill. Notes already kept stay in the store as
   results under `notes/`: `mason results list`, `mason results show notes/<key>`, and `mason
   results --remove notes/<key>` to delete one.
@@ -65,6 +68,10 @@ weeks needs a tool of its own, and an analysis a workflow makes belongs to its p
 - **`mason pack install` asks first,** showing the pack, its version and source, and what it
   installs with it, read from its metadata without running its code (`--yes` for a script).
 - **Removed:** the leftover `[sandbox]` section in `mason.toml.example`.
+- **Removed:** `--repo`, the old name for `--project` since 0.7: use `--project <group>/<name>`
+  in scripts and schedulers. And `~/.config/mason/owners/<group>.toml` is no longer read: rename
+  it to `groups/<group>.toml`. Both were kept for one release and stayed three; 0.10 drops them
+  so the contract it fixes doesn't carry them to 2.0.
 - After upgrading, delete the old `assessment` and `notes` skills from where `mason skills
   install` put them: `~/.local/share/mason/.claude/skills/` and `.agents/skills/` beside it, or
   your home directory's with `--global`. `mason doctor` reports them until then.

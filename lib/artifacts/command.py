@@ -8,7 +8,6 @@ is changed, keeping what a pack relies on.
 import argparse
 import json
 import re
-import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -44,11 +43,10 @@ class Refused(Exception):
 
 
 class ProjectName(argparse.Action):
-    """`--project <group>/<name>`; `--repo` is its old name, kept for a release (design.md §8)."""
+    """`--project <group>/<name>` (design.md §8): once, or, for a command that takes several,
+    as often as it is given."""
 
     def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[no-untyped-def]
-        if option_string == '--repo':
-            print('mason: --repo is now --project; --repo goes in a later release', file=sys.stderr)
         current = getattr(namespace, self.dest, None)
         if isinstance(current, list):
             setattr(namespace, self.dest, [*current, values])
@@ -57,10 +55,9 @@ class ProjectName(argparse.Action):
 
 
 def project_option(cmd: argparse.ArgumentParser, help_text: str, **kwargs: Any) -> None:
-    """The project a command is for, by name: `--project`, with `--repo` as its old name."""
+    """The project a command is for, by name: `--project`."""
     cmd.add_argument(
         '--project',
-        '--repo',
         dest='repo',
         metavar='GROUP/NAME',
         action=ProjectName,

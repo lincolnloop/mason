@@ -124,10 +124,10 @@ Then:
    A project is named `<group>/<name>` in your own terms: a client, a team, a purpose. By default
    it is named after its repository; `--as` names it otherwise, so a client whose repositories
    live under several GitHub organisations is still one group, and a repository that moves keeps
-   its project. Every command takes the project as `--project <group>/<name>` (`--repo` is its old
-   name, kept for a release).
+   its project. Every command takes the project as `--project <group>/<name>`.
    It says what it will do before doing it (`--dry-run` stops there), and lists anything still
-   missing: settings that can't be detected, such as the Sentry organisation, and tokens.
+   missing: settings that can't be detected, such as the Sentry organisation, and what
+   its packs need first, such as a login to their service.
 
    The settings are yours, not the project's, so they live in your home directory, named after
    the project: `~/.config/mason/projects/<group>/<name>.toml`. `[repo] name` is its GitHub
@@ -235,8 +235,7 @@ every run's worktree).
 
 **Credentials per project.** Working for several organisations, give each its own GitHub account
 and identity rather than one login that reaches them all. In a project's settings, or in
-`~/.config/mason/groups/<group>.toml` for every project in that group (an `owners/<group>.toml`
-from before groups is still read, for a release: rename it):
+`~/.config/mason/groups/<group>.toml` for every project in that group:
 
 ```toml
 [credentials]
@@ -507,7 +506,7 @@ docs/packaging.md           how mason is installed, and where it keeps things
 docs/packs.md               writing a pack: a workflow's skills with the code they need
 docs/method.md              what every workflow's checks share; each pack's method.md gives
                             its workflows' checks, and why
-docs/roadmap.md             what is planned, and the open questions
+docs/roadmap.md             the release plan to 1.0
 CHANGELOG.md                what changed in each release
 mason.toml.example          a project's settings file with every key set, to copy and edit
 ```

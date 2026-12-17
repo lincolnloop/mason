@@ -278,12 +278,12 @@ class CliTests(Clean):
         self.assertIn('issue #4 Report: no response', result.stdout)
         result = self.mason('inbox', '--count')
         self.assertEqual((result.returncode, result.stdout), (1, '2\n'))
-        result = self.mason('inbox', '--json', '--repo', REPO)
+        result = self.mason('inbox', '--json', '--project', REPO)
         self.assertEqual([i['kind'] for i in json.loads(result.stdout)], ['decide', 'respond'])
-        result = self.mason('inbox', '--repo', 'o/other')
+        result = self.mason('inbox', '--project', 'o/other')
         self.assertEqual(result.returncode, 1)
         self.assertIn('o/other is not added', result.stderr)
-        result = self.mason('inbox', '--count', '--repo', 'o/other')
+        result = self.mason('inbox', '--count', '--project', 'o/other')
         self.assertEqual(result.returncode, 2)  # couldn't tell, not something waiting
         result = self.mason('defer', str(run.parent), '--action', 'a', '--reason', 'b')
         self.assertIn('not a run directory', result.stderr)
@@ -335,20 +335,21 @@ class ApproveTests(Clean):
     def test_approve_runs_gh_and_clears_it(self) -> None:
         item = f'{self.run.name}#1'
         self.assertEqual(
-            self.mason('approve', item, '--repo', REPO, stdin='n\n').stdout, 'Left in the inbox.\n'
+            self.mason('approve', item, '--project', REPO, stdin='n\n').stdout,
+            'Left in the inbox.\n',
         )
-        result = self.mason('approve', item, '--repo', REPO, stdin='y\n')
+        result = self.mason('approve', item, '--project', REPO, stdin='y\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('approved and done', result.stdout)
         self.assertEqual(self.record.read_text(), 'label create automation\n')
         self.assertNotIn(item, self.ids())
         self.assertIn(
-            'already approved', self.mason('approve', item, '--repo', REPO, '--yes').stderr
+            'already approved', self.mason('approve', item, '--project', REPO, '--yes').stderr
         )
 
     def test_anything_but_gh_or_mason_is_for_a_person(self) -> None:
         item = f'{self.run.name}#2'
-        result = self.mason('approve', item, '--repo', REPO, '--yes')
+        result = self.mason('approve', item, '--project', REPO, '--yes')
         self.assertIn('do this yourself', result.stderr)
         self.assertIn('git push origin --delete x', result.stderr)
         self.assertIn('marked done', result.stdout)
@@ -357,7 +358,7 @@ class ApproveTests(Clean):
 
     def test_a_failed_command_stays_in_the_inbox(self) -> None:
         item = f'{self.run.name}#3'
-        result = self.mason('approve', item, '--repo', REPO, '--yes')
+        result = self.mason('approve', item, '--project', REPO, '--yes')
         self.assertEqual(result.returncode, 1)
         self.assertIn('status 4', result.stderr)
         self.assertIn(item, self.ids())
@@ -366,15 +367,15 @@ class ApproveTests(Clean):
         item = f'{self.run.name}#2'
         self.assertIn(
             'dismissed',
-            self.mason('dismiss', item, '--repo', REPO, '--reason', 'kept on purpose').stdout,
+            self.mason('dismiss', item, '--project', REPO, '--reason', 'kept on purpose').stdout,
         )
         self.assertEqual(inbox._deferred(self.run / inbox.DEFERRED)[1]['note'], 'kept on purpose')
         self.assertIn(
-            'an id is', self.mason('dismiss', 'nope', '--repo', REPO, '--reason', 'x').stderr
+            'an id is', self.mason('dismiss', 'nope', '--project', REPO, '--reason', 'x').stderr
         )
         self.assertIn(
             'no such',
-            self.mason('dismiss', f'{self.run.name}#9', '--repo', REPO, '--reason', 'x').stderr,
+            self.mason('dismiss', f'{self.run.name}#9', '--project', REPO, '--reason', 'x').stderr,
         )
 
     def test_runnable(self) -> None:

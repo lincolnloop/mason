@@ -14,7 +14,7 @@ pack_install.py), which mason adds to the import path, or into mason's own envir
 install mason --with`). One installed with `mason pack` wins over one of the same name in
 mason's environment, and one for another mason isn't loaded. Its skills are installed as any
 others (`mason skills install`), and declare their workflows as any others do. mason's own packs
-ship in this repository, beside the engine, until they move to their own (roadmap.md).
+are in their own repository, mason-packs.
 
 The engine never imports a pack: it reaches one only through this module.
 """

@@ -13,7 +13,7 @@ what was done, what is due and what needs a person.
 This describes mason as built: its principles, its artifacts, the workflows and their
 hand-offs, how it is configured, what runs without a person, and the decisions behind them.
 `workflows.md` describes how workflows work and `packaging.md` how mason is installed and
-where it keeps things. What is planned is in `roadmap.md`; the work in progress is recorded in
+where it keeps things. The release plan is in `roadmap.md`; the work in progress is recorded in
 mason's journal. A change to how mason works updates these documents in the same commit.
 
 ## 1. What mason is, and is not
@@ -377,7 +377,7 @@ project apart from the repository means none of those moves its settings, ledger
    alerts close, which checks passed. A person can decide it in minutes. Other workflows were
    added once they could produce output as easy to decide.
 2. **Merging stays a person's.** The decide step, merging under a project's written policy, waits
-   until the retrospectives have a record of how mason's pull requests fare (`roadmap.md`).
+   until the retrospectives have a record of how mason's pull requests fare.
 3. **A run never adds to an open pull request** (§4.3). A reviewer part-way through it wouldn't
    notice a new commit, so each pull request's history is its own run's.
 4. **No `run/2`.** Naming projects apart from repositories didn't change the run record: its
@@ -386,8 +386,8 @@ project apart from the repository means none of those moves its settings, ledger
 5. **No sandbox in mason.** 0.6 added one for a project's own code (`mason sandbox`), and 0.10
    removed it: no workflow used it, and a container for a project's builds and tests belongs to
    the project or the pack that runs them. The agent runs on the machine under the tool
-   permissions (`workflows.md` §4). Testing prompt injection against the agent itself needs
-   evaluations (`roadmap.md`).
+   permissions (`workflows.md` §4). Testing prompt injection against the agent itself would
+   need evaluations, which mason doesn't have.
 6. **mason doesn't police which report goes where.** What goes to which outlet is the developer's
    configuration. Whoever runs mason, in one organisation or as a consultant, is already trusted
    with confidentiality, and mason is last in that chain; labels on sources and outlets would

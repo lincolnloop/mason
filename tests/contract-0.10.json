@@ -63,7 +63,6 @@
   "approve": [
    "--note",
    "--project",
-   "--repo",
    "--yes",
    "<id>"
   ],
@@ -81,18 +80,15 @@
   "dismiss": [
    "--project",
    "--reason",
-   "--repo",
    "<id>"
   ],
   "doctor": [
    "--project",
-   "--repo",
    "--unattended",
    "--workflow"
   ],
   "due": [
    "--project",
-   "--repo",
    "--within"
   ],
   "extract": [
@@ -104,7 +100,6 @@
    "--for",
    "--output",
    "--project",
-   "--repo",
    "--urgent",
    "--waiting"
   ],
@@ -116,8 +111,7 @@
   "inbox": [
    "--count",
    "--json",
-   "--project",
-   "--repo"
+   "--project"
   ],
   "keep": [
    "--publish",
@@ -127,7 +121,6 @@
    "--expires",
    "--pack",
    "--project",
-   "--repo",
    "--run",
    "<action>",
    "<key>",
@@ -146,8 +139,7 @@
    "<project>"
   ],
   "overdue": [
-   "--project",
-   "--repo"
+   "--project"
   ],
   "pack": [
    "install --yes",
@@ -170,7 +162,6 @@
   ],
   "publish": [
    "--project",
-   "--repo",
    "--to",
    "<result>"
   ],
@@ -198,7 +189,6 @@
    "--output",
    "--project",
    "--remove",
-   "--repo",
    "--schema",
    "--since",
    "--within",
@@ -219,7 +209,6 @@
    "--period",
    "--pr",
    "--project",
-   "--repo",
    "--request",
    "--trigger",
    "--unattended",
@@ -229,7 +218,6 @@
    "--claude",
    "--dry-run",
    "--project",
-   "--repo",
    "--trigger"
   ],
   "run-end": [
@@ -252,7 +240,6 @@
   ],
   "schedule": [
    "--project",
-   "--repo",
    "install --cron",
    "install --every",
    "install --systemd",
@@ -281,8 +268,7 @@
    "<directory>"
   ],
   "status": [
-   "--project",
-   "--repo"
+   "--project"
   ],
   "validate": [
    "--diff",

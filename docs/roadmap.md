@@ -1,122 +1,31 @@
 ---
-status: planned
-updated: 2026-12-16
+status: complete
+updated: 2026-12-17
 ---
 
 # Roadmap
 
-What is planned for mason, release by release. mason as built is described in `design.md`,
-`workflows.md` and `packaging.md`; what was released is in `CHANGELOG.md`, and the work in
-progress, with the decisions made along the way, is recorded in mason's journal. A milestone's
-design is written here until it is built; then it moves into the design documents, and the
-milestone leaves this page.
+mason is complete. What it does is described in `design.md`, `workflows.md` and `packaging.md`,
+and what packs can depend on in `packs.md` §9; what was released is in `CHANGELOG.md`, and the
+work in progress is recorded in mason's journal. What is left is to release it, use it, and fix
+what that use turns up. No new features are planned until then.
 
-## 1.0: after a few weeks of use
+## 0.10: the release candidate
 
-0.10 is the release candidate: feature complete, with the contract packs depend on fixed
-(`packs.md` §9.2) and credentials reviewed (mason keeps none; each pack reaches its own
-service). 1.0 is 0.10 once it has run on real projects, with a suite of packs, for a few weeks,
-with what that use turns up fixed, and a security review of mason and its packs together once
-they are in use.
+Released when there are no loose ends: the packs in mason-packs pass against it, having moved to
+the 0.10 contract (`packs.md` §9: their own credentials, the key/value store, tests through the
+API), and nothing in mason is half-done.
 
-## Later
+## 1.0: bug fixes
 
-Ordered roughly by when they are likely to matter. Each gets a design before it is built.
+From 0.10 to 1.0, mason takes only bug fixes and real gaps: something it says it does and
+doesn't, or something a pack needs and can't do. Nothing else is added. 1.0 is released once
+mason and a suite of packs have been in use on real projects for a few weeks, with what that use
+turns up fixed, and after a security review of mason and its packs together.
 
-- **Reports from other tools' data,** designed for 0.9 and left out of it: a workflow that runs
-  a command against another tool's data, such as paper's journals, keeps the result, and
-  publishes it later.
-  - **No project and no repository:** no clone and no checkout. The source (for paper, a
-    journal) is named in the settings, and its results are kept under that name.
-  - **What goes where is the developer's configuration.** mason orchestrates and knows nothing of
-    clients: they appear only as the services it reads from and the outlets it publishes to, and
-    credentials are a means of access to those, not an identity. Each report names its source and
-    its outlets. mason doesn't check that pairing: whoever runs it is already trusted with
-    confidentiality, and mason is last in that chain. Labels on sources and outlets were
-    considered and left out: they would block legitimate uses.
-  - **Published by hand by default** (`manual`): a journal is written for the developer, so they
-    read the report before it goes out.
-  - **The tool's version** is stated by the workflow and checked by `mason doctor`, as a skill's
-    mason version is.
-  - **The developer's log of work** (`[journal] runs` in `config.toml`) records what mason did on
-    their behalf, each run as it ends, so a weekly report of their work can be built from it. A
-    report's own run is recorded after the report is made, so it appears in the next one.
-- **A tool that turns a skill into a workflow:** it adds the `mason-*` metadata (task,
-  schedule, kind, what it produces) to a skill mason didn't write, so it runs as any other.
-  Better kept in mason-packs than in the engine, which should do one thing. Running a skill
-  unchanged, with its declarations in the developer's settings ("adopted skills"), was dropped
-  for this: a pack is how workflows are added.
-- **Unattended sign-in that lasts.** A scheduled run uses a long-lived token kept in the
-  keyring (`[agent] token`, 0.10). Still to research: whether the agent can renew an ordinary
-  sign-in itself, so no long-lived token is needed. (`mason doctor` warns before a sign-in
-  expires.)
-- **Notifying the developer of what has a deadline,** such as a critical alert heading past its
-  target or a run that keeps failing. mason runs on the developer's own computer, so the
-  channel is a desktop notification there, not email or a message service. Deferred from 0.8:
-  each platform notifies differently (`notify-send` on Linux, `osascript` on macOS, a toast on
-  Windows), and a cross-platform way is harder than it looks. Until then, `mason inbox --count`
-  in a status bar or a shell's start does much of the job (README, "What needs you").
-- **The decide step:** merging mason's PRs under a project's written policy (patch-only, CI
-  green, no skipped check, only manifests touched), off by default, once the retrospectives
-  show how mason's PRs fare.
-- **Cost tracking.** Each run records its token use and model in the ledger; budgets per
-  project and workflow, which `run-due` respects; the model chosen per workflow. Not a priority
-  while the business doesn't account for token costs; it becomes one if they rise.
-- **Teams.** Who owns which workflow on a shared project; handing a project's results to
-  another developer. mason is a developer's tool today (`workflows.md` §13, decision 10).
-- **Testing skill changes.** Evaluations against recorded inputs (including prompt injection), and
-  trying a change on one project before all of them.
-- **Event triggers:** a new critical alert, an opened PR, an error spike, alongside schedules.
-- **Other agents:** unattended runs with Codex and others. Codex uses a sandbox rather than a
-  list of allowed commands, so its adapter maps the same intent differently.
-- **Workflows from the project itself:** a skill committed in the project's `.claude/skills/`,
-  with `mason-task`, run as a workflow. It is code more people can change than the developer's
-  settings, so it would never be granted tools by default, and `mason doctor` would show its
-  commit with the grant.
-- **Knowledge skills linked by the mapping:** a project's `[skills]` linking knowledge skills
-  into the session, as it does workflow skills; today a review finds them through
-  `code-review.knowledge`.
-- **Other platforms:** GitLab; Jira or Linear for tracked work. The GitHub calls kept behind one
-  module, so a second platform is an addition rather than a rewrite.
-- **A view beyond the command line:** a terminal UI or generated HTML page for status and the
-  inbox; a portfolio report across projects for a manager or client.
-- **Housekeeping:** retention for logs and run directories; migrating the ledger when its
-  schema changes. (A pack's results are regenerated, never migrated: `workflows.md` §7.6.)
+## After 1.0
 
-## Open questions
-
-- **Backing up the store.** The store is now the only record, in one home directory. The
-  leaning: mason commits to a git repository in the store each time it keeps or publishes, and
-  a private remote is the developer's choice. That gives a history and a backup without a new
-  dependency; syncing between machines stays the developer's tool's job (`workflows.md` §13,
-  decision 11).
-- **Grant storage.** Are grants best in the project's settings, or in a separate file that `mason
-  doctor --approve` writes, so a grant is never hand-edited?
-- **Credentials by GitHub owner.** A token grants access to a GitHub organisation, not to a
-  developer's group. When a group's projects live in several organisations, or one organisation
-  serves several groups, should credentials also be looked up by the repository's owner, after
-  the project and the group?
-- **Hosted runners:** how Claude Code authenticates in GitHub Actions, and whether a
-  fine-grained token for a repository in another organisation needs that organisation's approval.
-- **`npx skills` is a Node tool.** Node is already a prerequisite for projects with npm lockfiles,
-  but not for every project. `mason skills install` hides it, but still calls `npx skills`.
-- **Which `npx skills` commands to rely on.** `add`, `update`, `remove` and the global lock are
-  stable. `sync` and `install` are experimental, and may change.
-
-## Workflow catalogue
-
-Workflows to add as skills, independent of the releases above. Each one becomes worth building
-when a project needs it; one that uses only mason's generic commands needs no engine change.
-
-| Workflow | What it does |
-|---|---|
-| CI health | flaky tests, slow or failing jobs, and the trend |
-| Runtime end-of-life | the Python, Node or framework version itself, not only packages |
-| Code and secret scanning | GitHub's code-scanning and secret-scanning alerts, as Dependabot's are now |
-| Audits without Dependabot | `pip-audit` or OSV, for projects that don't use Dependabot |
-| Licence compliance | dependencies whose licences the project can't use |
-| Repository hygiene | stale branches, issues and PRs |
-| Release notes | a changelog from merged PRs |
-| Expiry | certificates and domains |
-| Documentation drift | docs that no longer match the code |
-| Weekly and monthly consolidation | reports built from other reports (`workflows.md` §11.6) |
+A new feature comes from experience in use, a problem met rather than an idea, and is designed
+here before it is built. The ideas and open questions recorded before 1.0 were unproven, so they
+were dropped from this page; they are in its history (commit 8d630db) for when experience calls
+for one. Workflows to add are the packs' to plan, not mason's.

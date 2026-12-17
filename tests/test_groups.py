@@ -187,11 +187,11 @@ class ResultTests(Clean):
 
 
 class CredentialTests(Clean):
-    def test_group_settings_and_the_old_owners_file(self) -> None:
-        old = paths.config_home() / 'owners' / 'client.toml'
+    def test_group_settings(self) -> None:
+        old = paths.config_home() / 'owners' / 'client.toml'  # from before groups: not read
         old.parent.mkdir(parents=True, exist_ok=True)
         old.write_text("[credentials]\ngit_name = 'old'\n", encoding='utf-8')
-        self.assertEqual(credentials.load('client/app').get('git_name'), 'old')
+        self.assertIsNone(credentials.load('client/app').get('git_name'))
         new = paths.group_settings('client')
         new.parent.mkdir(parents=True, exist_ok=True)
         new.write_text("[credentials]\ngit_name = 'group'\n", encoding='utf-8')
@@ -221,14 +221,12 @@ class CliTests(Clean):
             capture_output=True, text=True, check=False, cwd=cwd,
         )  # fmt: skip
 
-    def test_project_and_the_old_repo_option(self) -> None:
+    def test_a_project_by_its_name(self) -> None:
         write_settings('client/app', "[repo]\nname = 'o/app'\n")
         result = self.mason('results', '--project', 'client/app')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn('--repo is now --project', result.stderr)
-        result = self.mason('results', '--repo', 'client/app')
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('--repo is now --project', result.stderr)
+        result = self.mason('results', '--repo', 'client/app')  # its old name, gone in 0.10
+        self.assertEqual(result.returncode, 2)
 
     def test_run_start_records_the_project(self) -> None:
         directory = self.checkout()

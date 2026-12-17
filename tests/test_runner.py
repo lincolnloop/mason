@@ -271,7 +271,7 @@ class RunCommandTests(unittest.TestCase):
         self.assertFalse(sessions.exists())  # a dry run stages nothing
 
     def test_by_repository_uses_masons_own_clone(self) -> None:
-        result = mason('run', 'dependency-report', '--repo', 'o/app', '--dry-run')
+        result = mason('run', 'dependency-report', '--project', 'o/app', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f'cd {paths.clone("o/app")}', result.stdout)
         self.assertFalse(paths.clone('o/app').exists())  # a dry run clones nothing
@@ -286,7 +286,7 @@ class RunCommandTests(unittest.TestCase):
         result = mason('run', 'dependency-report', '--project', 'not-a-repo', '--dry-run')
         self.assertIn('group/name', result.stderr)
         result = mason('run', 'dependency-report', '--repo', 'o/app', '--dry-run')
-        self.assertIn('--repo is now --project', result.stderr)
+        self.assertIn('unrecognized arguments: --repo', result.stderr)  # gone in 0.10
         subprocess.run(['git', '-C', str(self.project), 'remote', 'remove', 'origin'], check=True)
         result = mason('run', 'dependency-report', '--project', str(self.project), '--dry-run')
         self.assertIn('no GitHub origin remote', result.stderr)

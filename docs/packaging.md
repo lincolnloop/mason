@@ -7,7 +7,7 @@ updated: 2026-12-14
 
 How mason is installed, where it keeps its settings and state, and how it is run against a
 project, as built. `design.md` describes mason as a whole, and `workflows.md` how workflows
-work. What is planned is in `roadmap.md`.
+work. The release plan is in `roadmap.md`.
 
 ## 1. Principles
 

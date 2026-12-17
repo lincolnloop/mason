@@ -12,9 +12,11 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
     same commit.
   - **`docs/packs.md` is how to write a pack,** for anyone adding workflows. A change to what
     a pack declares, or to the engine modules a pack may use, updates it in the same commit.
-  - **`docs/roadmap.md` is what's planned,** release by release, with the open questions. A
-    milestone's design is written there until it is built; then it moves into the design
-    documents and leaves the roadmap.
+  - **`docs/roadmap.md` is the release plan.** mason is complete: until 1.0 it takes bug fixes
+    and real gaps (something it says it does and doesn't, or a pack needs and can't do), not
+    new features. After 1.0, a feature comes from experience in use, and its design is written
+    in the roadmap until it is built; then it moves into the design documents and leaves the
+    roadmap.
   - **mason's `paper` journal is the work in progress:** what was done and decided, and what is
     open. Record in it as the paper skill says. Don't edit the roadmap from the journal unless
     asked: the developer decides what goes into a release.
@@ -71,21 +73,22 @@ Style: single quotes, 100-character lines, explicit type hints, ruff for lint an
   `mason project list`, `archive [--undo]` and `remove`
 - A project's resolved configuration:
   `uv run mason config <project> [--toml]`
-- Check the prerequisites (tools, `gh` login, a workflow's tokens, a project's credentials):
-  `uv run mason doctor [--workflow <name>] [--unattended] [--repo <owner>/<repo>]`
+- Check the prerequisites (tools, `gh` login, a project's credentials and what its packs check):
+  `uv run mason doctor [--workflow <name>] [--unattended] [--project <group>/<name>]`
 - Run a workflow unattended:
-  `uv run mason run <workflow> --repo <owner>/<repo> --unattended [--pr N] [--dry-run]`
+  `uv run mason run <workflow> --project <group>/<name> --unattended [--pr N] [--dry-run]`
 - A workflow's result, kept as mason's master copy, then published:
   `uv run mason save-result <files> --run <run.json> --key <key> --title <t> --body <file.md>`,
-  `uv run mason publish <workflow>/<key> --repo <owner>/<repo> [--to <target>]`, `mason results`
-- Schedules: `uv run mason status|due|overdue [--repo <owner>/<repo>]`, `mason history <repo>
-  <workflow>`, `mason skip <repo> <workflow> <period> --reason <why>`, `mason schedule set <repo>
-  <workflow> '<schedule>'`, `mason run-due [--dry-run]`, `mason schedule install [--systemd|--cron]`
+  `uv run mason publish <workflow>/<key> --project <group>/<name> [--to <target>]`, `mason results`
+- Schedules: `uv run mason status|due|overdue [--project <group>/<name>]`, `mason history
+  <group>/<name> <workflow>`, `mason skip <group>/<name> <workflow> <period> --reason <why>`,
+  `mason schedule set <group>/<name> <workflow> '<schedule>'`, `mason run-due [--dry-run]`,
+  `mason schedule install [--systemd|--cron]`
 - Packs: `uv run mason pack install <source>|list|remove <name>|sync` (`docs/packs.md`)
 - What a pack keeps for itself: `uv run mason kv get|set|delete|list <key> --run <run.json>`, or
-  `mason kv list --project <owner>/<repo> --pack <pack>` to look
-- What needs the developer: `uv run mason inbox [--repo <owner>/<repo>] [--count] [--json]`;
-  `mason approve|dismiss <run>#<n> --repo <owner>/<repo>` for a deferred action
+  `mason kv list --project <group>/<name> --pack <pack>` to look
+- What needs the developer: `uv run mason inbox [--project <group>/<name>] [--count] [--json]`;
+  `mason approve|dismiss <run>#<n> --project <group>/<name>` for a deferred action
 - Everything else: `uv run mason --help`
 - After changing dependencies in `pyproject.toml`: `uv lock`, and commit `uv.lock` with it.
 

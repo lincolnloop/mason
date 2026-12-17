@@ -8,7 +8,7 @@ updated: 2026-12-14
 How mason's workflows work, as built: what a workflow is, how it declares itself, how a project
 chooses and runs it, where its result is kept and published, how a change workflow knows what it
 may act on, and how schedules say what is due. `design.md` describes mason as a whole and
-`packaging.md` how it is installed. What is planned is in `roadmap.md`; the work in progress is
+`packaging.md` how it is installed. The release plan is in `roadmap.md`; the work in progress is
 recorded in mason's journal. A change to how workflows work updates this document in the same
 commit.
 

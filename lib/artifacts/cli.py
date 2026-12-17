@@ -185,7 +185,6 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
     cmd.add_argument('workflow', help='an installed workflow (`mason doctor` lists them)')
     cmd.add_argument(
         '--project',
-        '--repo',
         dest='repo',
         action=command.ProjectName,
         help="group/name: run in mason's own clone of the project, made or fetched first; or a "

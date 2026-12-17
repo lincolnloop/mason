@@ -659,7 +659,7 @@ class CliTests(Clean):
         self.assertEqual(self.mason('due').stdout, 'Nothing is due.\n')
         self.assertIn('skipped', self.mason('history', REPO, 'dependency-report').stdout)
         self.assertIn('upcoming', self.mason('due', '--within', '2d').stdout)
-        self.assertIn('is not added', self.mason('status', '--repo', 'o/other').stderr)
+        self.assertIn('is not added', self.mason('status', '--project', 'o/other').stderr)
 
     def test_overdue_exits_1(self) -> None:
         self.settings(

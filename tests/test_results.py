@@ -272,20 +272,20 @@ class CliTests(Clean):
         self.assertEqual(project.value(REPO, 'dependency-report', 'publish'), [f'file:{folder}'])
         self.assertEqual(project.value(REPO, 'dependency-report', 'category'), 'Dependency reports')
         result = self.mason(
-            'publish', 'dependency-upgrades/2026-10', '--repo', REPO, '--to', f'file:{folder}'
+            'publish', 'dependency-upgrades/2026-10', '--project', REPO, '--to', f'file:{folder}'
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.startswith(f'file:{folder}: {folder}/'))
-        result = self.mason('results', '--repo', REPO)
+        result = self.mason('results', '--project', REPO)
         self.assertIn('dependency-upgrades/2026-10  October', result.stdout)
-        result = self.mason('publish', 'dependency-upgrades', '--repo', REPO)
+        result = self.mason('publish', 'dependency-upgrades', '--project', REPO)
         self.assertIn('give <workflow>/<key>', result.stderr)
         result = self.mason(
-            'results', '--repo', REPO, '--remove', 'dependency-upgrades/2026-10', stdin='n\n'
+            'results', '--project', REPO, '--remove', 'dependency-upgrades/2026-10', stdin='n\n'
         )
         self.assertEqual(result.stdout, 'Nothing deleted.\n')
         result = self.mason(
-            'results', '--repo', REPO, '--remove', 'dependency-upgrades/2026-10', '--yes'
+            'results', '--project', REPO, '--remove', 'dependency-upgrades/2026-10', '--yes'
         )
         self.assertIn('Removed dependency-upgrades/2026-10', result.stdout)
 
@@ -360,7 +360,7 @@ class CliTests(Clean):
         settings.parent.mkdir(parents=True)
         settings.write_text('version = 1\n[dependency-upgrades]\npublish = []\n')
         # An empty `publish`: nothing is published.
-        result = self.mason('publish', 'dependency-upgrades/2026-10', '--repo', REPO)
+        result = self.mason('publish', 'dependency-upgrades/2026-10', '--project', REPO)
         self.assertIn('kept, not published', result.stdout)
 
 

@@ -356,10 +356,10 @@ class CliTests(unittest.TestCase):
         self.assertIn('label create automation --repo o/app', self.record.read_text())
         self.assertEqual(project.enabled_workflows(REPO), ['dependency-report'])
 
-        result = self.mason('run', 'code-review', '--repo', REPO, '--pr', '1', '--dry-run')
+        result = self.mason('run', 'code-review', '--project', REPO, '--pr', '1', '--dry-run')
         self.assertEqual(result.returncode, 1)
         self.assertIn('code-review is not enabled for o/app', result.stderr)
-        result = self.mason('run', 'dependency-report', '--repo', REPO, '--dry-run')
+        result = self.mason('run', 'dependency-report', '--project', REPO, '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_asks_which_workflows_then_to_go_ahead(self) -> None:
@@ -378,10 +378,10 @@ class CliTests(unittest.TestCase):
         self.mason('project', 'add', REPO, '--workflow', 'code-review', '--yes')
         self.assertIn('o/app (active)', self.mason('project', 'list').stdout)
         self.assertIn('Archived', self.mason('project', 'archive', REPO).stdout)
-        result = self.mason('run', 'code-review', '--repo', REPO, '--pr', '1', '--dry-run')
+        result = self.mason('run', 'code-review', '--project', REPO, '--pr', '1', '--dry-run')
         self.assertIn('was archived on', result.stderr)
         self.mason('project', 'archive', REPO, '--undo')
-        result = self.mason('run', 'code-review', '--repo', REPO, '--pr', '1', '--dry-run')
+        result = self.mason('run', 'code-review', '--project', REPO, '--pr', '1', '--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
         result = self.mason('project', 'remove', REPO, stdin='n\n')
         self.assertEqual(result.stdout, 'Nothing deleted.\n')
