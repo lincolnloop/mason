@@ -37,6 +37,7 @@ from .render import findings_section, period_name, pr_outcome, run_line
 from .render import is_inline as review_is_inline
 from .run import ID_PATTERN as RUN_ID_PATTERN
 from .run import published
+from .runner import SESSION_COMMANDS
 from .secrets import SecretError, secret
 from .stored import ResultError, StoredResult, latest_result, stored_result, stored_results
 
@@ -89,6 +90,8 @@ __all__ = [
     'workflow_prs',
     # Runs
     'published',
+    # The mason commands an unattended session may run besides its own pack's
+    'SESSION_COMMANDS',
     # The store: reading what runs kept, and keeping a result (`<run>/result.json`)
     'RESULT_MANIFEST',
     'ResultError',

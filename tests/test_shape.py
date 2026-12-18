@@ -15,6 +15,7 @@ from artifacts import embed, keep, paths, posts, results, run, skills, targets
 
 from . import ROOT
 from .fixtures import CHANGE, DIFF, REVIEW, SHA_A, make
+from .identity import give_all
 
 REPO = 'example/project'
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -54,6 +55,7 @@ class FakeGh:
 
 class Store(unittest.TestCase):
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.minute = 0
@@ -181,10 +183,20 @@ class ReviewTests(Store):
 
 
 class PullRequestTests(Store):
+    def setUp(self) -> None:
+        super().setUp()
+        self.pushed: list[tuple[str, str, str]] = []
+        self.addCleanup(setattr, results, 'PUSH', results.PUSH)
+        results.PUSH = lambda project, change, repo: self.pushed.append(
+            (project, change['branch'], repo)
+        )
+
     def test_opened_from_the_branch(self) -> None:
         gh = FakeGh()
         where = results.publish(self.change_run(), 'pull-request', gh, repo=REPO)
         self.assertEqual(where, 'https://github.com/example/project/pull/9')
+        # mason pushes the branch first, as the project's identity: a session can't.
+        self.assertEqual(self.pushed, [(REPO, CHANGE['branch'], REPO)])
         (call,) = gh.made('pr', 'create')
         self.assertEqual(call[call.index('--head') + 1], CHANGE['branch'])
         self.assertEqual(call[call.index('--title') + 1], CHANGE['summary'])
@@ -207,12 +219,94 @@ class PullRequestTests(Store):
         self.assertEqual(edit[2], url)
 
     def test_another_repository_gets_no_label(self) -> None:
+        from unittest import mock
+
         result = self.change_run(project='example/mason')
         gh = FakeGh()
-        results.publish(result, 'pull-request', gh, repo=REPO)
+        with mock.patch.object(results, 'skill_repositories', return_value={'example/mason'}):
+            results.publish(result, 'pull-request', gh, repo=REPO)
         (call,) = gh.made('pr', 'create')
         self.assertEqual(call[call.index('--repo') + 1], 'example/mason')
         self.assertNotIn('--label', call)
+
+    def test_only_the_projects_or_the_skills_repository(self) -> None:
+        # A change naming any other repository (an agent's mistake, or worse) opens nothing.
+        result = self.change_run(project='someone/else')
+        gh = FakeGh()
+        with self.assertRaisesRegex(results.ResultError, 'mason opens it nowhere else'):
+            results.publish(result, 'pull-request', gh, repo=REPO)
+        self.assertEqual((gh.made('pr', 'create'), self.pushed), ([], []))
+
+
+class PushTests(unittest.TestCase):
+    """How mason pushes a change's branch: its commit, from the run, never forced."""
+
+    def setUp(self) -> None:
+        from .test_projects import github_stand_in
+
+        give_all()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.stand_in = github_stand_in(self.tmp / 'github', (REPO,))
+        self.bare = self.tmp / 'github' / 'remote' / f'{REPO}.git'
+        self.run_dir = paths.runs(REPO) / CHANGE['run']
+        worktree = self.run_dir / 'worktree'
+        subprocess.run(['git', 'clone', '-q', str(self.bare), str(worktree)], check=True)
+        git = ['git', '-C', str(worktree), '-c', 'user.name=t', '-c', 'user.email=t@example.com']
+        (worktree / 'change.txt').write_text('upgrade\n')
+        subprocess.run([*git, 'add', '.'], check=True)
+        subprocess.run([*git, 'commit', '-q', '-m', 'Upgrade'], check=True)
+        self.sha = subprocess.run(
+            [*git, 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        self._saved = {k: os.environ.get(k) for k in self.stand_in}
+        os.environ.update(self.stand_in)
+
+    def tearDown(self) -> None:
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        self._tmp.cleanup()
+        for home in (paths.config_home(), paths.state_home()):
+            shutil.rmtree(home, ignore_errors=True)
+
+    def branch(self) -> str:
+        return subprocess.run(
+            ['git', '-C', str(self.bare), 'rev-parse', f'refs/heads/{CHANGE["branch"]}'],
+            capture_output=True, text=True, check=False,
+        ).stdout.strip()  # fmt: skip
+
+    def test_the_commit_is_pushed_to_its_branch(self) -> None:
+        results.push_branch(REPO, make(CHANGE, head_sha=self.sha), REPO)
+        self.assertEqual(self.branch(), self.sha)
+        results.push_branch(REPO, make(CHANGE, head_sha=self.sha), REPO)  # again: nothing to do
+
+    def test_a_commit_the_run_never_made_is_refused(self) -> None:
+        with self.assertRaisesRegex(results.ResultError, 'holds the commit'):
+            results.push_branch(REPO, make(CHANGE, head_sha='e' * 40), REPO)
+        self.assertEqual(self.branch(), f'refs/heads/{CHANGE["branch"]}')  # not made
+
+    def test_a_branch_that_moved_on_is_never_overwritten(self) -> None:
+        main = subprocess.run(
+            ['git', '-C', str(self.bare), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+            check=True,
+        ).stdout.strip()  # fmt: skip
+        other = self.tmp / 'other'
+        subprocess.run(['git', 'clone', '-q', str(self.bare), str(other)], check=True)
+        git = ['git', '-C', str(other), '-c', 'user.name=t', '-c', 'user.email=t@example.com']
+        (other / 'theirs.txt').write_text('theirs\n')
+        subprocess.run([*git, 'add', '.'], check=True)
+        subprocess.run([*git, 'commit', '-q', '-m', 'Theirs'], check=True)
+        subprocess.run(
+            [*git, 'push', '-q', 'origin', f'HEAD:refs/heads/{CHANGE["branch"]}'], check=True
+        )
+        theirs = self.branch()
+        self.assertNotEqual(theirs, main)
+        with self.assertRaisesRegex(results.ResultError, 'git push of .* failed'):
+            results.push_branch(REPO, make(CHANGE, head_sha=self.sha), REPO)
+        self.assertEqual(self.branch(), theirs)
 
 
 class DeclaredTests(unittest.TestCase):

@@ -13,6 +13,7 @@ from artifacts import keep, paths, results, run, runner, skills
 
 from . import ROOT
 from .fixtures import FINDING, SHA_A, make
+from .identity import give_all
 
 REPO = 'example/project'
 INVESTIGATION = 'example-investigation'
@@ -55,6 +56,7 @@ class BriefTests(unittest.TestCase):
 
 class Store(unittest.TestCase):
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.run_dir, _ = run.start(self.tmp / 'runs', INVESTIGATION, REPO, SHA_A, env={})
@@ -100,7 +102,7 @@ class CliTests(Store):
     def settings(self) -> None:
         path = paths.settings(REPO)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text('version = 1\n', encoding='utf-8')
+        path.write_text('version = 2\n', encoding='utf-8')
 
     def test_run_with_a_brief(self) -> None:
         self.settings()

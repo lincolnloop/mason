@@ -11,6 +11,7 @@ from pathlib import Path
 from artifacts import doctor
 
 from . import ROOT
+from .identity import give_all
 
 
 def which_of(*present: str):
@@ -201,10 +202,6 @@ class CliTests(unittest.TestCase):
         self.assertIn('nope is not an installed workflow', result.stderr)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class GithubAccessTests(unittest.TestCase):
     def test_problems_fail(self) -> None:
         checks = doctor.check_github('o/app', ['the GitHub login can only read'], False, True)
@@ -224,15 +221,15 @@ class GithubAccessTests(unittest.TestCase):
         )
         self.assertIn('only read o/app', doctor.check_github('o/app', [], False, False)[0].detail)
 
-    def test_the_project_is_checked_with_its_own_environment(self) -> None:
+    def test_the_project_is_checked_as_its_identity(self) -> None:
         from unittest import mock
 
         from artifacts import cli, project, projects
 
         calls = []
 
-        def gh(args: Sequence[str], env: dict | None = None) -> tuple[int, str, str]:
-            calls.append(env)
+        def gh(args: Sequence[str], env: dict | None = None, project=None) -> tuple[int, str, str]:
+            calls.append(project)
             if args[:2] == ['api', 'repos/o/app']:
                 return 0, json.dumps({'permissions': {'push': False}}), ''
             if args[0] == 'api':
@@ -240,20 +237,20 @@ class GithubAccessTests(unittest.TestCase):
             return 0, '', ''
 
         with (
-            mock.patch.object(project, 'load', return_value={'repo': {'name': 'o/app'}}),
+            mock.patch.object(project, 'repo_of', return_value='o/app'),
             mock.patch.object(project, 'enabled_workflows', return_value=['code-review']),
             mock.patch.object(projects, 'gh', gh),
         ):
-            checks = cli._github_access('o/app', {'GH_TOKEN': 'x'})
+            checks = cli._github_access('client/app')
             self.assertEqual({c.status for c in checks}, {doctor.FAIL})
             self.assertIn('can only read', checks[0].detail)
-            self.assertTrue(all(env == {'GH_TOKEN': 'x'} for env in calls))
+            self.assertEqual(set(calls), {'client/app'})
         with (
-            mock.patch.object(project, 'load', return_value={'repo': {'name': 'o/app'}}),
+            mock.patch.object(project, 'repo_of', return_value='o/app'),
             mock.patch.object(project, 'enabled_workflows', return_value=['example-investigation']),
             mock.patch.object(projects, 'gh', gh),
         ):
-            (check,) = cli._github_access('o/app', {})
+            (check,) = cli._github_access('client/app')
             self.assertEqual(
                 (check.status, check.detail), (doctor.OK, 'its workflows only read o/app')
             )
@@ -263,9 +260,46 @@ class GithubAccessTests(unittest.TestCase):
 
         from artifacts import cli, project
 
-        with mock.patch.object(project, 'load', side_effect=project.ConfigError('no such project')):
-            (check,) = cli._github_access('o/app', {})
+        with mock.patch.object(
+            project, 'repo_of', side_effect=project.ConfigError('no such project')
+        ):
+            (check,) = cli._github_access('o/app')
         self.assertEqual((check.status, check.detail), (doctor.FAIL, 'no such project'))
+
+
+class ActingAsTests(unittest.TestCase):
+    """Who a project acts as and where it publishes, said before it acts."""
+
+    def setUp(self) -> None:
+        give_all()
+
+    def tearDown(self) -> None:
+        import shutil
+
+        from artifacts import paths
+
+        shutil.rmtree(paths.config_home(), ignore_errors=True)
+
+    def test_said_for_each_workflow(self) -> None:
+        from artifacts import cli, paths
+
+        path = paths.settings('client/app')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(
+            "version = 2\n[repo]\nname = 'o/app'\n[workflows]\n"
+            "enabled = ['dependency-report', 'code-review']\n"
+            "[dependency-report]\npublish = ['issue', 'file:reports']\n"
+            '[code-review]\npublish = []\n',
+            encoding='utf-8',
+        )
+        said = cli._acting_as('client/app')
+        self.assertIn('client/app acts on o/app as cmd:echo test-token', said)
+        self.assertIn(
+            f'dependency-report publishes to issue in o/app, file:{tempfile.gettempdir()}/reports',
+            said,
+        )
+        self.assertIn('code-review publishes to nowhere: it is kept only', said)
+        self.assertIn('no GitHub identity for group lost', cli._acting_as('lost/app'))
 
 
 class VersionFlagTests(unittest.TestCase):
@@ -280,6 +314,7 @@ class VersionFlagTests(unittest.TestCase):
 
 class PackAccessTests(unittest.TestCase):
     def setUp(self) -> None:
+        give_all()
         from artifacts import packs
 
         self._tmp = tempfile.TemporaryDirectory()
@@ -358,25 +393,5 @@ class JsonTests(unittest.TestCase):
         self.assertEqual(result.stderr, '')
 
 
-class SecretsInTheEnvironmentTests(unittest.TestCase):
-    def test_an_env_secret_is_warned_of(self) -> None:
-        from unittest import mock
-
-        from artifacts import cli, command, project, skills
-
-        schema = {'acme': skills.parse_settings("[token]\ntype = 'secret'\n[name]\ntype = 'str'\n")}
-
-        def resolved(token: str) -> project.Resolved:
-            return project.Resolved(
-                {'acme': {'token': token, 'name': 'env:NOT_A_SECRET'}}, schema=schema
-            )
-
-        with mock.patch.object(command, 'project_dir', return_value=Path('/work/app')):
-            with mock.patch.object(project, 'resolve', return_value=resolved('env:ACME_TOKEN')):
-                (check,) = cli._secrets_in_the_environment('o/app')
-            with mock.patch.object(project, 'resolve', return_value=resolved('cmd:pass acme')):
-                self.assertEqual(cli._secrets_in_the_environment('o/app'), [])
-        self.assertEqual((check.name, check.status), ('[acme] token', doctor.WARN))
-        self.assertIn(
-            'reads env:ACME_TOKEN: a variable in your environment is in every session', check.detail
-        )
+if __name__ == '__main__':
+    unittest.main()

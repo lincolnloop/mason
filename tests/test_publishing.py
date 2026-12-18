@@ -17,6 +17,7 @@ from artifacts import cli, doctor, paths, posts, project, results, run, schedule
 
 from . import ROOT
 from .fixtures import SHA_A
+from .identity import give_all
 
 REPO = 'example/project'
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -83,6 +84,7 @@ class Store(unittest.TestCase):
     workflow = 'example-report'
 
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.runs = 0
@@ -115,7 +117,7 @@ class Store(unittest.TestCase):
     def settings(self, text: str) -> None:
         path = paths.settings(REPO)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'version = 1\n{text}', encoding='utf-8')
+        path.write_text(f'version = 2\n{text}', encoding='utf-8')
 
 
 def build(**counts: int) -> dict:

@@ -304,14 +304,17 @@ Within the file every key is checked and unknown keys are errors, so a typo is r
 than silently replaced by a detected value. `mason.toml.example` has every key, filled in for
 an example project, to copy and edit.
 
-**Credentials** are per project or per group (`[credentials]`): where its `GH_TOKEN` comes from
-(a `gh` login, `cmd:<command that prints it>` or `env:<VARIABLE>`), the name and email on its
-commits, and a GitHub Enterprise host. A project's runs, and mason's GitHub calls for it, use
-only its own GitHub account. Every other service is its pack's, which fetches its own secret
-and checks it can reach the service (decision 10, `packs.md` §9.3). `mason doctor --project` shows whose token a project uses, its scopes and its expiry,
-and checks that it reaches what the project's workflows need, as `mason project add` does: write
-access and the `automation` label for any that publishes, alerts and Discussions for those that
-read them. A workflow that publishes nothing needs only read access.
+**Credentials** are the group's (`[credentials]` in `groups/<group>.toml`), never a project's:
+the GitHub identity every project in the group acts as (a `gh` login, or `cmd:<command that
+prints a token>`), the name and email on its commits, and a GitHub Enterprise host. The group's
+`[publish] folder` is where its `file:` and `pdf:` targets write. A project's runs, and mason's
+GitHub calls for it, use only its group's identity, and a project whose group names none doesn't
+run. Every other service is its pack's, which fetches its own secret and checks it can reach the
+service (decision 10, `packs.md` §9.3). `mason doctor --project` shows who a project acts as,
+where it publishes, the token's scopes and expiry, and checks that it reaches what the project's
+workflows need, as `mason project add` does: write access and the `automation` label for any
+that publishes, alerts and Discussions for those that read them. A workflow that publishes
+nothing needs only read access. `security.md` is the model this follows.
 Settings name where a secret is, never the secret; mason keeps none.
 
 ## 6. Autonomy
@@ -407,8 +410,9 @@ project apart from the repository means none of those moves its settings, ledger
    key/value store, not a place for files, so that it can't become notes again: values are
    small JSON records, never published, and a skill reaches only its own pack's, as its run
    says (`packs.md` §9.1).
-9. **0.10 is the contract 1.0 keeps.** The packs moved out in 0.9, and each change to the engine
-   then needed one to the packs, and back. From 0.10 what a pack depends on changes only by
+9. **0.11 is the contract 1.0 keeps.** The packs moved out in 0.9, and each change to the engine
+   then needed one to the packs, and back. 0.10 fixed what packs depend on, and 0.11 replaced
+   it (decision 11). From 0.11 what a pack depends on changes only by
    addition until the next major release, with removals deprecated first, so a pack's range runs
    to the next major (`packs.md` §9.2). A pack's tests hold to the same contract as its code:
    `artifacts.api`, documented formats and the `mason` command.
@@ -416,9 +420,21 @@ project apart from the repository means none of those moves its settings, ledger
    read and put into each session. But there are as many ways to authenticate as there are
    services (a `gh` login, AWS SSO, OAuth2 tokens another tool refreshes, the keyring), and a
    token in a session is a token the agent can read. Now mason keeps no secret: GitHub, which
-   mason uses itself, is a `gh` login per project; every other service is its pack's, which
+   mason uses itself, is an identity per group; every other service is its pack's, which
    fetches the secret in its own code, from where its settings say, and checks it can reach
-   the service before a run starts (`packs.md` §9.3). Sessions can't handle credentials (`gh
-   auth`, `gh secret`), and installing a pack asks first, since its code runs with the
-   developer's access. A security review of mason and its packs together waits until a suite
-   of packs is in use.
+   the service before a run starts (`packs.md` §9.3). Installing a pack asks first, since its
+   code runs with the developer's access.
+11. **The environment draws the line; mason hands out nothing.** mason has no security model of
+   its own: whether an agent can reach a secret is decided by the account, container or machine
+   mason runs in. What mason does is give a session nothing it doesn't need. A session has no
+   GitHub token and no SSH agent, only an allowed list of variables; `gh` and git's network
+   commands are refused; mason fetches before a run and pushes and publishes after it, as the
+   project's group identity, which a project's own settings can't name. Settings that disagree
+   (two projects on one repository, a checkout of another repository, a file target outside the
+   group's folder) stop a run rather than act on the wrong place. Secrets are `cmd:` only,
+   since a variable is in every session's environment. A session reads GitHub only through its
+   pack's commands, and runs only those and mason's commands for a run: a pack provides what
+   its workflows need, and the engine only the access. This scrapped 0.10's contract: no mason
+   that shipped had `mason pr` or the narrowed sessions, so the packs need 0.11, the new
+   baseline. `security.md` says
+   what mason guarantees, and what the environment must provide.

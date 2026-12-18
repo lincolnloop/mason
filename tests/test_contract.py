@@ -1,5 +1,5 @@
-"""mason only adds to what packs depend on, from 0.10 until the next major release (docs/packs.md
-§9.2). `contract-0.10.json` is that contract as 0.10 shipped it; a release may add to it, and
+"""mason only adds to what packs depend on, from 0.11 until the next major release (docs/packs.md
+§9.2). `contract-0.11.json` is that contract as 0.11 shipped it; a release may add to it, and
 these tests fail when one takes something away. Removing something is a deprecation first: keep
 it working, say so in the changelog, and remove it in the next major release, with a new file."""
 
@@ -12,7 +12,7 @@ from artifacts import api, kv, stored
 from . import ROOT
 from .contract import current
 
-PROMISED = json.loads((ROOT / 'tests' / 'contract-0.10.json').read_text(encoding='utf-8'))
+PROMISED = json.loads((ROOT / 'tests' / 'contract-0.11.json').read_text(encoding='utf-8'))
 
 
 class ContractTests(unittest.TestCase):

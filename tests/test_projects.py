@@ -13,6 +13,7 @@ from pathlib import Path
 from artifacts import paths, project, projects, skills, workspace
 
 from . import ROOT
+from .identity import give_all
 
 REPO = 'o/app'
 
@@ -32,6 +33,20 @@ def make_clone(repo: str, directory: Path) -> str:
         [*git, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main'], check=True
     )
     return f'cloned {repo}'
+
+
+def github_stand_in(directory: Path, repos: Sequence[str] = (REPO,)) -> dict[str, str]:
+    """Variables that make git reach a local bare repository for each of `repos` where it would
+    reach GitHub (`url.<local>.insteadOf`), so cloning and fetching run without a network."""
+    lines = []
+    for repo in repos:
+        work, bare = directory / 'work' / repo, directory / 'remote' / f'{repo}.git'
+        make_clone(repo, work)
+        subprocess.run(['git', 'clone', '-q', '--bare', str(work), str(bare)], check=True)
+        lines.append(f'[url "{bare.as_uri()}"]\n\tinsteadOf = https://github.com/{repo}.git\n')
+    config = directory / 'gitconfig'
+    config.write_text(''.join(lines), encoding='utf-8')
+    return {'GIT_CONFIG_GLOBAL': str(config), 'GIT_CONFIG_NOSYSTEM': '1'}
 
 
 class FakeGh:
@@ -119,6 +134,9 @@ class AccessTests(unittest.TestCase):
 
 
 class PlanTests(unittest.TestCase):
+    def setUp(self) -> None:
+        give_all()
+
     def tearDown(self) -> None:
         shutil.rmtree(paths.config_home(), ignore_errors=True)
         shutil.rmtree(paths.cache_home(), ignore_errors=True)
@@ -225,9 +243,9 @@ class EnabledSettingTests(unittest.TestCase):
         self.assertEqual(project.enabled_workflows(REPO), sorted(skills.workflows()))
         path = paths.settings(REPO)
         path.parent.mkdir(parents=True)
-        path.write_text('version = 1\n[limits]\nopen_agent_prs = 2\n')
+        path.write_text('version = 2\n[limits]\nopen_agent_prs = 2\n')
         self.assertEqual(project.enabled_workflows(REPO), sorted(skills.workflows()))
-        path.write_text('version = 1\n[workflows]\nenabled = []\n')
+        path.write_text('version = 2\n[workflows]\nenabled = []\n')
         self.assertEqual(project.enabled_workflows(REPO), [])
 
 
@@ -235,6 +253,7 @@ class ManageTests(unittest.TestCase):
     """list, archive and remove, on projects whose settings are written directly."""
 
     def setUp(self) -> None:
+        give_all()
         self.add(REPO, 'enabled = ["code-review", "dependency-upgrades"]')
 
     def tearDown(self) -> None:
@@ -244,7 +263,7 @@ class ManageTests(unittest.TestCase):
     def add(self, repo: str, workflows: str = '') -> Path:
         path = paths.settings(repo)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'version = 1\n\n[workflows]\n{workflows}\n')
+        path.write_text(f'version = 2\n\n[workflows]\n{workflows}\n')
         return path
 
     def test_list(self) -> None:
@@ -310,8 +329,6 @@ class ManageTests(unittest.TestCase):
 GH_SCRIPT = """#!/bin/sh
 echo "$*" >> "{record}"
 case "$1 $2" in
-  "repo clone")
-    git init -q -b main "$4" && git -C "$4" remote add origin "git@github.com:$3.git" ;;
   "api repos/o/app") echo '{{"permissions": {{"push": true}}, "has_discussions": false}}' ;;
   "api repos/o/app/dependabot/alerts?per_page=1") echo '[]' ;;
   "label list") ;;
@@ -325,13 +342,16 @@ class CliTests(unittest.TestCase):
     """`mason project add` and `mason run` through the command line, with a fake gh."""
 
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         bin_dir = Path(self._tmp.name)
         self.record = bin_dir / 'calls'
         fake = bin_dir / 'gh'
         fake.write_text(GH_SCRIPT.format(record=self.record))
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-        self.env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}')
+        self.env = dict(
+            os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', **github_stand_in(bin_dir)
+        )
 
     def tearDown(self) -> None:
         self._tmp.cleanup()

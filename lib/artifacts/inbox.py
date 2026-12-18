@@ -84,9 +84,10 @@ def _deferred(path: Path) -> list[dict[str, str]]:
     return items
 
 
-# Approving runs the recorded command only when it is one of these: an agent wrote it, partly
-# from text it read, so anything else is shown for the developer to run themselves.
-RUNNABLE = ('gh', 'mason')
+# Approving runs the recorded command only when it is mason's, for the item's own project: an agent
+# wrote it, partly from text it read, so anything else (gh included, which could do whatever the
+# identity may) is shown for the developer to run themselves.
+RUNNABLE = ('mason',)
 
 
 def _find(repo: str, item_id: str, env: Mapping[str, str] | None) -> tuple[Path, list, int]:
@@ -127,13 +128,20 @@ def decide(
     path.write_text(json.dumps(items, indent=2) + '\n', encoding='utf-8')
 
 
-def runnable(command: str) -> list[str] | None:
-    """The command as arguments, when approving may run it; None when a person must."""
+def runnable(command: str, project: str | None = None) -> list[str] | None:
+    """The command as arguments, when approving may run it: a mason command that names no
+    project but `project`, the item's own. None when a person must."""
     try:
         words = shlex.split(command)
     except ValueError:
         return None
-    return words if words and words[0] in RUNNABLE else None
+    if not words or words[0] not in RUNNABLE:
+        return None
+    named = [b for a, b in zip(words, words[1:], strict=False) if a == '--project']
+    named += [w.removeprefix('--project=') for w in words if w.startswith('--project=')]
+    if project is not None and any(name != project for name in named):
+        return None
+    return words
 
 
 # --- Run records -------------------------------------------------------------------------------
@@ -503,9 +511,9 @@ def collect(
         found += schedule_items(repo, env)
         if run_gh is projects.gh:
             try:
-                as_project = credentials.environment(repo, base=env, env=env)
-            except credentials.CredentialError as exc:
-                found.append(Item(repo, BROKEN, "can't use its credentials", str(exc)))
+                as_project = credentials.github_env(repo, base=env, env=env)
+            except (credentials.CredentialError, ValueError) as exc:
+                found.append(Item(repo, BROKEN, "can't act as its identity", str(exc)))
                 continue
 
             def project_gh(args, as_project=as_project):

@@ -29,7 +29,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import discussions, packs, paths, posts, schedules, targets, validate
+from . import credentials, detect, discussions, packs, paths, posts, schedules, targets, validate
 
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
 META, PUBLISHED, RUN, PREVIOUS = 'meta.json', 'published.json', 'run.json', 'previous'
@@ -107,11 +107,14 @@ def save(
     now: datetime | None = None,
     comment: Path | None = None,
     category: str | None = None,
+    continues: str | None = None,
 ) -> Path:
     """Save a run's output as the result for `key`, keeping any earlier version. Every JSON file
     that is an artifact is validated first; nothing is saved if one is invalid. `category` is
     this result's own label, over its workflow's. A result with no `body` holds data only: it is
-    kept, and a target that publishes a body refuses it."""
+    kept, and a target that publishes a body refuses it. `continues` is the key of an earlier
+    result of the workflow that this one carries on from: its issue is closed when this one's is
+    opened (`_issue`)."""
     record = _json(run_file)
     if not isinstance(record, dict) or record.get('schema') != 'run/1':
         raise ResultError(f'{run_file}: is not a run record (run.json)')
@@ -119,6 +122,8 @@ def save(
         raise ResultError(f'{run_file}: {errors[0]}')
     if not title.strip():
         raise ResultError('--title is empty')
+    if continues is not None and (continues == key or not KEY.fullmatch(continues)):
+        raise ResultError(f'continues: {continues!r} is not the key of an earlier result')
     if body is None and not files:
         raise ResultError('a result holds a body, data files, or both: it was given neither')
     if body is not None and body not in files:
@@ -174,6 +179,7 @@ def save(
             **({'body': body.name} if body is not None else {}),
             **({'comment': comment.name} if comment is not None else {}),
             **({'category': category} if category is not None else {}),
+            **({'continues': continues} if continues is not None else {}),
             'saved_at': _now(now),
             'run': record['id'],
         },
@@ -579,7 +585,7 @@ def _publish(
             else:
                 where = _pull_request(result, gh, remote, before, body_file)
     else:
-        folder = Path(argument).expanduser()
+        folder = folder_of(result.repo, argument)
         name = f'{result.repo.replace("/", "-")}-{result.workflow}-{result.key}'
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -599,6 +605,28 @@ def _publish(
     )
     write_json(result.path / PUBLISHED, result.published)
     return where
+
+
+def folder_of(project: str, argument: str, env: Mapping[str, str] | None = None) -> Path:
+    """Where a `file:` or `pdf:` target publishes a project's result: under its group's folder
+    (`[publish] folder` in the group's settings), never anywhere else, so a target copied from
+    another group's project can't put one client's report in another's folder. A relative
+    directory is taken from the group's folder."""
+    group = project.split('/')[0]
+    try:
+        root = credentials.publish_folder(group, env)
+    except credentials.CredentialError as exc:
+        raise ResultError(str(exc)) from exc
+    if root is None:
+        raise ResultError(
+            f"file: and pdf: targets publish under the group's folder: set [publish] folder in "
+            f'{paths.group_settings(group, env)}'
+        )
+    folder = Path(argument).expanduser()
+    folder = folder if folder.is_absolute() else root / folder
+    if not folder.resolve().is_relative_to(root.resolve()):
+        raise ResultError(f"{argument} is outside group {group}'s folder, {root}")
+    return folder
 
 
 def _pdf(body: Path, out: Path) -> Path:
@@ -661,6 +689,7 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, bod
         ).strip()  # fmt: skip
         if 'comment' in result.meta:
             gh('issue', 'comment', url, '--body-file', str(folder / result.meta['comment']))
+        _close_continued(result, gh, repo, url)
         return url
     if 'comment' not in result.meta:
         raise ResultError(
@@ -670,6 +699,28 @@ def _issue(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, bod
     gh('issue', 'edit', existing['url'], '--body-file', str(body))
     gh('issue', 'comment', existing['url'], '--body-file', str(folder / result.meta['comment']))
     return existing['url']
+
+
+def _close_continued(result: Result, gh: Gh, repo: str, url: str) -> None:
+    """Close the issue of the earlier result this one continues (`continues`), pointing at the
+    new one: only an issue mason published for that result, in this repository, and still open.
+    The agent asks for it by naming the result; it never closes an issue itself."""
+    key = result.meta.get('continues')
+    if not key:
+        return
+    try:
+        earlier = load(result.repo, result.workflow, key)
+    except ResultError:
+        return
+    # The new issue's repository, as GitHub (or GitHub Enterprise) addresses it.
+    prefix = url.split('/issues/')[0] + '/issues/'
+    for copy in earlier.published:
+        where = str(copy.get('where', ''))
+        if copy.get('target') != 'issue' or not where.startswith(prefix):
+            continue
+        state = json.loads(gh('issue', 'view', where, '--json', 'state') or '{}').get('state')
+        if state == 'OPEN':
+            gh('issue', 'close', where, '--comment', f'Continued in {url}.')
 
 
 def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, tmp: Path) -> str:
@@ -711,13 +762,20 @@ def _review(result: Result, gh: Gh, repo: str, before: dict[str, Any] | None, tm
 def _pull_request(
     result: Result, gh: Gh, project: str, before: dict[str, Any] | None, body: Path
 ) -> str:
-    """Open the pull request for the branch the change names, in the repository it names (the
-    project's, or mason's for a skill change), or, when one is already open from that branch,
-    replace its body. The run pushed the branch; this never pushes. A change with a check that
-    ran nowhere is opened as a draft, so whoever merges leaves it alone. Only the project's own
-    pull requests carry the `automation` label, which other repositories may not have."""
+    """Push the branch the change names and open its pull request, in the repository it names
+    (the project's, or the skills' own for a skill change), or, when one is already open from
+    that branch, replace its body. mason pushes, as the project's identity: a session can't. A
+    change with a check that ran nowhere is opened as a draft, so whoever merges leaves it alone.
+    Only the project's own pull requests carry the `automation` label, which other repositories
+    may not have."""
     change = artifacts(result, targets.NEEDS['pull-request'])[0]
     repo, branch = change['project'], change['branch']
+    if repo != project and repo not in skill_repositories():
+        raise ResultError(
+            f"the change is for {repo}, which is neither the project's repository ({project}) "
+            "nor one mason's or a pack's skills come from: mason opens it nowhere else"
+        )
+    PUSH(result.repo, change, repo)
     found = json.loads(
         gh(
             'pr',
@@ -744,6 +802,83 @@ def _pull_request(
         'pr', 'create', '--repo', repo, '--head', branch, '--title', result.meta['title'],
         '--body-file', str(body), *label, *(['--draft'] if draft else []),
     ).strip()  # fmt: skip
+
+
+def skill_repositories() -> set[str]:
+    """The GitHub repositories mason's and the installed packs' skills come from: where a skill
+    change may open a pull request."""
+    from . import version
+
+    urls = []
+    try:
+        urls.append(version.source_url())
+    except version.VersionError:
+        pass
+    for origin in packs.installed().origins.values():
+        try:
+            urls.append(version.pack_source(origin.read_text('direct_url.json'))[0])
+        except version.VersionError:
+            continue
+    found = set()
+    for url in urls:
+        if match := detect.GITHUB_REMOTE.match(url):
+            found.add(match.group(1))
+    return found
+
+
+def push_branch(
+    project: str, change: dict[str, Any], repo: str, run: Callable[..., Any] = subprocess.run
+) -> None:
+    """Push the change's commit (`head_sha`) to its branch in `repo`, as the project's identity
+    and over HTTPS (credentials.github_env), from whichever of the run's git directories, mason's
+    clone or the developer's checkout holds it. Never forced: a branch that has moved on is
+    refused, so a run never adds to someone's pull request."""
+    sha, branch = change['head_sha'], change['branch']
+    try:
+        env = credentials.github_env(project)
+        identity = credentials.load(project)
+    except credentials.CredentialError as exc:
+        raise ResultError(str(exc)) from exc
+    run_dir = paths.runs(project) / change['run']
+    places = (
+        sorted(d for d in run_dir.iterdir() if (d / '.git').exists()) if run_dir.is_dir() else []
+    )
+    places.append(paths.clone(project))
+    if isinstance(checkout := _settings_path(project), Path):
+        places.append(checkout)
+    for place in places:
+        found = run(
+            ['git', '-C', str(place), 'cat-file', '-e', f'{sha}^{{commit}}'],
+            capture_output=True, text=True, check=False,
+        )  # fmt: skip
+        if found.returncode == 0:
+            break
+    else:
+        raise ResultError(f'{sha}: no git directory of run {change["run"]} holds the commit')
+    pushed = run(
+        [
+            'git', '-C', str(place), 'push', '--quiet',
+            credentials.repo_url(repo, identity.host), f'{sha}:refs/heads/{branch}',
+        ],
+        capture_output=True, text=True, check=False, env=env,
+    )  # fmt: skip
+    if pushed.returncode != 0:
+        raise ResultError(f'git push of {branch} to {repo} failed: {pushed.stderr.strip()}')
+
+
+def _settings_path(project: str) -> Path | None:
+    """The developer's own checkout of the project (`[repo] path`), if its settings name one."""
+    from . import project as settings
+
+    try:
+        value = settings.settings(project).get('repo', {}).get('path')
+    except settings.ConfigError:
+        return None
+    return Path(value).expanduser() if isinstance(value, str) else None
+
+
+# How a pull request's branch is pushed: replaced in tests.
+PUSH = push_branch
 
 
 def remove(result: Result) -> str:

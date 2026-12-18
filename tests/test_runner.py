@@ -8,9 +8,11 @@ import unittest
 from datetime import UTC, datetime
 from pathlib import Path
 
-from artifacts import paths, runner, skills, workspace
+from artifacts import detect, paths, runner, skills, workspace
 
 from . import HOME, ROOT
+from .identity import give_all
+from .test_projects import github_stand_in
 
 STATE = Path('/state/o/app')
 SKILLS = Path('/data/mason')
@@ -59,10 +61,10 @@ class HeadlessCommandTests(unittest.TestCase):
         self.assertIn('Bash(make *)', allowed)
         self.assertIn('Bash(docker *)', allowed)
         denied = command[command.index('--disallowedTools') + 1 :]
-        self.assertIn('Bash(gh pr merge *)', denied)
-        # A session never handles credentials: those of the token it runs with, or the project's.
-        for refused in ('Bash(gh auth *)', 'Bash(gh secret *)', 'Bash(gh repo delete *)'):
+        # A session reaches GitHub only through mason: no gh, and no git that goes over the network.
+        for refused in ('Bash(gh *)', 'Bash(git push *)', 'Bash(git -C * fetch *)'):
             self.assertIn(refused, denied)
+        self.assertNotIn('Bash(gh *)', allowed)
 
     def test_skills_kept_for_mason_are_added(self) -> None:
         command = runner.command(Path('/work/app'), STATE, 'dependency-report', skills=SKILLS)
@@ -78,8 +80,22 @@ class HeadlessCommandTests(unittest.TestCase):
 
     def test_only_the_installed_mason_runs_python(self) -> None:
         command = runner.command(Path('/work/app'), STATE, 'dependency-upgrades')
-        self.assertIn('Bash(mason *)', command)
+        self.assertIn('Bash(mason run-start *)', command)
         self.assertFalse([tool for tool in command if tool.startswith('Bash(python')])
+
+    def test_a_session_runs_only_the_mason_commands_its_workflow_uses(self) -> None:
+        # Its pack's commands, and mason's own for a run: not another pack's, nor the person's
+        # (approving, publishing, starting runs, settings), nor any other.
+        mine = runner.command(Path('/work/app'), STATE, 'example-report')
+        self.assertIn('Bash(mason example-tally *)', mine)
+        self.assertIn('Bash(mason pr *)', mine)
+        for command in ('approve', 'dismiss', 'publish', 'run', 'run-due', 'project', 'skills'):
+            self.assertNotIn(f'Bash(mason {command} *)', mine)
+        self.assertNotIn('Bash(mason *)', mine)
+        self.assertNotIn('Bash(mason results publish *)', mine)
+        # A workflow no pack ships gets mason's own commands only.
+        other = runner.command(Path('/work/app'), STATE, 'dependency-upgrades')
+        self.assertNotIn('Bash(mason example-tally *)', other)
 
     def test_code_review_runs_nothing_from_the_pr(self) -> None:
         command = runner.command(Path('/work/app'), STATE, 'code-review', pr=7)
@@ -109,17 +125,56 @@ class InteractiveCommandTests(unittest.TestCase):
         self.assertNotIn('unattended', command[1])
         self.assertNotIn('-p', command)
         self.assertNotIn('--permission-mode', command)  # the person's own settings apply
-        self.assertEqual(command[2:], ['--add-dir', '/state/o/app', '--add-dir', '/data/mason'])
+        self.assertEqual(command[2:6], ['--add-dir', '/state/o/app', '--add-dir', '/data/mason'])
+        # The person's own settings apply, except that gh and git's network are refused.
+        self.assertEqual(command[6:], ['--disallowedTools', *runner.DENIED_TOOLS])
 
     def test_without_skills_kept_for_mason(self) -> None:
         command = runner.interactive_command(Path('/work/app'), STATE, 'dependency-report')
-        self.assertEqual(command[2:], ['--add-dir', '/state/o/app'])
+        self.assertEqual(command[2:4], ['--add-dir', '/state/o/app'])
 
 
 class EnvironmentTests(unittest.TestCase):
     def test_marked_unattended_without_pythonpath(self) -> None:
         env = runner.environment('timer', {'PATH': '/bin', 'PYTHONPATH': '/project'})
         self.assertEqual(env, {'PATH': '/bin', 'MASON_UNATTENDED': '1', 'MASON_TRIGGER': 'timer'})
+
+    def test_only_the_allowed_variables_reach_a_session(self) -> None:
+        base = {
+            'PATH': '/bin', 'HOME': '/home/me', 'LC_ALL': 'C', 'XDG_CONFIG_HOME': '/c',
+            'GH_TOKEN': 'mine', 'GITHUB_TOKEN': 'mine', 'SENTRY_AUTH_TOKEN': 'theirs',
+            'SSH_AUTH_SOCK': '/agent', 'AWS_SECRET_ACCESS_KEY': 'k', 'NODE_ENV': 'test',
+        }  # fmt: skip
+        env = runner.environment(
+            None, base, identity={'GIT_AUTHOR_NAME': 'bot'}, extra=('NODE_ENV',)
+        )
+        self.assertEqual(
+            env,
+            {
+                'PATH': '/bin', 'HOME': '/home/me', 'LC_ALL': 'C', 'XDG_CONFIG_HOME': '/c',
+                'NODE_ENV': 'test', 'GIT_AUTHOR_NAME': 'bot',
+            },
+        )  # fmt: skip
+
+    def test_configured_variables(self) -> None:
+        with tempfile.TemporaryDirectory() as home:
+            env = {'XDG_CONFIG_HOME': home}
+            self.assertEqual(runner.configured_variables(env), ())
+            config = paths.config_file(env)
+            config.parent.mkdir(parents=True)
+            config.write_text("[session]\nvariables = ['NODE_ENV', 'DJANGO_SETTINGS_MODULE']\n")
+            self.assertEqual(
+                runner.configured_variables(env), ('NODE_ENV', 'DJANGO_SETTINGS_MODULE')
+            )
+            for text, said in (
+                ("[session]\nvariables = ['GH_TOKEN']\n", 'GitHub'),
+                ("[session]\nvariables = 'NODE_ENV'\n", 'list'),
+                ('[session\n', 'config.toml'),
+            ):
+                with self.subTest(text=text):
+                    config.write_text(text)
+                    with self.assertRaisesRegex(runner.SessionError, said):
+                        runner.configured_variables(env)
 
     def test_drops_masons_own_virtualenv(self) -> None:
         env = runner.environment(
@@ -151,57 +206,115 @@ class EnvironmentTests(unittest.TestCase):
 
 
 class WorkspaceTests(unittest.TestCase):
+    """mason's clone, made and fetched with plain git, from a local stand-in for GitHub."""
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        self.calls: list[list[str]] = []
+        self.env = dict(os.environ, **github_stand_in(self.tmp, ('o/app', 'o/other')))
+        self.url = 'https://github.com/o/app.git'
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
 
-    def fake(self, fail: str | None = None):
-        def run(command, **kwargs):
-            self.calls.append(command)
-            if fail:
-                raise subprocess.CalledProcessError(1, command, stderr=fail)
-            if command[:3] == ['gh', 'repo', 'clone']:
-                (Path(command[4]) / '.git').mkdir(parents=True)
-            return subprocess.CompletedProcess(command, 0, '', '')
-
-        return run
-
     def test_clones_then_fetches(self) -> None:
         target = self.tmp / 'repos' / 'o' / 'app'
-        self.assertIn('cloned', workspace.ensure_clone('o/app', target, self.fake()))
-        self.assertEqual(self.calls[0][:4], ['gh', 'repo', 'clone', 'o/app'])
-        self.assertIn('fetched', workspace.ensure_clone('o/app', target, self.fake()))
-        self.assertEqual(self.calls[1][3:], ['fetch', '--prune', '--quiet', 'origin'])
+        said = workspace.ensure_clone('o/app', target, self.url, self.env)
+        self.assertIn('cloned o/app', said)
+        self.assertEqual(detect.repo_name(target), 'o/app')
+        self.assertIn('fetched', workspace.ensure_clone('o/app', target, self.url, self.env))
+
+    def test_a_pull_requests_head_is_fetched_for_the_session(self) -> None:
+        target = self.tmp / 'repos' / 'o' / 'app'
+        workspace.ensure_clone('o/app', target, self.url, self.env)
+        bare = self.tmp / 'remote' / 'o/app.git'
+        head = subprocess.run(
+            ['git', '-C', str(bare), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+            check=True,
+        ).stdout.strip()  # fmt: skip
+        subprocess.run(['git', '-C', str(bare), 'update-ref', 'refs/pull/7/head', head], check=True)
+        said = workspace.fetch_pr(target, self.url, 7, self.env)
+        self.assertIn('refs/mason/pr/7', said)
+        found = subprocess.run(
+            ['git', '-C', str(target), 'rev-parse', 'refs/mason/pr/7'], capture_output=True,
+            text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        self.assertEqual(found, head)
+        with self.assertRaisesRegex(workspace.WorkspaceError, 'fetch'):
+            workspace.fetch_pr(target, self.url, 8, self.env)
+
+    def test_a_checkout_gets_origins_branches_and_nothing_else(self) -> None:
+        checkout = self.tmp / 'checkout'
+        workspace.ensure_clone('o/app', checkout, self.url, self.env)
+        subprocess.run(
+            ['git', '-C', str(checkout), 'remote', 'set-url', 'origin', 'git@github.com:o/app.git'],
+            check=True,
+        )
+        bare = self.tmp / 'remote' / 'o/app.git'
+        head = subprocess.run(
+            ['git', '-C', str(bare), 'rev-parse', 'HEAD'], capture_output=True, text=True,
+            check=True,
+        ).stdout.strip()  # fmt: skip
+        subprocess.run(['git', '-C', str(bare), 'branch', 'later', head], check=True)
+        self.assertIn('fetched', workspace.fetch_checkout(checkout, self.url, self.env))
+        found = subprocess.run(
+            ['git', '-C', str(checkout), 'rev-parse', 'origin/later'], capture_output=True,
+            text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        self.assertEqual(found, head)
+        # The developer's remote is theirs: left as it was.
+        self.assertEqual(detect.repo_name(checkout), 'o/app')
+        url = subprocess.run(
+            ['git', '-C', str(checkout), 'config', 'remote.origin.url'], capture_output=True,
+            text=True, check=True,
+        ).stdout.strip()  # fmt: skip
+        self.assertEqual(url, 'git@github.com:o/app.git')
 
     def test_will_not_clone_over_something_else(self) -> None:
         target = self.tmp / 'busy'
         target.mkdir()
         (target / 'notes.txt').write_text('mine')
         with self.assertRaisesRegex(workspace.WorkspaceError, 'is not a clone'):
-            workspace.ensure_clone('o/app', target, self.fake())
-        self.assertEqual(self.calls, [])
+            workspace.ensure_clone('o/app', target, self.url, self.env)
+        # Nor fetch another repository into a clone, as one project's settings copied would.
+        other = self.tmp / 'other'
+        workspace.ensure_clone('o/other', other, 'https://github.com/o/other.git', self.env)
+        with self.assertRaisesRegex(workspace.WorkspaceError, 'is a clone of o/other'):
+            workspace.ensure_clone('o/app', other, self.url, self.env)
 
     def test_failures_are_reported(self) -> None:
-        with self.assertRaisesRegex(workspace.WorkspaceError, 'gh repo clone failed: not found'):
-            workspace.ensure_clone('o/app', self.tmp / 'x', self.fake(fail='not found'))
+        with self.assertRaisesRegex(workspace.WorkspaceError, 'git clone --quiet .* failed'):
+            workspace.ensure_clone(
+                'o/missing', self.tmp / 'x', 'https://github.com/o/missing.git',
+                dict(self.env, GIT_CONFIG_GLOBAL=str(self.tmp / 'none'), GIT_TERMINAL_PROMPT='0',
+                     GIT_ALLOW_PROTOCOL='file'),
+            )  # fmt: skip
 
 
 class RunCommandTests(unittest.TestCase):
     """`mason run`, through the command line, without starting an agent (--dry-run)."""
 
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.project = Path(self._tmp.name)
         git = ['git', '-C', str(self.project)]
         subprocess.run(['git', 'init', '-q', str(self.project)], check=True)
         subprocess.run([*git, 'remote', 'add', 'origin', 'git@github.com:o/app.git'], check=True)
+        # A run fetches the checkout first, from a stand-in for GitHub.
+        self._github = tempfile.TemporaryDirectory()
+        stand_in = github_stand_in(Path(self._github.name))
+        saved = {k: os.environ.get(k) for k in stand_in}
+        os.environ.update(stand_in)
+        for key, value in saved.items():
+            self.addCleanup(
+                os.environ.__setitem__ if value is not None else os.environ.pop, key,
+                *((value,) if value is not None else (None,)),
+            )  # fmt: skip
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
+        self._github.cleanup()
         shutil.rmtree(paths.data_home(), ignore_errors=True)
 
     def test_a_run_waits_for_its_pack_to_reach_its_service(self) -> None:
@@ -296,6 +409,7 @@ class SkillsCommandTests(unittest.TestCase):
     """`mason skills`, with a fake `npx` that records how it was called."""
 
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         bin_dir = Path(self._tmp.name)
         self.record = bin_dir / 'calls'

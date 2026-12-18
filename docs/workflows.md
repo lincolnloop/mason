@@ -22,8 +22,8 @@ A workflow is a skill that declares itself to mason (§2). Every workflow has th
    mason has produced.
 2. **Finding and changing are separate workflows.** A findings workflow (an assessment, a
    triage, a review, a report, a retrospective) says what it found and changes nothing. A change
-   workflow acts on findings in another workflow's stored result: it commits on a branch, pushes
-   it, and keeps the change, which mason publishes as a pull request.
+   workflow acts on findings in another workflow's stored result: it commits on a branch and
+   keeps the change, which mason pushes and publishes as a pull request.
 3. **A change workflow acts only on findings that an independent measure says are safe, or that
    a person approved, one by one** (§10). The dependency upgrades have such a measure: the
    version numbers tell an easy upgrade from a major one, and the validator holds the assessment
@@ -104,7 +104,7 @@ choices = ['none', 'suggestions', 'all']
 - **A workflow that keeps a result declares `publish`,** of type `targets` (§8), or its skill is
   refused. The format and the targets are explained once, in `packs.md` §7.1.
 - **The engine keeps only its own sections** (`workflows`, `skills`, `project`, `repo`, `limits`,
-  `verify`, `grants`, `categories`, `credentials`, `schedule`) and one detector,
+  `verify`, `grants`, `categories`, `schedule`) and one detector,
   `conventions`. A setting the repository can tell names a detector: the engine's, or a pack's,
   `<pack>.<name>` (`packs.md` §7.2), rather than shipping code.
 - **A section for no installed workflow is noted, not an error,** so uninstalling a workflow
@@ -155,8 +155,14 @@ skill. That is the developer's choice.
 A skill's `mason-tools` is a request. For an unattended run the engine allows:
 
 ```
-base tools + Bash(mason *) + (requested, if trusted or granted) + --allow − DENIED_TOOLS
+base tools + its mason commands + (requested, if trusted or granted) + --allow − DENIED_TOOLS
 ```
+
+- **Its mason commands are the ones a run of it uses** (`runner.mason_tools`): mason's own for a
+  run (`runner.SESSION_COMMANDS`: settings, lock, run record, findings, the store, keeping its
+  result, the schemas, `mason pr`), and the commands of the pack that ships the workflow. Not
+  another pack's, nor the person's: approving, dismissing, publishing by hand, starting runs,
+  settings. A skill that needs something else needs a command in its own pack.
 
 - **An installed skill is trusted with what it requests.** Installing it, with
   `mason skills install` or `--global`, was the developer's decision, made once for every
@@ -174,8 +180,9 @@ base tools + Bash(mason *) + (requested, if trusted or granted) + --allow − DE
   never widens its permissions silently.
 - **A grant names tools, not versions.** A mapped skill that starts asking for a new tool is
   refused until that tool is granted.
-- **`DENIED_TOOLS` can't be overridden.** A grant can't allow merging, approving or requesting
-  changes on a PR, or force-pushing: they stay in `--disallowedTools`, which wins.
+- **`DENIED_TOOLS` can't be overridden.** A grant can't allow `gh` or git's network commands
+  (`push`, `fetch`, `pull`, `clone`, `ls-remote`): they stay in `--disallowedTools`, which wins,
+  in interactive runs too. A session reaches GitHub only through mason (`security.md`).
 - `--allow` on the command line adds a tool for one run.
 
 Interactive runs are different: the person approves actions under their own permission settings.
@@ -186,9 +193,10 @@ Adding a workflow is choosing a row of the table in §12: what it finds or chang
 result holds, and where that is published by default. A change workflow also says what it acts
 on, and how those findings are approved.
 
-- **With mason's generic commands only.** Most new workflows need only `gh` and commands that
-  aren't tied to one workflow: `config`, `lock`, the run record, `validate`, `keep`,
-  `render-change`, `results get`, `findings`. Such a workflow is just a
+- **With mason's generic commands only.** Most new workflows need only commands that aren't
+  tied to one workflow: `config`, `lock`, the run record, `gh` (reading GitHub), `pr` (commenting
+  on or closing mason's own pull requests), `validate`, `keep`, `render-change`, `results get`,
+  `findings`. Such a workflow is just a
   SKILL.md with `mason-task` in its metadata (and `settings.toml` if it keeps a result),
   installed from any source:
 
@@ -434,7 +442,7 @@ length is its target's limit, so a result too long for an issue is still kept, a
 | `file:<directory>` | Writes the body as a Markdown file in the directory; a later publish replaces it. |
 | `pdf:<directory>` | The same, as a PDF, converted from GitHub-flavoured Markdown by `pandoc` (which needs a PDF engine of its own). `mason doctor --project` checks for it when a workflow has a `pdf:` target. |
 | `review` | Posts a code review on its pull request, from the API payload the run rendered (`payload.json`), once: a later review of the PR is a new result. A review is kept with the diff it was checked against, which keeping it needs to validate it. |
-| `pull-request` | Opens the pull request for the branch a change names, in the repository it names, or replaces the body of the one already open from that branch. It never pushes: the run did. A change with a check that ran nowhere is opened as a draft. Only a project's own pull requests get the `automation` label. |
+| `pull-request` | Pushes the commit a change names (`head_sha`, from the run's git directories) to its branch, as the project's identity and never forced, then opens the pull request for it, or replaces the body of the one already open from that branch. The repository is the project's, or one that mason's or a pack's skills come from: no other. A change with a check that ran nowhere is opened as a draft. Only a project's own pull requests get the `automation` label. |
 
 ### 8.2 When
 

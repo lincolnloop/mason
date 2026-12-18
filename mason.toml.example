@@ -13,7 +13,7 @@
 
 # The version of this file's format. Required: a later mason that changes the format refuses an
 # older file and says how to update it, rather than misreading it.
-version = 1
+version = 2
 
 [workflows]
 # The workflows you run on this project; `mason run` refuses any other. Leave it out to allow
@@ -30,15 +30,6 @@ code-review = '~/Work/example-org-skills/code-review'
 # skill is trusted with what it asks for; a mapped one gets only what is granted here, and its
 # runs are refused until every tool it asks for is. Merging and force-pushing are never allowed.
 code-review = ['Bash(make *)']
-
-[credentials]
-# Who this project's work runs as on GitHub (or set it for every project in the group, in
-# ~/.config/mason/groups/<group>.toml). The settings name where a secret is, never the secret:
-# 'gh:<account>' (a gh login), 'cmd:<command that prints it>' or 'env:<VARIABLE>'. Every other
-# service's secrets are its pack's, named in that pack's settings.
-github = 'gh:example-org-bot'
-git_name = 'mason (example-org)'
-git_email = 'mason@example-org.example'
 
 [project]
 # Written by `mason project archive`, and removed by `--undo`: an archived project runs nothing.

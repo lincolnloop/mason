@@ -1,9 +1,9 @@
 ---
 name: skill-changes
 description: 'This skill should be used when asked to "run the skill changes", "propose the approved skill changes", "make the skill change I approved" or "open the retrospective''s skill PR" for a project, interactively or unattended (from a scheduler or another agent). It takes the skill_change findings a person approved, one by one, from the project''s retrospectives, kept in mason, makes exactly the changes they describe in a clone of the repository the skills come from (a pack''s, or mason''s), runs its checks, and keeps the change for mason to open as a pull request there. It never changes anything nobody approved.'
-version: 1.1.1
+version: 1.2.0
 metadata:
-  mason-requires: '>=0.10,<2'
+  mason-requires: '>=0.11,<2'
   mason-task: 'Run the skill changes for this project'
   mason-schedule: 'daily 09:00'
   mason-kind: 'check'
@@ -47,7 +47,7 @@ one.
 | Action | Level |
 |---|---|
 | Read the approved findings, and the skills' repository | Unattended |
-| Change the skills the approved findings name, run the repository's checks, push the branch there | Unattended, for approved findings: the PR is a proposal |
+| Change the skills the approved findings name, run the repository's checks, commit to a branch there | Unattended, for approved findings: the PR is a proposal |
 | Leave the change for mason to keep and publish as the PR | Unattended |
 | Change anything an approved finding doesn't describe | Never |
 | Change the project, or merge anything | Never |
@@ -77,7 +77,7 @@ lessons, so a reviewer can read them against one report. Write each to
 ## Step 3: Make the changes
 
 1. Clone the repository the retrospective's skills come from, at its default branch:
-   `mason source $RUN/hub --workflow <the retrospective>`. It prints the repository's `url`, and
+   `mason source $RUN/hub --workflow <the retrospective> --project <project>`. It prints the repository's `url`, and
    `path`, the pack's directory in it (`.` for mason's own skills). If it refuses (the pack was
    installed from somewhere a change can't go), say so, and end the run `failed`: the approved
    findings stay approved until a run can act on them.
@@ -87,13 +87,14 @@ lessons, so a reviewer can read them against one report. Write each to
 4. Run the repository's checks there, as its `AGENTS.md` (or README) gives them: its tests and
    its linters. They must pass. If a change can't be made so they do, leave it out, and say why
    in the report.
-5. Commit, one commit per finding, saying why. Push: `git -C $RUN/hub push -u origin HEAD`.
+5. Commit, one commit per finding, saying why. Don't push: mason pushes the branch when it opens
+   the pull request.
 
 ## Step 4: Keep the change, and open the pull request
 
 Write `$RUN/change.json` (`change/2`):
 - `project` is the skills' repository (`owner/name`, from the `url`); `run` is the run's id;
-  `branch` is the branch you pushed, and `head_sha` its commit;
+  `branch` is the branch you committed to, and `head_sha` its last commit;
 - `findings` are the ids of the findings made;
 - `success_signal` is `manual`, describing what the next retrospective should no longer show,
   with `check_after_days` from `check_after_days`.

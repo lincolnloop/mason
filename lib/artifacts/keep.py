@@ -32,7 +32,7 @@ SCHEMA = 'result/1'
 MANIFEST = 'result.json'
 KEPT = 'result.kept.json'
 FIELDS = ('schema', 'key', 'title', 'files')
-OPTIONAL = ('body', 'comment', 'category')
+OPTIONAL = ('body', 'comment', 'category', 'continues')
 # As `results.KEY`: a result's key names its directory. (results imports the validators, so this
 # module, which is one, doesn't import results at load time.)
 KEY = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]*$')
@@ -60,6 +60,11 @@ def validate(manifest: Any) -> list[str]:
             pattern_hint='lowercase letters, digits and -',
         )  # fmt: skip
     checker.string(manifest.get('key'), '$.key', pattern=KEY, pattern_hint='letters, digits, . _ -')
+    if 'continues' in manifest:
+        checker.string(
+            manifest['continues'], '$.continues', pattern=KEY,
+            pattern_hint='the key of an earlier result of the workflow',
+        )  # fmt: skip
     checker.array(
         manifest.get('files'),
         '$.files',
@@ -166,7 +171,7 @@ def keep(
         try:
             path = results.save(
                 run_dir / 'run.json', manifest['key'], data, body, manifest['title'], env, now,
-                comment, manifest.get('category'),
+                comment, manifest.get('category'), manifest.get('continues'),
             )  # fmt: skip
         except results.ResultError as exc:
             raise KeepError(str(exc)) from exc

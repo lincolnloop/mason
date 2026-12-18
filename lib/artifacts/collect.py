@@ -1,7 +1,8 @@
 """Read GitHub for what the retrospectives and the inbox need: a workflow's pull requests, and the
 fingerprints of findings already in open automation pull requests and issues.
 
-GitHub is read through `gh`, so it uses whatever login `gh` has.
+GitHub is read through `gh`, as the project this command acts for: its group's identity
+(credentials.github_env), never whatever login `gh` last used.
 """
 
 import json
@@ -9,7 +10,7 @@ import subprocess
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from . import posts
+from . import credentials, posts
 
 PR_FIELDS = (
     'number,title,url,state,isDraft,createdAt,mergedAt,closedAt,headRefName,headRefOid,'
@@ -22,7 +23,13 @@ class CollectError(Exception):
 
 
 def gh(*args: str) -> str:
-    result = subprocess.run(['gh', *args], capture_output=True, text=True)
+    """Run gh as the project this command acts for (credentials.github_env), and return what
+    it printed. Refused (CollectError) when it fails, or the project has no identity."""
+    try:
+        env = credentials.github_env()
+    except credentials.CredentialError as exc:
+        raise CollectError(str(exc)) from exc
+    result = subprocess.run(['gh', *args], capture_output=True, text=True, env=env)
     if result.returncode != 0:
         raise CollectError(f'gh {" ".join(args[:2])} failed: {result.stderr.strip()}')
     return result.stdout

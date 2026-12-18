@@ -15,7 +15,7 @@ Every value a skill reads comes from, in order:
 So a skill can run in a new repository straight away, and the file is added once a value needs
 to differ. Within the file every key is checked and unknown keys are errors, so a typo can't
 silently fall back to a detected value. A value that is required but can't be worked out is an
-error naming the key to set. The file states the version of its format (`version = 1`), so a
+error naming the key to set. The file states the version of its format (`version = 2`), so a
 format change can refuse an old file with instructions rather than misread it.
 """
 
@@ -28,13 +28,22 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-from . import credentials, detect, packs, paths, schedules, secrets, skills, targets
+from . import detect, packs, paths, schedules, secrets, skills, targets
 from .checker import REPO_PATTERN, Checker
 
 # The format this version of mason reads. Bump it, and say how to update in UPGRADE_HINTS, when a
 # change would make an existing file mean something different.
-CONFIG_VERSION = 1
-UPGRADE_HINTS: dict[int, str] = {}
+CONFIG_VERSION = 2
+# The schedules file's own format, which only mason writes: apart, so a change to the settings
+# file's leaves every schedule as it was.
+SCHEDULES_VERSION = 1
+UPGRADE_HINTS: dict[int, str] = {
+    1: (
+        "Version 2 takes a project's GitHub identity from its group: move [credentials] to "
+        "~/.config/mason/groups/<group>.toml, and name every secret 'cmd:<command that prints "
+        "it>' (env: is no longer read). docs/security.md says why."
+    ),
+}
 EXAMPLE = 'mason.toml.example in the mason repository'
 
 # The sections the engine itself reads: section -> {key: (kind, required)}; kind is 'str',
@@ -142,6 +151,42 @@ def named(directory: Path, env: Mapping[str, str] | None = None) -> str | None:
             'checkout in the one it belongs to, or name the project with --project'
         )
     return claims[0] if claims else origin
+
+
+def consistency(
+    name: str, checkout: Path | None = None, env: Mapping[str, str] | None = None
+) -> list[str]:
+    """What would make a project act on the wrong repository, most likely after a settings file
+    was copied from another project: another project naming the same repository, or a checkout
+    (the one given, its `[repo] path`, or mason's clone) whose origin is another repository.
+    Empty when nothing disagrees."""
+    repo = repo_of(name, env)
+    problems = []
+    others = [
+        other
+        for other, config in _settings_files(env)
+        if other != name and str(config.get('repo', {}).get('name', other)).lower() == repo.lower()
+    ]
+    if others:
+        problems.append(
+            f'{repo} is also the repository of {", ".join(others)}: a repository belongs to one '
+            'project, so one of their settings files was copied and not changed'
+        )
+    places = [checkout] if checkout is not None else []
+    path = settings(name, env).get('repo', {}).get('path')
+    if isinstance(path, str):
+        places.append(Path(path).expanduser())
+    places.append(paths.clone(name, env))
+    for place in places:
+        if not (place / '.git').exists():
+            continue
+        origin = detect.repo_name(place)
+        if origin is not None and origin.lower() != repo.lower():
+            problems.append(
+                f'{place} is a checkout of {origin}, but {name} is {repo} ([repo] name in '
+                f'{paths.settings(name, env)})'
+            )
+    return problems
 
 
 def repo_of(name: str, env: Mapping[str, str] | None = None) -> str:
@@ -292,7 +337,7 @@ def resolve(project: Path, env: Mapping[str, str] | None = None) -> Resolved:
                 resolved.sources[(section, key)] = 'default'
         if values or section in file_config:
             resolved.config[section] = values
-    known = {'skills', 'grants', 'schedule', 'credentials', 'categories'}
+    known = {'skills', 'grants', 'schedule', 'categories'}
     for section in sorted(set(file_config) - set(sections) - known):
         resolved.notes.append(f'[{section}] is for no installed workflow, so it is not read')
     resolved.notes += detection_notes
@@ -356,10 +401,12 @@ def check(
                         checker.error(f'{where}.since', 'must be a date, e.g. 2026-11-25')
             else:
                 _check_schedule(checker, value, where)
-    # Where the project's credentials come from (credentials.py).
+    # Who a project acts as is its group's (credentials.py), so a copied file carries none.
     if 'credentials' in config:
-        for problem in credentials.check(config['credentials']):
-            checker.error('$.credentials', problem)
+        checker.error(
+            '$.credentials',
+            "is the group's, not the project's: move it to ~/.config/mason/groups/<group>.toml",
+        )
     # workflow name -> the tools its mapped skill may use unattended.
     granted = config.get('grants')
     if 'grants' in config and checker.object(granted, '$.grants', (), tuple(granted or ())):
@@ -551,9 +598,9 @@ def schedules_file(repo: str, env: Mapping[str, str] | None = None) -> dict[str,
         data = tomllib.loads(path.read_text(encoding='utf-8'))
     except (OSError, tomllib.TOMLDecodeError) as exc:
         raise ConfigError(f'{path}: is not valid TOML: {exc}') from exc
-    if data.get('version') != CONFIG_VERSION:
+    if data.get('version') != SCHEDULES_VERSION:
         raise ConfigError(
-            f'{path}: has version {data.get("version")!r}; this mason reads {CONFIG_VERSION}'
+            f'{path}: has version {data.get("version")!r}; this mason reads {SCHEDULES_VERSION}'
         )
     checker = Checker()
     for workflow, value in data.items():
@@ -631,7 +678,7 @@ def set_schedule(
     schedule = schedules.parse(text)
     found = schedules_file(repo, env)
     found[workflow] = {'every': str(schedule), 'since': today}
-    lines = [SCHEDULES_HEADER + f'version = {CONFIG_VERSION}']
+    lines = [SCHEDULES_HEADER + f'version = {SCHEDULES_VERSION}']
     for name in sorted(found):
         entry = found[name]
         lines += ['', f'[{json.dumps(name)}]', f'every = {json.dumps(entry["every"])}']

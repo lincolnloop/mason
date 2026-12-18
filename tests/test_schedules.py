@@ -156,7 +156,7 @@ class Clean(unittest.TestCase):
     def settings(self, text: str = '') -> Path:
         path = paths.settings(REPO)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f'version = 1\n{text}')
+        path.write_text(f'version = 2\n{text}')
         return path
 
     def kept_since_the_start(self) -> None:

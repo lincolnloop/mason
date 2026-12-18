@@ -21,6 +21,7 @@
   "RUN_ID_PATTERN",
   "Refused",
   "ResultError",
+  "SESSION_COMMANDS",
   "SHA_PATTERN",
   "SecretError",
   "StoredResult",
@@ -149,9 +150,18 @@
    "remove <name>",
    "sync"
   ],
+  "pr": [
+   "close --comment",
+   "close --project",
+   "close <number>",
+   "comment --body-file",
+   "comment --project",
+   "comment <number>"
+  ],
   "project": [
    "add --as",
    "add --dry-run",
+   "add --identity",
    "add --workflow",
    "add --yes",
    "add <repo>",
@@ -265,6 +275,7 @@
    "<workflow>"
   ],
   "source": [
+   "--project",
    "--workflow",
    "<directory>"
   ],

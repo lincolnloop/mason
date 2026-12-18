@@ -34,6 +34,22 @@ class FileCheckTests(unittest.TestCase):
     def test_example_is_complete(self) -> None:
         self.assertEqual(project.check(example(), tuple(project.SECTIONS)), [])
 
+    def test_the_group_example_is_read_as_written(self) -> None:
+        from artifacts import credentials, paths
+
+        path = paths.group_settings('example-org')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((ROOT / 'group.toml.example').read_text(encoding='utf-8'))
+        self.addCleanup(path.unlink)
+        credentials.forget()
+        identity = credentials.load('example-org/app')
+        self.assertEqual(
+            (identity.github, identity.git_name), ('gh:example-org-bot', 'mason (example-org)')
+        )
+        self.assertEqual(
+            credentials.publish_folder('example-org'), Path('~/Reports/example-org').expanduser()
+        )
+
     def test_every_section_is_optional_in_the_file(self) -> None:
         self.assertEqual(project.check({}), [])
         self.assertEqual(project.check({'limits': {'open_agent_prs': 5}}), [])
@@ -47,8 +63,11 @@ class FileCheckTests(unittest.TestCase):
 
     def test_a_secret_setting_names_where_it_is(self) -> None:
         sections = {'acme': skills.parse_settings("[token]\ntype = 'secret'\n")}
-        for good in ('cmd:secret-tool lookup service acme', 'env:ACME_TOKEN'):
-            self.assertEqual(project.check({'acme': {'token': good}}, (), sections), [])
+        good = 'cmd:secret-tool lookup service acme'
+        self.assertEqual(project.check({'acme': {'token': good}}, (), sections), [])
+        # A variable is in every session's reach, so it never holds a secret mason hands on.
+        (error,) = project.check({'acme': {'token': 'env:ACME_TOKEN'}}, (), sections)
+        self.assertIn('env: is no longer read', error)
         pasted = 'ghp_s3cr3tPastedWhereItsReferenceBelongs'
         errors = project.check({'acme': {'token': pasted}}, (), sections)
         self.assertEqual(len(errors), 1)
@@ -165,7 +184,7 @@ class ResolveTests(unittest.TestCase):
 
     def test_file_wins_key_by_key(self) -> None:
         self.settings(
-            'version = 1\n[limits]\nopen_agent_prs = 1\n\n[example-report]\nreadmes = []\n',
+            'version = 2\n[limits]\nopen_agent_prs = 1\n\n[example-report]\nreadmes = []\n',
         )
         resolved = project.resolve(self.repo)
         self.assertEqual(resolved.config['limits'], {'open_agent_prs': 1, 'stale_after_days': 14})
@@ -175,7 +194,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(resolved.config['example-report']['readmes'], [])
 
     def test_a_bad_file_is_still_an_error(self) -> None:
-        self.settings('version = 1\n[limits]\nopen_agnet_prs = 1\n')
+        self.settings('version = 2\n[limits]\nopen_agnet_prs = 1\n')
         with self.assertRaisesRegex(project.ConfigError, 'open_agnet_prs: is not a known field'):
             project.resolve(self.repo)
 
@@ -200,7 +219,7 @@ class ResolveTests(unittest.TestCase):
             project.load(self.repo, 'dependency-upgrades')
 
     def test_toml_is_a_valid_starting_file(self) -> None:
-        self.settings('version = 1\n[limits]\nopen_agent_prs = 1\n')
+        self.settings('version = 2\n[limits]\nopen_agent_prs = 1\n')
         text = project.to_toml(project.resolve(self.repo))
         self.assertIn('# stale_after_days = 14', text)
         parsed = tomllib.loads(text)
@@ -217,17 +236,21 @@ class ResolveTests(unittest.TestCase):
 
     def test_a_file_without_a_version_is_refused(self) -> None:
         self.settings('[limits]\nopen_agent_prs = 1\n')
-        with self.assertRaisesRegex(project.ConfigError, 'has no `version`.*Set `version = 1`'):
+        with self.assertRaisesRegex(project.ConfigError, 'has no `version`.*Set `version = 2`'):
             project.resolve(self.repo)
 
     def test_an_unknown_version_is_refused(self) -> None:
-        for value in ('2', "'1'", '0'):
+        for value in ('3', "'2'", '0'):
             self.settings(f'version = {value}\n')
-            with self.assertRaisesRegex(project.ConfigError, 'this mason reads version 1'):
+            with self.assertRaisesRegex(project.ConfigError, 'this mason reads version 2'):
                 project.resolve(self.repo)
+        # Version 1 kept [credentials] in the project's file: the upgrade says where it goes now.
+        self.settings('version = 1\n')
+        with self.assertRaisesRegex(project.ConfigError, 'groups/<group>.toml'):
+            project.resolve(self.repo)
 
     def test_settings_are_the_developers_not_the_projects(self) -> None:
-        path = self.settings('version = 1\n[limits]\nopen_agent_prs = 2\n')
+        path = self.settings('version = 2\n[limits]\nopen_agent_prs = 2\n')
         self.assertEqual(path, paths.config_home() / 'projects' / 'owner' / 'repo.toml')
         resolved = project.resolve(self.repo)
         self.assertEqual(resolved.config['limits']['open_agent_prs'], 2)
@@ -235,7 +258,7 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(resolved.notes, [])
 
     def test_nothing_in_the_project_is_read_as_settings(self) -> None:
-        self.write('mason.toml', 'version = 1\n[limits]\nopen_agent_prs = 2\n')
+        self.write('mason.toml', 'version = 2\n[limits]\nopen_agent_prs = 2\n')
         self.write('.agents/automation.toml', 'nonsense')
         resolved = project.resolve(self.repo)
         self.assertFalse(resolved.file_exists)
@@ -243,12 +266,12 @@ class ResolveTests(unittest.TestCase):
         self.assertEqual(resolved.notes, [])
 
     def test_settings_follow_the_repository_not_the_checkout(self) -> None:
-        self.settings('version = 1\n[limits]\nopen_agent_prs = 2\n')
+        self.settings('version = 2\n[limits]\nopen_agent_prs = 2\n')
         self.git('remote', 'set-url', 'origin', 'git@github.com:owner/other.git')
         self.assertFalse(project.resolve(self.repo).file_exists)
 
     def test_a_section_for_no_installed_workflow_is_noted(self) -> None:
-        self.settings('version = 1\n[billing-reconcile]\nperiod = 3\n')
+        self.settings('version = 2\n[billing-reconcile]\nperiod = 3\n')
         resolved = project.resolve(self.repo)
         self.assertIn(
             '[billing-reconcile] is for no installed workflow, so it is not read', resolved.notes

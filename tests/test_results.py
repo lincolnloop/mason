@@ -11,6 +11,7 @@ from artifacts import paths, project, results
 
 from . import ROOT
 from .fixtures import FINDING, RUN, FakeGh, make
+from .identity import give_all
 
 REPO = RUN['project']
 T1 = datetime(2026, 11, 1, 9, 0, tzinfo=UTC)
@@ -19,6 +20,7 @@ T2 = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
 
 class Clean(unittest.TestCase):
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
 
@@ -217,6 +219,94 @@ class IssueTests(Clean):
         self.assertEqual(len(gh.calls), 1)
 
 
+class ContinuedTests(Clean):
+    """A result that carries on from an earlier one closes the earlier one's issue, through
+    mason: the agent names the result, and never closes an issue itself."""
+
+    def saved(self, key: str, run_id: str, continues: str | None = None) -> results.Result:
+        run_dir = self.run_dir(run_id)
+        results.save(
+            run_dir / 'run.json', key, [], run_dir / 'body.md', f'Assessment {key}',
+            continues=continues,
+        )  # fmt: skip
+        return results.load(REPO, 'dependency-upgrades', key)
+
+    def test_the_earlier_issue_is_closed_pointing_at_the_new_one(self) -> None:
+        earlier = self.saved('2026-10', '20261101-090000-dependency-upgrades')
+        results.publish(earlier, 'issue', FakeIssues())  # issues/5
+        later = self.saved('2026-11', '20261201-090000-dependency-upgrades', continues='2026-10')
+        self.assertEqual(later.meta['continues'], '2026-10')
+
+        class Gh(FakeIssues):
+            def __call__(self, *args: str) -> str:
+                if args[:2] == ('issue', 'view'):
+                    self.calls.append(list(args))
+                    return '{"state": "OPEN"}'
+                if args[:2] == ('issue', 'create'):
+                    self.calls.append(list(args))
+                    return 'https://github.com/example/project/issues/6\n'
+                return super().__call__(*args)
+
+        gh = Gh()
+        self.assertEqual(
+            results.publish(later, 'issue', gh), 'https://github.com/example/project/issues/6'
+        )
+        close = [c for c in gh.calls if c[:2] == ['issue', 'close']]
+        self.assertEqual(
+            close,
+            [[
+                'issue', 'close', 'https://github.com/example/project/issues/5', '--comment',
+                'Continued in https://github.com/example/project/issues/6.',
+            ]],
+        )  # fmt: skip
+
+    def test_a_pack_reads_where_a_result_went_from_the_store(self) -> None:
+        from artifacts import api
+
+        earlier = self.saved('2026-10', '20261101-090000-dependency-upgrades')
+        self.assertEqual(
+            api.stored_result(REPO, 'dependency-upgrades', '2026-10').published_to('issue'), []
+        )
+        results.publish(earlier, 'issue', FakeIssues())
+        stored = api.stored_result(REPO, 'dependency-upgrades', '2026-10')
+        self.assertEqual(
+            stored.published_to('issue'), ['https://github.com/example/project/issues/5']
+        )
+        self.assertEqual(stored.published_to('discussion'), [])
+
+    def test_nothing_is_closed_that_mason_did_not_open_or_is_closed(self) -> None:
+        later = self.saved(
+            '2026-11', '20261201-090000-dependency-upgrades', continues='2026-09'
+        )  # never kept
+        gh = FakeIssues()
+        results.publish(later, 'issue', gh)
+        self.assertFalse([c for c in gh.calls if c[:2] == ['issue', 'close']])
+
+    def test_a_bad_key_is_refused(self) -> None:
+        for minute, bad in enumerate(('2026-11', '../x', '')):
+            run_id = f'20261201-0{minute}0000-dependency-upgrades'
+            with self.subTest(bad=bad), self.assertRaisesRegex(results.ResultError, 'continues'):
+                self.saved('2026-11', run_id, continues=bad)
+
+
+class FolderTests(Clean):
+    """file: and pdf: targets publish under the group's folder, and nowhere else."""
+
+    def test_relative_and_absolute(self) -> None:
+        from .identity import give
+
+        give('example', extra=f"[publish]\nfolder = '{self.tmp}'\n")
+        self.assertEqual(results.folder_of(REPO, 'reports'), self.tmp / 'reports')
+        self.assertEqual(results.folder_of(REPO, str(self.tmp / 'a')), self.tmp / 'a')
+        for outside in ('/etc', '../elsewhere', str(self.tmp.parent)):
+            with self.subTest(outside=outside):
+                with self.assertRaisesRegex(results.ResultError, 'outside group example'):
+                    results.folder_of(REPO, outside)
+        give('example')
+        with self.assertRaisesRegex(results.ResultError, 'set \\[publish\\] folder'):
+            results.folder_of(REPO, 'reports')
+
+
 class GetTests(Clean):
     """How one workflow reads another's result (docs/workflows.md §7.3)."""
 
@@ -268,7 +358,7 @@ class CliTests(Clean):
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True)
         folder = self.tmp / 'reports'
-        settings.write_text(f"version = 1\n[dependency-report]\npublish = ['file:{folder}']\n")
+        settings.write_text(f"version = 2\n[dependency-report]\npublish = ['file:{folder}']\n")
         self.assertEqual(project.value(REPO, 'dependency-report', 'publish'), [f'file:{folder}'])
         self.assertEqual(project.value(REPO, 'dependency-report', 'category'), 'Dependency reports')
         result = self.mason(
@@ -358,7 +448,7 @@ class CliTests(Clean):
         results.save(run_dir / 'run.json', '2026-10', [], run_dir / 'body.md', 'T')
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True)
-        settings.write_text('version = 1\n[dependency-upgrades]\npublish = []\n')
+        settings.write_text('version = 2\n[dependency-upgrades]\npublish = []\n')
         # An empty `publish`: nothing is published.
         result = self.mason('publish', 'dependency-upgrades/2026-10', '--project', REPO)
         self.assertIn('kept, not published', result.stdout)

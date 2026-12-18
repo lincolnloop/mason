@@ -10,7 +10,6 @@ import json
 import os
 import re
 import socket
-import subprocess
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -151,15 +150,10 @@ def start(
 
 
 def github_login() -> str | None:
-    try:
-        result = subprocess.run(
-            ['gh', 'api', 'user', '--jq', '.login'], capture_output=True, text=True, timeout=30
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    if result.returncode != 0:
-        return None
-    return result.stdout.strip() or None
+    """The GitHub login the project this command acts for works as (credentials.py), or None."""
+    from . import credentials
+
+    return credentials.login()
 
 
 def end(run_dir: Path, outcome: str, now: datetime | None = None) -> dict[str, Any]:

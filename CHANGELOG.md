@@ -3,9 +3,54 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
-## Unreleased
+## Unreleased (0.11.0)
 
-Bug fixes towards 1.0.
+mason has a security model now, set out in `docs/security.md`: what mason guarantees, and what
+the environment it runs in must provide. A session no longer reaches GitHub itself: mason fetches
+before a run, pushes and publishes after it, and acts only as the identity of the project's
+group. This replaces 0.10's contract, which nobody depends on yet: install the packs and their
+skills from mason-packs' v0.11.0, which need `>=0.11,<2`.
+
+To upgrade, for each group of projects, write `~/.config/mason/groups/<group>.toml`
+(`group.toml.example`) naming its GitHub identity, and its folder if it publishes `file:` or
+`pdf:`; remove `[credentials]` from every project's settings and set `version = 2`; change every
+`env:` secret to `cmd:`; then run `mason doctor --project <group>/<name>` for each project.
+
+- **Changed:** a project acts on GitHub as its group's identity, named once in the group's
+  settings (`[credentials] github`, `gh:<account>` or `cmd:<command>`), never as whichever `gh`
+  account is active. A project whose group names none doesn't run, and a project's own settings
+  can't name one (settings `version = 2`). `mason project add --identity` names it for a new
+  group.
+- **Changed:** a session gets an allowed list of environment variables, the commit identity, and
+  no GitHub token or SSH agent. `[session] variables` in `config.toml` adds variables; a GitHub
+  token or `SSH_AUTH_SOCK` is refused there.
+- **Changed:** `gh` and git's network commands are refused in every session, interactive too.
+  mason fetches the project (mason's clone, or a checkout's `origin/*` refs) and a pull request's
+  head (`refs/mason/pr/<N>`) before a run, and pushes a change's branch when it publishes the
+  pull request, over HTTPS as the project's identity, never forced. It opens pull requests only
+  in the project's repository or one that mason's or a pack's skills come from.
+- **Added:** `mason pr comment|close`, for pull requests mason opened. A session reads GitHub
+  only through its pack's commands: mason has no general command for it.
+- **Changed:** an unattended session may run only its own pack's commands and mason's commands
+  for a run (`api.SESSION_COMMANDS`), not `mason *`: no other pack's, and none of the person's,
+  such as `approve` or `publish`.
+- **Changed:** mason checks the `automation` label before a run of a workflow that publishes an
+  issue or a pull request, so a skill needn't.
+- **Added:** `StoredResult.published_to(target)`: where mason published a result, so a pack reads
+  where its earlier results went from the store rather than by searching GitHub.
+- **Added:** a result's `continues` names the earlier result it carries on from; mason closes
+  that result's issue when it opens the new one.
+- **Changed:** `file:` and `pdf:` targets publish under the group's `[publish] folder`, and are
+  refused anywhere else.
+- **Changed:** before a run, and in `mason doctor --project`, mason says who the project acts as
+  and where each workflow publishes; a run is refused when two projects name one repository, or
+  a checkout's origin is another repository.
+- **Changed:** `mason approve` runs only mason commands for the item's own project; anything
+  else, `gh` included, is shown for the developer to run.
+- **Removed:** `env:` secrets, for packs and for the agent's token: a variable in mason's
+  environment is in every session's.
+- **Fixed:** a checkout's repository is read from its configured origin, not as an `insteadOf`
+  rule rewrites it.
 
 ## 0.10.0
 

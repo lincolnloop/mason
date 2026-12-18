@@ -13,6 +13,7 @@ from pathlib import Path
 from artifacts import inbox, paths, runner
 
 from . import ROOT
+from .identity import give_all
 
 REPO = 'o/app'
 NOW = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
@@ -56,7 +57,7 @@ class FakeGh:
 def settings(repo: str, text: str = '') -> None:
     path = paths.settings(repo)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f'version = 1\n{text}')
+    path.write_text(f'version = 2\n{text}')
 
 
 def start_run(repo: str, run_id: str) -> Path:
@@ -248,6 +249,7 @@ esac
 
 class CliTests(Clean):
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         bin_dir = Path(self._tmp.name)
         fake = bin_dir / 'gh'
@@ -295,10 +297,12 @@ class CliTests(Clean):
 
 class ApproveTests(Clean):
     def setUp(self) -> None:
+        give_all()
         self._bin = tempfile.TemporaryDirectory()
         bin_dir = Path(self._bin.name)
         self.record = bin_dir / 'calls'
-        fake = bin_dir / 'gh'
+        # Approving runs only mason's own commands: a stand-in records them.
+        fake = bin_dir / 'mason'
         fake.write_text(
             f'#!/bin/sh\necho "$*" >> {self.record}\n[ "$1" = fail ] && exit 4\necho made it\n'
         )
@@ -309,9 +313,15 @@ class ApproveTests(Clean):
             '[workflows]\nenabled = ["dependency-assessment"]\n[schedule]\ndependency-assessment = "off"\n',
         )
         self.run = start_run(REPO, '20261125-090000-dependency-assessment')
-        inbox.defer(self.run, 'Create the label', 'counts open PRs', 'gh label create automation')
+        inbox.defer(
+            self.run,
+            'Close the PR',
+            'superseded',
+            f"mason pr close 4 --project {REPO} --comment 'x'",
+        )
         inbox.defer(self.run, 'Delete the branch', 'stale', 'git push origin --delete x')
-        inbox.defer(self.run, 'Fail', 'a test', 'gh fail')
+        inbox.defer(self.run, 'Fail', 'a test', 'mason fail')
+        inbox.defer(self.run, 'Close theirs', 'a test', 'gh pr close 4 --repo o/app')
 
     def tearDown(self) -> None:
         super().tearDown()
@@ -328,11 +338,11 @@ class ApproveTests(Clean):
 
     def test_ids_in_the_inbox(self) -> None:
         run_id = self.run.name
-        self.assertEqual(self.ids(), [f'{run_id}#1', f'{run_id}#2', f'{run_id}#3'])
+        self.assertEqual(self.ids(), [f'{run_id}#1', f'{run_id}#2', f'{run_id}#3', f'{run_id}#4'])
         items = inbox.local_items(REPO, ['dependency-assessment'], dict(os.environ))
         self.assertIn(f'[{run_id}#1]', items[0].line())
 
-    def test_approve_runs_gh_and_clears_it(self) -> None:
+    def test_approve_runs_mason_and_clears_it(self) -> None:
         item = f'{self.run.name}#1'
         self.assertEqual(
             self.mason('approve', item, '--project', REPO, stdin='n\n').stdout,
@@ -341,18 +351,21 @@ class ApproveTests(Clean):
         result = self.mason('approve', item, '--project', REPO, stdin='y\n')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('approved and done', result.stdout)
-        self.assertEqual(self.record.read_text(), 'label create automation\n')
+        self.assertEqual(self.record.read_text(), f'pr close 4 --project {REPO} --comment x\n')
         self.assertNotIn(item, self.ids())
         self.assertIn(
             'already approved', self.mason('approve', item, '--project', REPO, '--yes').stderr
         )
 
-    def test_anything_but_gh_or_mason_is_for_a_person(self) -> None:
+    def test_anything_but_mason_is_for_a_person(self) -> None:
         item = f'{self.run.name}#2'
         result = self.mason('approve', item, '--project', REPO, '--yes')
         self.assertIn('do this yourself', result.stderr)
         self.assertIn('git push origin --delete x', result.stderr)
         self.assertIn('marked done', result.stdout)
+        # gh could do anything the identity may, so it is never run for an agent either.
+        result = self.mason('approve', f'{self.run.name}#4', '--project', REPO, '--yes')
+        self.assertIn('do this yourself', result.stderr)
         self.assertFalse(self.record.exists())
         self.assertEqual(inbox._deferred(self.run / inbox.DEFERRED)[1]['decided'], 'done by hand')
 
@@ -380,12 +393,21 @@ class ApproveTests(Clean):
 
     def test_runnable(self) -> None:
         self.assertEqual(
-            inbox.runnable("gh issue close 4 --comment 'done, thanks'"),
-            ['gh', 'issue', 'close', '4', '--comment', 'done, thanks'],
+            inbox.runnable("mason pr close 4 --project o/app --comment 'done, thanks'", 'o/app'),
+            ['mason', 'pr', 'close', '4', '--project', 'o/app', '--comment', 'done, thanks'],
         )
-        for command in ('rm -rf /', 'gh "unclosed', '', 'bash -c "gh x"'):
+        for command in (
+            'rm -rf /',
+            'mason "unclosed',
+            '',
+            'bash -c "mason x"',
+            'gh issue close 4',
+            # Only for the item's own project.
+            'mason pr close 4 --project client/app --comment x',
+            'mason pr close 4 --project=client/app --comment x',
+        ):
             with self.subTest(command=command):
-                self.assertIsNone(inbox.runnable(command))
+                self.assertIsNone(inbox.runnable(command, 'o/app'))
 
 
 class StatusTests(unittest.TestCase):

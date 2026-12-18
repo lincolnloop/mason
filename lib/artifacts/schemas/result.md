@@ -28,6 +28,7 @@ publish to that target succeeds.
 | `body` | Optional: the markdown file to publish, relative to the run directory. A result without one holds data only: it is kept, and a target that publishes a body refuses it. A result has a body, data files, or both. |
 | `comment` | Optional: what changed since the last version. An issue already open under the title gets the new body and this comment. |
 | `files` | The result's data files, relative to the run directory; a glob (`findings/*.json`) may match none. Every JSON artifact in them is validated before anything is saved. |
+| `continues` | Optional: the key of an earlier result of the same workflow that this one carries on from, such as last month's. When mason opens this result's issue, it closes the earlier one's, if mason opened it and it is still open, pointing at the new one. A session can't close an issue itself. |
 | `category` | Optional: the label this result is listed under (`mason results --category`), over the workflow's own. Lowercase letters, digits and `-`. |
 
 The file may also hold a list of these, for a run that makes several results, such as a backfill

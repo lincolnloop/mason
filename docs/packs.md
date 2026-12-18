@@ -9,7 +9,7 @@ packs, and why, is in `packaging.md` §4.5. How a workflow declares itself is in
 
 ## 1. Do you need one?
 
-Most workflows don't. A skill that needs only `gh` and mason's generic commands (`config`,
+Most workflows don't. A skill that needs only mason's generic commands (`config`, `gh`,
 `lock`, the run record, `validate`, `keep`, `render-change`, `results get`, `findings`)
 is a SKILL.md with `mason-task` in its metadata, installed from any repository with `mason
 skills install` (`workflows.md` §5). mason's `skill-changes` is like that.
@@ -81,7 +81,7 @@ from . import cli, todos
 
 PACK = Pack(
     name='todos',
-    requires='>=0.10,<2',
+    requires='>=0.11,<2',
     skills=('todo-report',),
     schemas={todos.SCHEMA: todos.validate},
     schema_pages=Path(__file__).resolve().parent / 'schemas',
@@ -366,7 +366,7 @@ development dependency):
 
 ```sh
 cd mason
-uv run --with-editable ../mason-todos mason doctor          # 'ok  pack todos  for mason >=0.10,<2'
+uv run --with-editable ../mason-todos mason doctor          # 'ok  pack todos  for mason >=0.11,<2'
 uv run --with-editable ../mason-todos mason schema todos
 uv run --with-editable ../mason-todos mason collect-todos acme/app --sha "$(git rev-parse HEAD)"
 ```
@@ -389,7 +389,7 @@ read. A pack's tests hold to what its code does:
   "detail"}]}`, exiting 1 if any failed: what a pack's `checks` found is under `pack <name>`
   (with `--project`).
 - **To test against mason's main branch,** depend on it from git: main carries the next release
-  as a development version (`0.10.0.dev0`), which meets a range such as `'>=0.10,<2'`, so a
+  as a development version (`0.11.0.dev0`), which meets a range such as `'>=0.11,<2'`, so a
   pack can move to what is coming before it is released.
 - **How mason puts a pack's parts together** (its sections in a pull request's body, its kinds
   in a finding) is mason's to test, with its own test pack: a pack tests the functions it
@@ -436,6 +436,7 @@ whose changelog says so. `help(artifacts.api)` lists it:
 | A project's settings | `project_settings`, `resolve_project`, `require_settings`, `ConfigError` |
 | GitHub, and what mason published there | `gh`, `CollectError`, `workflow_prs` (the pull requests a workflow opened), `pr_record`, `PR_FIELDS`, `PR_STATES`, `in_period`, `attach_posts`, `artifacts_in`, `posted_artifacts`, `is_masons_post`, `run_record_line` |
 | Runs and times | `published`, `parse_time`, `time_stamp` |
+| Sessions | `SESSION_COMMANDS`: mason's commands an unattended session may run besides its own pack's |
 | Credentials (§9.3) | `secret` and `SecretError`, to fetch a secret where the developer keeps it |
 | The store (§9.1) | `stored_results`, `latest_result`, `stored_result`, `StoredResult` and `ResultError` to read what runs kept; `RESULT_MANIFEST`, the file a run names its result in; `key_value_store`, `KeyValueStore`, `KVError`, `KV_MAX_VALUE` and `KV_MAX_KEYS` for what the pack keeps for itself |
 | The `review` target | `annotate_diff`, `scan_diff`, `HUNK_HEADER`, `REVIEW_SEVERITIES`, `review_is_inline` |
@@ -443,6 +444,15 @@ whose changelog says so. `help(artifacts.api)` lists it:
 
 Small helpers, such as a table cell or a pluralised count, are better copied into the pack than
 asked for: each is a promise mason would have to keep.
+
+**A pack provides everything its workflows read; mason provides the access.** A session has no
+GitHub token and mason has no general command for reading GitHub (`docs/security.md`), so what a
+workflow needs from GitHub is a command of its pack's, calling `api.gh` as the project's
+identity, taking only what it needs (a package's name, a pull request's number) and returning
+only what the skill uses. An unattended session runs only its pack's commands and
+`SESSION_COMMANDS`, so a pack's skill can use no other pack's commands either. Work out in the
+command what code can decide, such as whether a release line was ever patched, rather than
+leaving it to the agent.
 
 ### 9.1 The store
 
@@ -455,7 +465,9 @@ A pack reaches mason's store only through these, never through its directories:
   project, oldest saved first (with `within`, those for periods inside one);
   `latest_result(store, workflow)` and `stored_result(store, workflow, key)` give one, or
   `None`. A `StoredResult` has its `workflow`, `key`, `title`, `saved_at` and `run`, its
-  `artifacts(schema)` and a kept `file(name)`; it is read-only. `store_name` names a project's
+  `artifacts(schema)`, a kept `file(name)`, and `published_to(target)`, where mason published it
+  (an issue's URL, a file's path), so a workflow finds its earlier results' copies without
+  searching GitHub; it is read-only. `store_name` names a project's
   store. Read the results of the pack's own workflows: packs are independent.
 - **What the pack keeps for itself:** `key_value_store(store, pack)` gives a pack its own
   values in a project, kept beside the results and never published: `get(key, default)`,
@@ -481,8 +493,9 @@ to keep it so:
 
 ### 9.2 Compatibility
 
-From 0.10, mason changes what a pack depends on only by adding to it, until the next major
-release. What a pack depends on is:
+From 0.11, mason changes what a pack depends on only by adding to it, until the next major
+release. (0.11 replaced 0.10's contract, when sessions stopped reaching GitHub themselves:
+`design.md` decision 11.) What a pack depends on is:
 
 - `artifacts.api`: its names, its functions' parameters, the fields of what they return
   (`Resolved`, with the `Settings` and `Setting` in its `schema`, `StoredResult`, a diff's
@@ -502,36 +515,36 @@ schema that changes gets a new version and a migration: `mason migrate` rewrites
 and what a skill writes in the old version is upgraded as mason reads it, until the next major
 release (`workflows.md` §7.6).
 
-mason's tests hold it to this: `tests/contract-0.10.json` records the names, parameters,
-fields, setting types, commands, options and limits 0.10 shipped, and a release that takes one
+mason's tests hold it to this: `tests/contract-0.11.json` records the names, parameters,
+fields, setting types, commands, options and limits 0.11 shipped, and a release that takes one
 away, renames a parameter or makes a new one required fails them.
 
 So a pack's `requires`, and its skills' `mason-requires`, run from the release that added the
-newest thing it uses to the next major release: `'>=0.10,<2'`. 1.0 keeps 0.10's contract, so a
-pack written for 0.10 needs no release for it. Raise the lower bound when the pack starts using
+newest thing it uses to the next major release: `'>=0.11,<2'`. 1.0 keeps 0.11's contract, so a
+pack written for 0.11 needs no release for it. Raise the lower bound when the pack starts using
 something new.
 
 ### 9.3 Credentials
 
 There are as many ways to reach a service as there are services: a `gh` login, an AWS SSO
 session, an OAuth2 token another tool refreshes, a token in the keyring. So each pack handles
-its own, and mason holds none but GitHub's, which it uses itself (`README`, "Credentials"):
+its own, and mason holds none but GitHub's, which it uses itself (`README`, "Credentials";
+`security.md`):
 
 - **Log in with the service's own tool,** before the pack is used: `aws sso login`, the
   service's CLI, a token kept in the keyring. The pack's README says how.
 - **Settings say where a secret is, never what it is.** Declare the setting with `type =
   'secret'`, and a project names it, such as `sentry_token = 'cmd:secret-tool lookup service
   sentry'`; `secret(reference)` fetches it. A reference is `cmd:<command that prints it>`, run
-  without a shell and with a timeout, or `env:<VARIABLE>`. mason checks the reference when the
+  without a shell and with a timeout. mason checks the reference when the
   settings are read, so a token pasted in its place is refused there, and no error repeats what
   was written; a `SecretError` says which command failed and how, never what it printed.
-- **Prefer `cmd:` to `env:`.** A variable in the developer's environment is inherited by every
-  session mason starts, where the agent can read it; a `cmd:` secret is fetched only when the
-  pack's code needs it. `env:` is for a secret another tool puts in the environment for this
-  one command, and `mason doctor --project` warns of a secret setting that uses it.
+- **Never from a variable.** `env:` is refused: a variable in mason's environment would be in
+  every session's. A `cmd:` secret is fetched only when the pack's code needs it.
 - **Fetch it in the pack's code, when it is needed.** A pack's command that calls the service
-  fetches the secret itself, so it is never in the agent's session: whatever a session can
-  read, the agent can, and the text it reads was written by others. Don't put one in the
+  fetches the secret itself, so it is never in the session's environment: whatever a session
+  can read, the agent can, and the text it reads was written by others. Whether the agent could
+  run the same `cmd:` itself is the environment's to decide (`security.md`), not the pack's. Don't put one in the
   key/value store, a result, or a file the run keeps.
 - **Check before a run** (`checks`): that the login is there and current, that the secret can be
   fetched, that the service answers. Each check is `('ok' | 'warn' | 'fail', detail)`, with a

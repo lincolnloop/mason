@@ -12,6 +12,7 @@ from pathlib import Path
 from artifacts import credentials, inbox, paths, project, projects, results, run
 
 from . import ROOT
+from .identity import give, give_all
 from .test_projects import REPO, FakeGh, make_clone
 
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -21,12 +22,13 @@ SHA = 'a' * 40
 def write_settings(name: str, text: str) -> Path:
     path = paths.settings(name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f'version = 1\n{text}', encoding='utf-8')
+    path.write_text(f'version = 2\n{text}', encoding='utf-8')
     return path
 
 
 class Clean(unittest.TestCase):
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
 
@@ -187,17 +189,17 @@ class ResultTests(Clean):
 
 
 class CredentialTests(Clean):
-    def test_group_settings(self) -> None:
+    def test_the_groups_identity(self) -> None:
         old = paths.config_home() / 'owners' / 'client.toml'  # from before groups: not read
         old.parent.mkdir(parents=True, exist_ok=True)
         old.write_text("[credentials]\ngit_name = 'old'\n", encoding='utf-8')
-        self.assertIsNone(credentials.load('client/app').get('git_name'))
-        new = paths.group_settings('client')
-        new.parent.mkdir(parents=True, exist_ok=True)
-        new.write_text("[credentials]\ngit_name = 'group'\n", encoding='utf-8')
-        self.assertEqual(credentials.load('client/app').get('git_name'), 'group')
+        self.assertIsNone(credentials.load('client/app').git_name)
+        give('client', extra="git_name = 'group'\n")
+        self.assertEqual(credentials.load('client/app').git_name, 'group')
+        # A project's own file names none: one copied from another group brings no identity.
         write_settings('client/app', "[credentials]\ngit_name = 'project'\n")
-        self.assertEqual(credentials.load('client/app').get('git_name'), 'project')
+        with self.assertRaisesRegex(project.ConfigError, "is the group's"):
+            project.settings('client/app')
 
 
 class InboxTests(Clean):

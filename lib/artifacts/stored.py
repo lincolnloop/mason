@@ -37,6 +37,17 @@ class StoredResult:
         """One of the files its run kept, by name: data with no schema of its own."""
         return results.file(self._result, name)
 
+    def published_to(self, target: str) -> list[str]:
+        """Where mason published it to a kind of target (`issue`, `discussion`, `file`, …):
+        the address of each copy, as GitHub's URL or a file's path, oldest first. So a workflow
+        reads where its earlier results went from the store, not by searching GitHub."""
+        kind = target.split(':')[0]
+        return [
+            str(copy['where'])
+            for copy in self._result.published
+            if str(copy.get('target', '')).split(':')[0] == kind and copy.get('where')
+        ]
+
 
 def _view(result: results.Result) -> StoredResult:
     run = results.read_json(result.path / results.RUN)

@@ -8,7 +8,7 @@ the installer records the commit it built from in the package's `direct_url.json
 
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from importlib import metadata
 from pathlib import Path
 
@@ -106,9 +106,14 @@ def pack_source(direct_url: str | None, git: Git | None = None) -> tuple[str, st
     return origin, str(directory.resolve().relative_to(top.resolve())) or '.'
 
 
-def clone(url: str, directory: Path, run: Callable[..., object] = subprocess.run) -> None:
+def clone(
+    url: str,
+    directory: Path,
+    run: Callable[..., object] = subprocess.run,
+    env: Mapping[str, str] | None = None,
+) -> None:
     """Clone a repository (mason's, or a pack's), at its default branch, into `directory`, which
-    must not exist."""
+    must not exist, with `env` (an identity's, credentials.github_env) when given."""
     if directory.exists():
         raise VersionError(f'{directory} already exists')
     try:
@@ -117,6 +122,7 @@ def clone(url: str, directory: Path, run: Callable[..., object] = subprocess.run
             capture_output=True,
             text=True,
             check=True,
+            env=dict(env) if env is not None else None,
         )
     except subprocess.CalledProcessError as exc:
         raise VersionError(f'git clone {url} failed: {exc.stderr.strip()}') from exc

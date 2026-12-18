@@ -2,9 +2,12 @@
 
 Settings name where a secret is, never the secret: `cmd:<command>` runs a command that prints it
 (`secret-tool lookup service sentry`, `security find-generic-password -s sentry -w`, `op read
-op://vault/sentry/token`, `pass show sentry`), and `env:<VARIABLE>` reads it from the
-environment. A pack fetches its own secrets with `api.secret` (docs/packs.md §9.3), and mason
-fetches the agent's token for unattended runs the same way (`credentials.agent_token`).
+op://vault/sentry/token`, `pass show sentry`). This is the one way a secret reaches mason, and
+the environment mason runs in decides what the command reaches: a keyring, a secret manager, a
+placeholder a proxy replaces (docs/security.md). There is no `env:`: a variable in mason's
+environment would be in every session's too. A pack fetches its secrets with `api.secret`
+(docs/packs.md §9.3); mason fetches the GitHub identity (`credentials.py`) and the agent's token
+for unattended runs the same way.
 
 The command runs without a shell, so a reference can't run anything but the one command, and
 with a timeout, since a locked keyring may wait for a password nobody will type. What it prints
@@ -17,7 +20,7 @@ import subprocess
 from collections.abc import Callable, Mapping
 
 TIMEOUT = 30
-KINDS = ('cmd', 'env')
+KINDS = ('cmd',)
 
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -31,19 +34,18 @@ def check(reference: object) -> str | None:
 
     It never repeats the reference: what was written may be the secret itself, pasted where its
     reference belongs."""
-    named = "a secret is named as 'cmd:<command that prints it>' or 'env:<VARIABLE>'"
+    named = "a secret is named as 'cmd:<command that prints it>'"
     if not isinstance(reference, str):
         return named
     kind, sep, rest = reference.partition(':')
+    if kind == 'env' and sep:
+        return f"{named}: env: is no longer read, since a variable is in every session's reach"
     if not sep or kind not in KINDS or not rest.strip():
         return f'{named}, never the secret itself'
-    if kind == 'env' and not rest.isidentifier():
-        return 'env: names a variable: letters, digits and underscores'
-    if kind == 'cmd':
-        try:
-            shlex.split(rest)
-        except ValueError as exc:
-            return f'cmd: {exc}'
+    try:
+        shlex.split(rest)
+    except ValueError as exc:
+        return f'cmd: {exc}'
     return None
 
 
@@ -54,16 +56,11 @@ def secret(
     timeout: float = TIMEOUT,
 ) -> str:
     """The secret a reference names: printed by its command (`cmd:`), without the trailing
-    newline, or read from the environment (`env:`, default this process's)."""
+    newline. The command runs with `env` (default this process's environment)."""
     if problem := check(reference):
         raise SecretError(problem)
-    kind, _, rest = reference.partition(':')
+    _, _, rest = reference.partition(':')
     source = os.environ if env is None else env
-    if kind == 'env':
-        value = source.get(rest, '')
-        if not value:
-            raise SecretError(f'{rest} is not set')
-        return value
     argv = shlex.split(rest)
     try:
         result = run(

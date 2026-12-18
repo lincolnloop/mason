@@ -1,21 +1,23 @@
-"""Which identity a project's work runs as: its tokens, and who its commits are from.
+"""Who a project's work acts as on GitHub: chosen once for its group, and never given to a session.
 
-A developer working for several organisations shouldn't run every project with one GitHub
-account that reaches all of them. A project's settings, or the settings for every project in its
-group (`~/.config/mason/groups/<group>.toml`, docs/design.md §8), say which it runs as:
+A group is a client, a team or a purpose (docs/design.md §8), and its projects act as one GitHub
+identity, named in the group's settings and nowhere else (docs/security.md):
 
+    # ~/.config/mason/groups/acme.toml
     [credentials]
-    github = 'gh:acme-bot'                  # GH_TOKEN from a gh account, or 'cmd:…', 'env:NAME'
+    github = 'gh:acme-bot'                  # a gh login, or 'cmd:<command that prints a token>'
     git_name = 'mason (acme)'               # who mason's commits are from
     git_email = 'mason@acme.example'
     host = 'github.acme.example'            # GitHub Enterprise; github.com when unset
 
-GitHub, and who commits, are mason's: it publishes there, reads its results back, and every
-skill uses git and gh. Every other service is its pack's: the pack fetches its own secrets
-(`api.secret`) and checks it can reach the service before a run (`Pack.checks`), so mason holds
-no service's token and puts none in a session's environment (docs/packs.md §9.3).
+So a project's settings file holds no identity, and copying one between groups can't carry one
+across. A project whose group names none doesn't run: mason never falls back to whichever
+account `gh` last used.
 
-The settings never hold a secret, only where one is (`secrets.py`). The agent's own token, for
+The token is fetched when mason's own code calls GitHub or git (`github_env`), and given only to
+that command. A session gets the commit identity and nothing else: the agent reaches GitHub
+through mason's commands (its pack's, `mason pr`, publishing), not with a token of its own. The
+settings never hold a secret, only where one is (`secrets.py`). The agent's own token, for
 unattended runs, is named the same way in `config.toml` (`agent_token`).
 """
 
@@ -23,17 +25,19 @@ import json
 import os
 import subprocess
 import tomllib
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
 from . import paths, secrets
 
 KEYS = ('github', 'git_name', 'git_email', 'host')
-# Read before 0.10, now ignored: `mason doctor` says what to do instead.
-OBSOLETE = ('env_file',)
-# Tokens GitHub's CLI reads, in its order of preference; a project's own replaces them all.
+# What a group's settings file may hold: its identity, and where its files are published.
+GROUP_SECTIONS = {'credentials': KEYS, 'publish': ('folder',)}
+
+# Tokens GitHub's CLI reads, in its order of preference: removed from every environment mason
+# makes, so only the identity mason chose is ever used.
 GITHUB_VARIABLES = ('GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN')
 
 
@@ -41,67 +45,106 @@ class CredentialError(Exception):
     pass
 
 
-def group_settings(group: str, env: Mapping[str, str] | None = None) -> Path:
-    """The group's settings file: `groups/<group>.toml`."""
-    return paths.group_settings(group, env)
-
-
 def check(section: object) -> list[str]:
-    """Problems with a [credentials] table, for the settings checker."""
+    """Problems with a group's [credentials] table."""
     if not isinstance(section, dict):
         return ['must be a table']
-    problems = [f'{key}: is not a known field' for key in section if key not in (*KEYS, *OBSOLETE)]
+    problems = [f'{key}: is not a known field' for key in section if key not in KEYS]
     for key, value in section.items():
         if key in KEYS and (not isinstance(value, str) or not value.strip()):
             problems.append(f'{key}: must be a string')
     source = section.get('github')
-    if isinstance(source, str) and not source.startswith('gh:') and secrets.check(source):
-        problems.append("github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'")
+    if source is None:
+        problems.append("github: is required: 'gh:<account>' or 'cmd:<command that prints it>'")
+    elif isinstance(source, str) and not source.startswith('gh:') and secrets.check(source):
+        problems.append("github: is 'gh:<account>' or 'cmd:<command that prints a token>'")
     return problems
 
 
-def _settings_table(path: Path) -> dict[str, str]:
+def read_group(group: str, env: Mapping[str, str] | None = None) -> dict[str, dict[str, str]]:
+    """A group's settings file, checked: its [credentials] and [publish]. Empty when there is
+    none. Refused (CredentialError) when it can't be read or holds what it shouldn't."""
+    path = paths.group_settings(group, env)
     if not path.exists():
         return {}
     try:
         data = tomllib.loads(path.read_text(encoding='utf-8'))
-    except tomllib.TOMLDecodeError as exc:
+    except (OSError, tomllib.TOMLDecodeError) as exc:
         raise CredentialError(f'{path}: is not valid TOML: {exc}') from exc
-    table = data.get('credentials', {})
-    if problems := check(table):
-        raise CredentialError(f'{path}: [credentials] ' + '; '.join(problems))
-    return table
+    problems = [f'[{name}]: is not a known section' for name in data if name not in GROUP_SECTIONS]
+    for name, keys in GROUP_SECTIONS.items():
+        table = data.get(name)
+        if table is None:
+            continue
+        if not isinstance(table, dict):
+            problems.append(f'[{name}]: must be a table')
+        elif name == 'credentials':
+            problems += [f'[credentials] {p}' for p in check(table)]
+        else:
+            problems += [f'[{name}] {k}: is not a known field' for k in table if k not in keys]
+            problems += [
+                f'[{name}] {k}: must be a string'
+                for k, v in table.items()
+                if k in keys and (not isinstance(v, str) or not v.strip())
+            ]
+    if problems:
+        raise CredentialError(f'{path}: ' + '; '.join(problems))
+    return data
 
 
-@dataclass
-class Credentials:
-    repo: str
-    # The settings in effect, key -> (value, the file it came from).
-    settings: dict[str, tuple[str, Path]] = field(default_factory=dict)
+@dataclass(frozen=True)
+class Identity:
+    """Who a project's work acts as, from its group's settings."""
 
-    def get(self, key: str) -> str | None:
-        found = self.settings.get(key)
-        return found[0] if found else None
+    project: str
+    path: Path
+    github: str
+    host: str | None = None
+    git_name: str | None = None
+    git_email: str | None = None
+
+    @property
+    def group(self) -> str:
+        return self.project.split('/')[0]
 
     def describe(self) -> str:
-        if not self.settings:
-            return f'{self.repo}: the gh login and git identity of whoever runs mason (no [credentials] set)'
-        lines = [f'{self.repo}:']
-        for key in KEYS:
-            if key in self.settings:
-                value, source = self.settings[key]
-                lines.append(f'  {key} = {value}  ({source})')
-        return '\n'.join(lines)
+        """Where the identity comes from, never what the token is."""
+        server = self.host or 'github.com'
+        commits = (
+            f'; commits as {self.git_name or "?"} <{self.git_email or "?"}>'
+            if self.git_name or self.git_email
+            else ''
+        )
+        return f'{self.github} on {server} ({self.path}){commits}'
 
 
-def load(repo: str, env: Mapping[str, str] | None = None) -> Credentials:
-    """The project's own [credentials], key by key over its group's."""
-    group = repo.split('/')[0]
-    found = Credentials(repo)
-    for path in (group_settings(group, env), paths.settings(repo, env)):
-        for key, value in _settings_table(path).items():
-            found.settings[key] = (value, path)
-    return found
+def load(project: str, env: Mapping[str, str] | None = None) -> Identity:
+    """The identity a project acts as: its group's. Refused (CredentialError) when the group
+    names none, so a project never acts as whoever `gh` last was."""
+    group = project.split('/')[0]
+    path = paths.group_settings(group, env)
+    table = read_group(group, env).get('credentials')
+    if not table:
+        raise CredentialError(
+            f'no GitHub identity for group {group}: name the one its projects act as in {path}, '
+            "under [credentials]: github = 'gh:<account>' (a gh login) or 'cmd:<command that "
+            "prints a token>'"
+        )
+    return Identity(
+        project=project,
+        path=path,
+        github=table['github'],
+        host=table.get('host'),
+        git_name=table.get('git_name'),
+        git_email=table.get('git_email'),
+    )
+
+
+def publish_folder(group: str, env: Mapping[str, str] | None = None) -> Path | None:
+    """The folder a group's `file:` and `pdf:` targets are published under, or None when its
+    settings name none (targets.py)."""
+    value = read_group(group, env).get('publish', {}).get('folder')
+    return Path(value).expanduser() if value else None
 
 
 def _gh_token(account: str, host: str | None) -> str:
@@ -120,49 +163,98 @@ def _gh_token(account: str, host: str | None) -> str:
     return result.stdout.strip()
 
 
-def environment(
-    repo: str,
+def token(identity: Identity, gh_token: Callable[[str, str | None], str] = _gh_token) -> str:
+    """The identity's GitHub token, fetched now."""
+    kind, _, name = identity.github.partition(':')
+    if kind == 'gh':
+        return gh_token(name, identity.host)
+    try:
+        return secrets.secret(identity.github)
+    except secrets.SecretError as exc:
+        raise CredentialError(f'{identity.project}: github = {identity.github!r}: {exc}') from exc
+
+
+def commit_identity(identity: Identity) -> dict[str, str]:
+    """The variables that make git's commits the identity's: for a session as well as for
+    mason, since they hold no secret."""
+    found: dict[str, str] = {}
+    if identity.git_name:
+        found.update(GIT_AUTHOR_NAME=identity.git_name, GIT_COMMITTER_NAME=identity.git_name)
+    if identity.git_email:
+        found.update(GIT_AUTHOR_EMAIL=identity.git_email, GIT_COMMITTER_EMAIL=identity.git_email)
+    return found
+
+
+# The project this command acts for, set once by `mason`'s dispatcher (`use`), so mason's GitHub
+# calls deep in its code act as that project's identity without each being told.
+_current: str | None = None
+_tokens: dict[str, str] = {}
+
+
+def use(project: str | None) -> None:
+    """Act for `project` (group/name) in this command. Nothing is fetched until a call needs it."""
+    global _current
+    _current = project
+
+
+def current() -> str | None:
+    return _current
+
+
+def github_env(
+    project: str | None = None,
     base: Mapping[str, str] | None = None,
     env: Mapping[str, str] | None = None,
-    gh_token=_gh_token,
+    gh_token: Callable[[str, str | None], str] = _gh_token,
 ) -> dict[str, str]:
-    """`base` (default: this process's environment) as the project's work should see it."""
-    base = dict(os.environ if base is None else base)
-    creds = load(repo, env)
-    if not creds.settings:
-        return base
-    own: dict[str, str] = {}
-    host = creds.get('host')
-    source = creds.get('github')
-    if source:
-        kind, _, name = source.partition(':')
-        if kind == 'gh':
-            token = gh_token(name, host)
-        else:
-            try:
-                token = secrets.secret(source, base)
-            except secrets.SecretError as exc:
-                raise CredentialError(f'{repo}: github = {source!r}: {exc}') from exc
-        for variable in GITHUB_VARIABLES:
-            base.pop(variable, None)
-        own['GH_TOKEN'] = token
-    if host:
-        own['GH_HOST'] = host
-        if 'GH_TOKEN' in own:
-            own['GH_ENTERPRISE_TOKEN'] = own['GH_TOKEN']
-    for key, variables in (
-        ('git_name', ('GIT_AUTHOR_NAME', 'GIT_COMMITTER_NAME')),
-        ('git_email', ('GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_EMAIL')),
-    ):
-        if value := creds.get(key):
-            own.update(dict.fromkeys(variables, value))
-    return base | own
+    """The environment for a `gh` or `git` command mason runs itself, as `project` (default the
+    one this command acts for): `base` (default this process's environment) without any GitHub
+    token in it, with the identity's token, host and commit identity, and git told to fetch and
+    push over HTTPS with that token (gh's credential helper), whatever other helper or key the
+    machine has. Never for a session (runner.environment)."""
+    name = project or _current
+    if name is None:
+        raise CredentialError(
+            'no project to act as on GitHub: give --project, or run from its checkout'
+        )
+    identity = load(name, env)
+    if name not in _tokens:
+        _tokens[name] = token(identity, gh_token)
+    found = dict(os.environ if base is None else base)
+    for variable in GITHUB_VARIABLES:
+        found.pop(variable, None)
+    found['GH_TOKEN'] = _tokens[name]
+    if identity.host:
+        found['GH_HOST'] = identity.host
+        found['GH_ENTERPRISE_TOKEN'] = _tokens[name]
+    found.update(commit_identity(identity))
+    found.update(
+        GIT_TERMINAL_PROMPT='0',
+        GIT_CONFIG_COUNT='2',
+        GIT_CONFIG_KEY_0='credential.helper',
+        GIT_CONFIG_VALUE_0='',
+        GIT_CONFIG_KEY_1='credential.helper',
+        GIT_CONFIG_VALUE_1='!gh auth git-credential',
+    )
+    return found
+
+
+def forget() -> None:
+    """Drop the tokens fetched in this process, and the project it acts for: for tests."""
+    _tokens.clear()
+    use(None)
+
+
+def repo_url(repo: str, host: str | None = None) -> str:
+    """The HTTPS address of a repository, which mason clones, fetches and pushes over, so the
+    identity's token is what authenticates, never an SSH key the machine happens to hold."""
+    return f'https://{host or "github.com"}/{repo}.git'
 
 
 def agent_token(env: Mapping[str, str] | None = None) -> str | None:
     """Where the agent's token for unattended runs is, from `[agent] token` in `config.toml`
-    (`cmd:<command>` or `env:<VARIABLE>`), or None when it doesn't say. Refused
-    (CredentialError) when the file or the reference is malformed."""
+    (`cmd:<command>`), or None when it doesn't say. Refused (CredentialError) when the file or
+    the reference is malformed."""
     path = paths.config_file(env)
     if not path.exists():
         return None
@@ -181,6 +273,8 @@ def agent_token(env: Mapping[str, str] | None = None) -> str | None:
     return reference
 
 
+# The agent's own credential: the one secret a session holds, since the agent can't run without
+# it (docs/security.md).
 AGENT_VARIABLES = ('CLAUDE_CODE_OAUTH_TOKEN', 'ANTHROPIC_API_KEY')
 
 
@@ -197,24 +291,15 @@ def with_agent_token(
         return found
     try:
         found['CLAUDE_CODE_OAUTH_TOKEN'] = (
-            secrets.secret(reference, base) if run is None else secrets.secret(reference, base, run)
+            secrets.secret(reference) if run is None else secrets.secret(reference, None, run)
         )
     except secrets.SecretError as exc:
         raise CredentialError(f'the agent token ([agent] token = {reference!r}): {exc}') from exc
     return found
 
 
-def activate(repo: str, env: Mapping[str, str] | None = None) -> None:
-    """Run the rest of this command as the project's identity: for a command that works on one
-    project and calls gh or git itself."""
-    updated = environment(repo, env=env)
-    for name in set(os.environ) - set(updated):
-        del os.environ[name]
-    os.environ.update(updated)
-
-
 # Classic token scopes beyond reading and writing repositories: mason's work needs none of them,
-# and a session runs with the token, so it could use them.
+# and its commands act with the token, so they would be in reach of what the agent asks for.
 EXCESS_SCOPES = (
     'admin:enterprise',
     'admin:gpg_key',
@@ -232,7 +317,7 @@ EXCESS_SCOPES = (
 
 
 def token_checks(environ: Mapping[str, str], run=subprocess.run) -> list[tuple[str, str]]:
-    """(status, detail) for the GitHub token a project runs with: whose it is, its scopes when
+    """(status, detail) for the GitHub token a project acts with: whose it is, its scopes when
     it is a classic token, and when it expires, from GitHub's response headers."""
     try:
         result = run(
@@ -268,9 +353,9 @@ def token_checks(environ: Mapping[str, str], run=subprocess.run) -> list[tuple[s
             found.append(
                 (
                     'warn',
-                    f'classic token with scopes mason never needs ({", ".join(excess)}): a '
-                    'session runs with this token, so it can do what they allow; use a token '
-                    "without them, or a fine-grained token for the project's repository",
+                    f'classic token with scopes mason never needs ({", ".join(excess)}): '
+                    "mason's commands act with this token, so it can do what they allow; use a "
+                    "token without them, or a fine-grained token for the group's repositories",
                 )
             )
     else:
@@ -290,3 +375,17 @@ def token_checks(environ: Mapping[str, str], run=subprocess.run) -> list[tuple[s
             status = 'fail' if days < 0 else 'warn' if days < 14 else 'ok'
             found.append((status, f'expires {when:%Y-%m-%d} ({days} days)'))
     return found
+
+
+def login(project: str | None = None, run=subprocess.run) -> str | None:
+    """The GitHub login the project acts as, or None when it can't be found."""
+    try:
+        result = run(
+            ['gh', 'api', 'user', '--jq', '.login'],
+            capture_output=True, text=True, timeout=30, env=github_env(project),
+        )  # fmt: skip
+    except (OSError, subprocess.TimeoutExpired, CredentialError):
+        return None
+    if result.returncode != 0:
+        return None
+    return result.stdout.strip() or None

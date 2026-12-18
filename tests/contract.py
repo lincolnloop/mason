@@ -1,4 +1,4 @@
-"""What mason promises packs from 0.10 (docs/packs.md §9.2), read from the code, so a test can
+"""What mason promises packs from 0.11 (docs/packs.md §9.2), read from the code, so a test can
 check that a release only adds to it."""
 
 import argparse

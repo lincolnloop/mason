@@ -12,20 +12,26 @@ Either way the session gets the project's state directory (`paths.project_state`
 files go, and mason's skills directory when the skills are installed there rather than for every
 session (`paths.data_home`, docs/packaging.md §3).
 
-The tool lists are defence in depth. The real limit is the GitHub token the session runs with:
-give it no more than reading alerts, pushing branches and opening pull requests.
+A session holds no GitHub token and reaches GitHub only through mason's commands: its pack's,
+`mason pr`, and publishing, which act as the project's group identity (credentials.py). Its
+environment is an allowed list (`environment`), not the developer's shell. What else the agent
+can reach is the environment's to decide: the tool lists are defence in depth, not a boundary
+(docs/security.md).
 """
 
 import json
 import os
+import re
 import subprocess
+import tomllib
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import skills
+from . import credentials, paths, skills
 
-# Tools every workflow needs: reading and editing files, git and gh, this repo's scripts, and
-# the shell basics its steps use.
+# Tools every workflow needs: reading and editing files, git on the machine, mason's commands,
+# and the shell basics its steps use. Not gh: GitHub is reached through mason.
 BASE_TOOLS = (
     'Read',
     'Edit',
@@ -33,7 +39,6 @@ BASE_TOOLS = (
     'Glob',
     'Grep',
     'Bash(git *)',
-    'Bash(gh *)',
     'Bash(cd *)',
     'Bash(ls *)',
     'Bash(mkdir *)',
@@ -56,7 +61,7 @@ RULES = (
     ' The project ($PROJECT) is {project}, and its runs are kept under {state}. Write every path'
     ' out in full: commands that use or assign a shell variable, or redirect output to a file'
     " with `>`, are refused. Save output with a command's own option instead (`mason … -o"
-    ' <file>`, `gh … --body-file <file>`).'
+    ' <file>`, `mason pr comment … --body-file <file>`).'
 )
 # Told to every session: what it reads from GitHub, registries and Sentry was written by others.
 UNTRUSTED = (
@@ -70,25 +75,18 @@ UNTRUSTED = (
 BRIEF_LIMIT = 32_000
 
 
-# Never, whatever the workflow: merging and reviewing are other steps' jobs, and history on a
-# shared branch is not rewritten. Nor does a session handle credentials or anything that could
-# carry them off: it can't print its token, read or set a repository's secrets, publish a gist,
-# delete a repository, or change the account's keys. What it reads was written by others
-# (`UNTRUSTED`), so these back that up with permissions. A pack's own code fetches what it needs
-# outside the session (`api.secret`).
+# Never, whatever the workflow, interactive or not. Merging and reviewing are other steps' jobs,
+# and history on a shared branch is not rewritten. And the agent doesn't reach GitHub itself: not
+# with gh, and not with git over the network, which would use whatever login or key the machine
+# has. mason fetches before a run and pushes when it publishes, as the project's identity. What
+# the session reads was written by others (`UNTRUSTED`), so these back that up with permissions.
 DENIED_TOOLS = (
-    'Bash(gh pr merge *)',
-    'Bash(gh pr review *)',
-    'Bash(git push --force *)',
-    'Bash(git push -f *)',
-    'Bash(git push --force-with-lease *)',
-    'Bash(gh auth *)',
-    'Bash(gh secret *)',
-    'Bash(gh variable *)',
-    'Bash(gh gist *)',
-    'Bash(gh repo delete *)',
-    'Bash(gh ssh-key *)',
-    'Bash(gh gpg-key *)',
+    'Bash(gh *)',
+    *(
+        pattern
+        for verb in ('push', 'fetch', 'pull', 'clone', 'ls-remote')
+        for pattern in (f'Bash(git {verb} *)', f'Bash(git -C * {verb} *)')
+    ),
 )
 
 
@@ -174,7 +172,43 @@ def interactive_command(
     questions and approves its actions, under their own permission settings."""
     text = prompt(workflow, pr, request, spec=spec, skill_file=skill_file, brief=brief)
     text += f' The project ($PROJECT) is {project.resolve()}.' + UNTRUSTED
-    return [claude, text, *_directories(state, skills)]
+    return [claude, text, *_directories(state, skills), '--disallowedTools', *DENIED_TOOLS]
+
+
+# The mason commands an unattended session may run: those a workflow uses to run itself (its
+# settings, lock and record, keeping its result, the store, the schemas), and, through
+# `mason_tools`, the commands of the pack that ships it. Not those that are the person's:
+# approving, dismissing, publishing by hand, starting runs, installing, settings.
+SESSION_COMMANDS = (
+    'config',
+    'lock',
+    'run-start',
+    'run-end',
+    'keep',
+    'validate',
+    'findings',
+    'open-findings',
+    'results get',
+    'results list',
+    'defer',
+    'kv',
+    'render-change',
+    'render-review',
+    'schema',
+    'source',
+    'pr',
+)
+
+
+def mason_tools(workflow: str) -> tuple[str, ...]:
+    """The mason commands an unattended session of `workflow` may run: mason's own for a run
+    (`SESSION_COMMANDS`), and the commands of the pack that ships the workflow, and no other
+    pack's."""
+    from . import packs
+
+    pack = packs.shipping(workflow)
+    own = packs.commands_of(pack) if pack is not None else []
+    return tuple(f'Bash(mason {name} *)' for name in (*SESSION_COMMANDS, *own))
 
 
 def command(
@@ -196,7 +230,8 @@ def command(
     tools = spec.tools
     # The session writes only to the project's state directory, where its run files go. mason is
     # allowed as the installed command, never `python <any file>`: a project's (or a pull
-    # request's) Python must not be runnable through this rule.
+    # request's) Python must not be runnable through this rule; and only the commands a run of
+    # this workflow uses (`mason_tools`).
     return [
         claude,
         '-p',
@@ -206,7 +241,7 @@ def command(
         'dontAsk',
         '--allowedTools',
         *BASE_TOOLS,
-        'Bash(mason *)',
+        *mason_tools(workflow),
         *tools,
         *extra_tools,
         '--disallowedTools',
@@ -219,20 +254,79 @@ def doctor_command(workflow: str) -> list[str]:
     return ['mason', 'doctor', '--workflow', workflow, '--unattended']
 
 
-def environment(trigger: str, base: dict[str, str] | None = None) -> dict[str, str]:
-    """The session's environment: marked unattended, and without PYTHONPATH.
+# What a session's environment holds, from the developer's: what the agent and its tools need to
+# run, and the environment's own plumbing (a proxy, its certificate authority), never a token. A
+# GitHub token is never passed, nor an SSH agent: mason reaches GitHub, as the project's identity.
+SESSION_VARIABLES = (
+    'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LANGUAGE', 'TZ', 'TMPDIR',
+    'TERM', 'COLORTERM', 'TERM_PROGRAM', 'TERM_PROGRAM_VERSION', 'EDITOR', 'VISUAL', 'PAGER',
+    # The keyring's bus: mason's commands in the session fetch secrets through it (`cmd:`).
+    'DBUS_SESSION_BUS_ADDRESS',
+    'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY',
+    'http_proxy', 'https_proxy', 'no_proxy', 'all_proxy',
+    'SSL_CERT_FILE', 'SSL_CERT_DIR', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE',
+    'NODE_EXTRA_CA_CERTS', 'GIT_SSL_CAINFO',
+    'CLAUDE_CONFIG_DIR', 'ANTHROPIC_BASE_URL', 'CODEX_HOME',
+    # The agent's own credential, when the developer set it: the one secret a session holds.
+    *credentials.AGENT_VARIABLES,
+)  # fmt: skip
+SESSION_PREFIXES = ('LC_', 'XDG_', 'MASON_')
+NAME = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
+
+
+class SessionError(Exception):
+    pass
+
+
+def configured_variables(env: Mapping[str, str] | None = None) -> tuple[str, ...]:
+    """More variables a session may have, named by the environment mason runs in: `[session]
+    variables` in `config.toml`. Never a GitHub token's: GitHub is mason's to reach."""
+    path = paths.config_file(env)
+    if not path.exists():
+        return ()
+    try:
+        data = tomllib.loads(path.read_text(encoding='utf-8'))
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise SessionError(f'{path}: {exc}') from exc
+    session = data.get('session', {})
+    names = session.get('variables', []) if isinstance(session, dict) else None
+    if not isinstance(names, list) or not all(isinstance(n, str) and NAME.match(n) for n in names):
+        raise SessionError(f'{path}: [session] variables is a list of variable names')
+    if github := sorted(set(names) & {*credentials.GITHUB_VARIABLES, 'SSH_AUTH_SOCK'}):
+        raise SessionError(
+            f'{path}: [session] variables: {", ".join(github)} would let the session reach '
+            "GitHub; mason reaches it itself, as the project's identity"
+        )
+    return tuple(names)
+
+
+def environment(
+    trigger: str | None = None,
+    base: Mapping[str, str] | None = None,
+    identity: Mapping[str, str] | None = None,
+    extra: tuple[str, ...] = (),
+) -> dict[str, str]:
+    """A session's environment: the allowed variables of `base` (default this process's) and
+    `extra`, the project's commit identity, and, for an unattended run (`trigger`), its marks.
 
     From a checkout, `uv run mason` runs in mason's own environment, which uv announces with
     VIRTUAL_ENV and its `bin` first on PATH. Neither is passed on: a project's tests would run in
     mason's Python, and a retrospective's `uv run` in a clone of mason would warn about the
     mismatch."""
     source = os.environ if base is None else base
-    env = {k: v for k, v in source.items() if k not in ('PYTHONPATH', 'VIRTUAL_ENV')}
+    allowed = set(SESSION_VARIABLES) | set(extra)
+    env = {
+        k: v
+        for k, v in source.items()
+        if (k in allowed or k.startswith(SESSION_PREFIXES)) and k != 'VIRTUAL_ENV'
+    }
     if venv := source.get('VIRTUAL_ENV'):
         venv_bin = str(Path(venv) / 'bin')
-        paths = [path for path in env.get('PATH', '').split(os.pathsep) if path != venv_bin]
-        env['PATH'] = os.pathsep.join(paths)
-    env.update(MASON_UNATTENDED='1', MASON_TRIGGER=trigger)
+        found = [path for path in env.get('PATH', '').split(os.pathsep) if path != venv_bin]
+        env['PATH'] = os.pathsep.join(found)
+    env.update(identity or {})
+    if trigger is not None:
+        env.update(MASON_UNATTENDED='1', MASON_TRIGGER=trigger)
     return env
 
 

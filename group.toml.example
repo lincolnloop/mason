@@ -1,0 +1,21 @@
+# A group's settings: ~/.config/mason/groups/<group>.toml, beside its projects' files in
+# ~/.config/mason/projects/<group>/. They hold what belongs to every project in the group, and
+# nothing a project's own file can override, so copying a project's file to another group brings
+# none of this with it. docs/security.md explains why.
+
+[credentials]
+# Who every project in the group acts as on GitHub: mason clones, fetches, reads, pushes and
+# publishes with this identity, and no other. Required: a project whose group names none doesn't
+# run. Name where the token is, never the token: 'gh:<account>' (a gh login, `gh auth login`)
+# or 'cmd:<command that prints it>'. A session never gets the token.
+github = 'gh:example-org-bot'
+# The commits a run makes are by this name and address (default: git's own settings).
+git_name = 'mason (example-org)'
+git_email = 'mason@example-org.example'
+# A GitHub Enterprise host, when the group's repositories are not on github.com.
+# host = 'github.example-org.example'
+
+[publish]
+# Where `file:` and `pdf:` targets write: a target's directory is taken from here, and one
+# outside it is refused, so one group's reports never land in another's folder.
+folder = '~/Reports/example-org'

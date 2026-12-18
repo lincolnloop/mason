@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 
-from . import doctor, packs, paths, project, skills, workspace
+from . import credentials, doctor, packs, paths, project, skills, workspace
 
 LABEL = 'automation'
 LABEL_DESCRIPTION = 'Opened by an agent workflow'
@@ -30,12 +30,20 @@ class ProjectError(Exception):
     pass
 
 
-def gh(args: Sequence[str], env: Mapping[str, str] | None = None) -> tuple[int, str, str]:
+def gh(
+    args: Sequence[str], env: Mapping[str, str] | None = None, project: str | None = None
+) -> tuple[int, str, str]:
+    """Run gh with `env`, by default as `project` (default the one this command acts for):
+    its group's identity (credentials.github_env)."""
+    try:
+        if env is None:
+            env = credentials.github_env(project)
+    except credentials.CredentialError as exc:
+        return 1, '', str(exc)
     try:
         result = subprocess.run(
-            ['gh', *args], capture_output=True, text=True, check=False,
-            env=dict(env) if env is not None else None,
-        )  # fmt: skip
+            ['gh', *args], capture_output=True, text=True, check=False, env=dict(env)
+        )
     except FileNotFoundError as exc:
         raise ProjectError('gh is not installed') from exc
     return result.returncode, result.stdout, result.stderr
@@ -182,14 +190,15 @@ class Plan:
 def plan(
     repo: str,
     workflows: Sequence[str],
-    run_gh: Gh = gh,
+    run_gh: Gh | None = None,
     env: Mapping[str, str] | None = None,
-    clone: Callable[[str, Path], str] = workspace.ensure_clone,
+    clone: Callable[[str, Path], str] | None = None,
     today: date | None = None,
     name: str | None = None,
 ) -> Plan:
     """Clone (or fetch) the repository and work out what adding it means. Writes nothing else.
-    The project is named after the repository, or `name` (`<group>/<name>`, docs/design.md §8)."""
+    The project is named after the repository, or `name` (`<group>/<name>`, docs/design.md §8).
+    Its group must already name the identity its projects act as (credentials.py)."""
     env = os.environ if env is None else env
     project_name = name or repo
     try:
@@ -202,6 +211,22 @@ def plan(
     claimed = [other for other in added(env) if other != project_name and _repo(other, env) == repo]
     if claimed:
         raise ProjectError(f'{repo} is already the repository of {", ".join(claimed)}')
+    try:
+        identity = credentials.load(project_name, env)
+    except credentials.CredentialError as exc:
+        raise ProjectError(str(exc)) from exc
+    if run_gh is None:
+
+        def run_gh(args: Sequence[str]) -> tuple[int, str, str]:
+            return gh(args, project=project_name)
+
+    if clone is None:
+        url = credentials.repo_url(repo, identity.host)
+
+        def clone(repo: str, directory: Path) -> str:
+            github = credentials.github_env(project_name, env=env)
+            return workspace.ensure_clone(repo, directory, url, github)
+
     declared = skills.workflows(env)
     if unknown := [name for name in workflows if name not in declared]:
         raise ProjectError(
@@ -214,7 +239,7 @@ def plan(
         )
     try:
         clone(repo, directory)
-    except workspace.WorkspaceError as exc:
+    except (workspace.WorkspaceError, credentials.CredentialError) as exc:
         raise ProjectError(str(exc)) from exc
     try:
         resolved = project.resolve(directory, env)
@@ -265,8 +290,13 @@ def plan(
     )
 
 
-def apply(p: Plan, run_gh: Gh = gh) -> str:
+def apply(p: Plan, run_gh: Gh | None = None) -> str:
     """Write the settings file and create the label. Returns what was done."""
+    if run_gh is None:
+
+        def run_gh(args: Sequence[str]) -> tuple[int, str, str]:
+            return gh(args, project=p.name)
+
     done = []
     if p.create_label:
         status, out, err = run_gh(
@@ -287,6 +317,36 @@ def apply(p: Plan, run_gh: Gh = gh) -> str:
             f'`mason doctor --project {p.name}` checks it.'
         )
     return '\n'.join(lines) + '\n'
+
+
+def set_identity(group: str, github: str, env: Mapping[str, str] | None = None) -> Path:
+    """Name the identity a group's projects act as, in its settings file, when it names none:
+    `mason project add --identity`. A group that already names one keeps it: change it by editing
+    the file, deliberately, since every project in the group moves with it."""
+    path = paths.group_settings(group, env)
+    if problems := credentials.check({'github': github}):
+        raise ProjectError(f'--identity: {problems[0]}')
+    try:
+        found = credentials.read_group(group, env).get('credentials')
+    except credentials.CredentialError as exc:
+        raise ProjectError(str(exc)) from exc
+    if found:
+        if found.get('github') == github:
+            return path
+        raise ProjectError(
+            f'group {group} already acts as {found.get("github")} ({path}): edit that file to '
+            'change it for every project in the group'
+        )
+    text = path.read_text(encoding='utf-8') if path.exists() else ''
+    if text:
+        text = text.rstrip('\n') + '\n\n'
+    text += (
+        f'# Who every project in {group} acts as on GitHub (docs/security.md).\n'
+        f'[credentials]\ngithub = {json.dumps(github)}\n'
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+    return path
 
 
 # --- Listing, archiving and removing ------------------------------------------------------------

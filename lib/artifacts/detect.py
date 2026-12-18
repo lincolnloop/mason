@@ -25,8 +25,9 @@ def tracked_files(project: Path) -> list[str]:
 
 
 def repo_name(project: Path) -> str | None:
-    """`owner/repo` from the origin remote, if it is on GitHub."""
-    url = _git(project, 'remote', 'get-url', 'origin')
+    """`owner/repo` from the origin remote, if it is on GitHub: its URL as configured, not as an
+    `insteadOf` rule rewrites it."""
+    url = _git(project, 'config', '--get', 'remote.origin.url')
     match = GITHUB_REMOTE.match(url or '')
     return match.group(1) if match else None
 

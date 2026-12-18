@@ -281,7 +281,7 @@ class ProjectTests(Store):
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(
-            "version = 1\n[workflows]\nenabled = ['fixer']\n"
+            "version = 2\n[workflows]\nenabled = ['fixer']\n"
             f"[skills]\nfixer = '{skill.parent}'\n"
             "[schedule]\nfixer = { every = 'daily 08:00', since = 2026-12-01 }\n",
             encoding='utf-8',
@@ -361,7 +361,7 @@ class ProjectTests(Store):
             "  mason-approval: 'none'\n---\n"
         )
         paths.settings(REPO).write_text(
-            "version = 1\n[workflows]\nenabled = ['fixer', 'upgrader']\n"
+            "version = 2\n[workflows]\nenabled = ['fixer', 'upgrader']\n"
             f"[skills]\nfixer = '{self.tmp / 'fixer'}'\nupgrader = '{skill.parent}'\n",
             encoding='utf-8',
         )

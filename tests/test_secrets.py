@@ -26,10 +26,11 @@ class SecretTests(unittest.TestCase):
         echo = self.script('printf "%s|" "$@"')
         self.assertEqual(secrets.secret(f"cmd:{echo} 'a b' c; rm -rf x"), 'a b|c;|rm|-rf|x|')
 
-    def test_from_the_environment(self) -> None:
-        self.assertEqual(secrets.secret('env:TOKEN', {'TOKEN': 'abc'}), 'abc')
-        with self.assertRaisesRegex(secrets.SecretError, 'TOKEN is not set'):
-            secrets.secret('env:TOKEN', {'TOKEN': ''})
+    def test_never_from_the_environment(self) -> None:
+        # A variable in mason's environment is in every session's: env: is refused.
+        self.assertIn('env: is no longer read', secrets.check('env:TOKEN') or '')
+        with self.assertRaisesRegex(secrets.SecretError, 'env: is no longer read'):
+            secrets.secret('env:TOKEN', {'TOKEN': 'abc'})
 
     def test_a_failure_never_says_the_secret(self) -> None:
         for body, said in (
@@ -65,7 +66,6 @@ class SecretTests(unittest.TestCase):
                 secrets.secret(pasted)
             self.assertNotIn('s3cr3t', str(said.exception))
         self.assertIsNone(secrets.check('cmd:pass show sentry'))
-        self.assertIsNone(secrets.check('env:SENTRY_AUTH_TOKEN'))
 
     def test_the_api_offers_it(self) -> None:
         self.assertIs(api.secret, secrets.secret)

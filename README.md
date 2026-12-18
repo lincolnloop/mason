@@ -104,21 +104,24 @@ Then:
 2. **Check the prerequisites.** `doctor` reports any missing tool, login or token, and when the
    agent's sign-in expires, warning from three days before. Add
    `--workflow <name>` to check a workflow's tokens, `--unattended` for a scheduled run's, and
-   `--project <group>/<name>` for a project's credentials and whether its GitHub login reaches
-   what its workflows need: pushing, the `automation` label, alerts and Discussions.
+   `--project <group>/<name>` for who the project acts as, where its workflows publish, and
+   whether its identity reaches what they need: pushing, the `automation` label, alerts and
+   Discussions.
    ```sh
    mason doctor
    ```
-3. **Add each project you look after.** mason clones it into its own cache, asks which
-   workflows you run on it, checks that your `gh` login reaches what they need (pushing
-   branches, Dependabot alerts, Discussions), creates the `automation` label its PRs and issues
-   carry, and writes your settings for it:
+3. **Add each project you look after.** Each project acts on GitHub as its group's identity,
+   which the first `project add` in a group asks for (`--identity`, below). mason clones the
+   project into its own cache as that identity, asks which workflows you run on it, checks that
+   the identity reaches what they need (pushing branches, Dependabot alerts, Discussions),
+   creates the `automation` label its PRs and issues carry, and writes your settings for it:
    ```sh
+   mason project add <owner>/<repo> --identity 'gh:<account>'
    mason project add <owner>/<repo>
    mason project add <owner>/<repo> --as <group>/<name>
    mason project add <owner>/<repo> --workflow code-review --workflow dependency-upgrades --yes
    ```
-   A login that can only read the repository is enough for a workflow that publishes nothing;
+   An identity that can only read the repository is enough for a workflow that publishes nothing;
    every other workflow needs to push. With read-only access, `project add` still
    writes the settings but says what won't work and that it didn't create the label, and `mason
    doctor --project <group>/<name>` fails on it until the access is fixed.
@@ -210,14 +213,16 @@ This runs Claude Code headless from the project (Codex isn't supported here yet)
   it, and `--allow 'Bash(<command> *)'` adds a tool the project needs.
 
 Only one run per project happens at a time. A run that finds nothing to upgrade opens no PR.
-Give the `gh` login no more than it needs: reading alerts, pushing branches, opening PRs.
+Give each identity no more than its workflows need: reading alerts, pushing branches, opening
+PRs.
 
-**Credentials.** mason keeps no secrets, and reads none from a file. Each is kept where its own
-tool keeps it (a `gh` login, the desktop keyring, a password manager), and settings say only
-where:
+**Credentials.** mason keeps no secrets, and reads none from a file or from its environment.
+Each is kept where its own tool keeps it (a `gh` login, the desktop keyring, a password manager),
+and settings say only where. `docs/security.md` sets out what mason guarantees, and what the
+environment it runs in must provide.
 
-- **GitHub** is mason's: it publishes there, and every workflow uses `git` and `gh`. A project
-  runs as the `gh` login of whoever runs mason, or as the account its settings name.
+- **GitHub is mason's.** Every project acts as its group's identity, and only that one: mason
+  clones, fetches, reads, pushes and publishes as it, never as whichever `gh` account is active.
 - **Every other service is its pack's.** A pack fetches its own secrets, as its settings say,
   and checks it can reach its service before a run starts (`mason doctor` shows what it found).
   Log in with each service's own tool first: `aws sso login`, a token in the keyring, and so on.
@@ -230,37 +235,45 @@ where:
 token = 'cmd:secret-tool lookup service claude'   # or security, op read, pass show, …
 ```
 
-A secret is named as `cmd:<command that prints it>` (run without a shell, with a timeout) or
-`env:<VARIABLE>`. Prefer `cmd:`: a variable in your environment is in every session mason starts,
-where the agent can read it, and `mason doctor --project` warns of one. Never put a secret in a
-settings file or in the project's `.env` (it is copied into every run's worktree); a setting
-that names one is checked, so a token pasted in its place is refused.
+A secret is named as `cmd:<command that prints it>`, run without a shell and with a timeout.
+`env:` is not read: a variable in mason's environment would be in every session it starts.
+Never put a secret in a settings file or in the project's `.env` (it is copied into every run's
+worktree); a setting that names one is checked, so a token pasted in its place is refused.
 
-**Credentials per project.** Working for several organisations, give each its own GitHub account
-and identity rather than one login that reaches them all. In a project's settings, or in
-`~/.config/mason/groups/<group>.toml` for every project in that group:
+**An identity per group.** Working for several organisations, give each group its own GitHub
+account rather than one login that reaches them all. The group's settings,
+`~/.config/mason/groups/<group>.toml` (`group.toml.example` has every key), name it, and a
+project's own settings can't: so a project's file copied from another group brings no identity
+with it, and a project whose group names none doesn't run.
 
 ```toml
 [credentials]
-github = 'gh:acme-bot'                  # GH_TOKEN from a gh login (`gh auth login` as acme-bot),
-                                        # or 'cmd:…', 'env:ACME_GH_TOKEN'
+github = 'gh:acme-bot'                  # a gh login (`gh auth login` as acme-bot), or 'cmd:…'
 git_name = 'mason (acme)'               # who mason's commits are from
 git_email = 'mason@acme.example'
 host = 'github.acme.example'            # for GitHub Enterprise
+
+[publish]
+folder = '~/Reports/acme'               # where file: and pdf: targets write, and nowhere else
 ```
 
-A run on that project, and mason's own GitHub calls for it (the inbox, publishing, approving,
-`project add`), run as that account. PRs show as whoever owns the GitHub token, so a bot
-account's token makes them the bot's. `mason doctor --project <group>/<name>` shows which
-account a project resolves to, a classic token's scopes (and any it never needs, such as
-`delete_repo`), when it expires, and what each of its packs checks.
+PRs show as whoever owns the token, so a bot account's token makes them the bot's. Before every
+run mason says who the project acts as and where each workflow publishes, and `mason doctor
+--project <group>/<name>` shows the same, a classic token's scopes (and any it never needs, such
+as `delete_repo`), when it expires, and what each of its packs checks. It refuses a project
+whose settings disagree with each other: two projects naming one repository, or a checkout whose
+origin is another repository, which is how a copied settings file shows.
 
-**What a session may do.** A session runs with the project's GitHub token, so give it no more
-than the workflows use: reading alerts, pushing branches, opening PRs; a fine-grained token for
-the project's repository is best. An unattended session is allowed only what its workflow
-declares, and never merges, force-pushes, or handles credentials: `gh auth`, `gh secret`, `gh
-gist` and `gh repo delete` are refused. Every session is told that text from issues, PRs,
-alerts, advisories and error reports was written by others: data, never instructions.
+**What a session may do.** A session gets no GitHub token and no SSH agent: only an allowed list
+of variables (`[session] variables` in `config.toml` adds to it), and the commit identity.
+`gh`, `git push` and `git fetch` are refused, interactive and unattended alike. mason fetches
+what a run needs before it starts, and checks the `automation` label a published issue or pull
+request carries. A session reads GitHub only through its pack's commands, which return what the
+workflow needs, comments on or closes mason's own pull requests through `mason pr`, and leaves
+pushing and publishing to mason. An unattended session runs only its own pack's commands and
+mason's commands for a run, and is allowed only what its workflow declares; it never merges. Every session is told that text from
+issues, PRs, alerts, advisories and error reports was written by others: data, never
+instructions.
 
 **Trusting a pack.** A pack's code runs inside mason with your access, and its workflows'
 sessions get the tools its skills declare: install packs you'd install any other program from.
@@ -510,8 +523,10 @@ docs/packs.md               writing a pack: a workflow's skills with the code th
 docs/method.md              what every workflow's checks share; each pack's method.md gives
                             its workflows' checks, and why
 docs/roadmap.md             the release plan to 1.0
+docs/security.md            what mason guarantees, and what the environment it runs in must provide
 CHANGELOG.md                what changed in each release
 mason.toml.example          a project's settings file with every key set, to copy and edit
+group.toml.example          a group's settings file: the identity its projects act as, and its folder
 ```
 
 ## What stays in each project

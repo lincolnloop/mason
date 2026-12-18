@@ -207,6 +207,19 @@ def changes() -> dict[str, Changes]:
     return {name: render for pack in installed().packs for name, render in pack.changes.items()}
 
 
+def commands_of(pack: Pack) -> list[str]:
+    """The names of the commands a pack adds to mason's, read by adding them to a parser of
+    their own; none when it adds none, or adding them fails (`add_commands` reports that)."""
+    if pack.commands is None:
+        return []
+    import argparse
+
+    try:
+        return sorted(pack.commands(argparse.ArgumentParser().add_subparsers()))
+    except Exception:
+        return []
+
+
 def add_commands(commands: Any) -> tuple[dict[str, Handler], list[tuple[str, str]]]:
     """Each pack's commands, added to mason's subcommands, and the packs whose commands couldn't
     be added, and why: one that fails, or names a command mason or another pack has, doesn't

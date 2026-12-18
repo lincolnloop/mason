@@ -30,3 +30,20 @@ os.environ['HOME'] = str(HOME)
 os.environ['MASON_SKILLS_PATH'] = os.pathsep.join(
     [str(ROOT / 'skills'), str(ROOT / 'tests' / 'skills')]
 )
+# mason clones, fetches and pushes over HTTPS as the project's identity. No test reaches GitHub:
+# git is pointed at a directory that doesn't exist instead, unless a test stands in a local
+# repository for one (test_projects.github_stand_in).
+_GITCONFIG = HOME / 'gitconfig'
+_GITCONFIG.write_text(
+    f'[url "{(HOME / "no-github").as_uri()}/"]\n\tinsteadOf = https://github.com/\n',
+    encoding='utf-8',
+)
+os.environ['GIT_CONFIG_GLOBAL'] = str(_GITCONFIG)
+os.environ['GIT_CONFIG_NOSYSTEM'] = '1'
+# Nor through gh: a gh that only fails comes first on the PATH, unless a test puts its own stand-in
+# before it.
+_BIN = HOME / 'bin'
+_BIN.mkdir()
+(_BIN / 'gh').write_text('#!/bin/sh\necho "gh: no GitHub in the tests" >&2\nexit 1\n')
+(_BIN / 'gh').chmod(0o755)
+os.environ['PATH'] = f'{_BIN}{os.pathsep}{os.environ.get("PATH", "")}'

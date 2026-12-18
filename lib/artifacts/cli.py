@@ -21,8 +21,10 @@ from . import (
     collect,
     command,
     credentials,
+    detect,
     doctor,
     embed,
+    github,
     inbox,
     keep,
     kv,
@@ -97,6 +99,7 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
         '--workflow',
         help="the repository its skill comes from: its pack's, or mason's for mason's own",
     )
+    command.project_option(cmd, 'the project whose identity clones it (a private repository)')
 
     cmd = commands.add_parser(
         'schema', help="print a schema's page: what each field of an artifact means"
@@ -277,6 +280,12 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
         action='append',
         default=[],
         help='a workflow to enable; repeatable (default: ask, or every workflow with --yes)',
+    )
+    sub.add_argument(
+        '--identity',
+        metavar='SOURCE',
+        help='who every project in the group acts as on GitHub, when the group names nobody yet: '
+        "'gh:<account>' (a gh login) or 'cmd:<command that prints a token>'",
     )
     sub.add_argument('--yes', action='store_true', help='ask nothing')
     sub.add_argument('--dry-run', action='store_true', help='say what it would do; write nothing')
@@ -506,6 +515,19 @@ def engine_parser() -> tuple[argparse.ArgumentParser, Any]:
     cmd.add_argument('action', choices=('acquire', 'release'))
     cmd.add_argument('project', type=project_dir, help=PROJECT_HELP)
     cmd.add_argument('workflow', help='the workflow: its skill name')
+
+    cmd = commands.add_parser(
+        'pr', help='comment on or close a pull request mason opened in the project'
+    )
+    action = cmd.add_subparsers(dest='action', required=True)
+    sub = action.add_parser('comment', help='comment on it, from a file')
+    sub.add_argument('number', type=int, help='the pull request')
+    command.project_option(sub, 'group/name', required=True)
+    sub.add_argument('--body-file', type=Path, required=True, help='the comment, in markdown')
+    sub = action.add_parser('close', help='close it, with a comment saying why')
+    sub.add_argument('number', type=int, help='the pull request')
+    command.project_option(sub, 'group/name', required=True)
+    sub.add_argument('--comment', required=True, help='why it is closed')
     return parser, commands
 
 
@@ -514,6 +536,7 @@ def main(argv: list[str] | None = None) -> int:
     added, failed = packs.add_commands(commands)
     handlers = {**COMMANDS, **added}
     args = parser.parse_args(argv)
+    credentials.use(_acting_for(args))
     if args.command == 'doctor':
         args.pack_problems = failed
     else:
@@ -534,6 +557,23 @@ def main(argv: list[str] | None = None) -> int:
         else:
             sys.stdout.write(output)
     return 0
+
+
+def _acting_for(args: argparse.Namespace) -> str | None:
+    """The project a command acts for on GitHub, when it names one: `--project <group/name>`, or a
+    pack command's project directory. Nothing is fetched until a GitHub call needs it."""
+    name = getattr(args, 'repo', None)
+    if isinstance(name, str) and REPO_NAME.fullmatch(name) and not Path(name).is_dir():
+        return name
+    where = getattr(args, 'project', None)
+    if isinstance(name, str) and Path(name).is_dir():
+        where = Path(name)
+    if isinstance(where, Path):
+        try:
+            return project.named(where.resolve())
+        except project.ConfigError:
+            return None
+    return None
 
 
 def _validate(args: argparse.Namespace) -> str:
@@ -602,8 +642,14 @@ def _source(args: argparse.Namespace) -> str:
             origin = packs.installed().origins.get(pack.name)
             text = origin.read_text('direct_url.json') if origin is not None else None
             url, path = version.pack_source(text)
-        version.clone(url, args.directory)
-    except version.VersionError as exc:
+        # Over HTTPS, as the project's identity when one is named: a session has no SSH agent.
+        env = None
+        if match := detect.GITHUB_REMOTE.match(url):
+            url = credentials.repo_url(match.group(1), None)
+            if credentials.current() is not None:
+                env = credentials.github_env()
+        version.clone(url, args.directory, env=env)
+    except (version.VersionError, credentials.CredentialError) as exc:
         raise Refused(str(exc)) from exc
     # `path`: the directory, in the clone, of the pack the workflow comes from.
     return json.dumps({'dir': str(args.directory), 'url': url, 'path': path}, indent=2) + '\n'
@@ -739,24 +785,26 @@ def _doctor(args: argparse.Namespace) -> str:
     except ValueError as exc:
         checks.append(doctor.Check('store', doctor.FAIL, str(exc)))
     if args.repo:
-        environ = dict(os.environ)
+        if not args.json:
+            print(_acting_as(args.repo), file=sys.stderr)
         try:
-            creds = credentials.load(args.repo)
-            if not args.json:
-                print(creds.describe(), file=sys.stderr)
-            if creds.get('env_file'):
-                checks.append(doctor.Check('credentials', doctor.WARN, _ENV_FILE))
-            environ = credentials.environment(args.repo)
+            identity = credentials.load(args.repo)
+            environ = credentials.github_env(args.repo)
         except (credentials.CredentialError, ValueError) as exc:
-            checks.append(doctor.Check('credentials', doctor.FAIL, str(exc)))
+            checks.append(doctor.Check('identity', doctor.FAIL, str(exc)))
         else:
+            checks.append(doctor.Check('identity', doctor.OK, identity.describe()))
             checks += [
                 doctor.Check('github token', status, detail)
                 for status, detail in credentials.token_checks(environ)
             ]
-        checks += _github_access(args.repo, environ)
+            checks += _github_access(args.repo)
+        try:
+            problems = project.consistency(args.repo)
+        except (project.ConfigError, ValueError) as exc:
+            problems = [str(exc)]
+        checks += [doctor.Check('settings', doctor.FAIL, problem) for problem in problems]
         checks += _pack_access(args.repo, [args.workflow] if args.workflow else None)
-        checks += _secrets_in_the_environment(args.repo)
         try:
             settings = [
                 _publish_setting(args.repo, w) for w in project.enabled_workflows(args.repo)
@@ -776,38 +824,9 @@ def _doctor(args: argparse.Namespace) -> str:
     return report
 
 
-def _secrets_in_the_environment(name: str) -> list[doctor.Check]:
-    """A warning for each of the project's secret settings that names a variable (`env:`): every
-    session mason starts inherits the environment, so the agent can read it, where a `cmd:`
-    secret is fetched only by the pack's code when it is needed."""
-    try:
-        resolved = project.resolve(command.project_dir(name))
-    except (argparse.ArgumentTypeError, project.ConfigError):
-        return []  # the credentials and pack checks say what is wrong with the project
-    found = []
-    for section, settings in resolved.schema.items():
-        for key, setting in settings.keys.items():
-            value = resolved.config.get(section, {}).get(key)
-            if setting.kind == 'secret' and isinstance(value, str) and value.startswith('env:'):
-                found.append(
-                    doctor.Check(
-                        f'[{section}] {key}',
-                        doctor.WARN,
-                        f'reads {value}: a variable in your environment is in every session mason '
-                        "starts, where the agent can read it. Keep it in the keyring: 'cmd:<command "
-                        "that prints it>'",
-                    )
-                )
-    return found
-
-
 _MASON_ENV = (
     'declares mason-env, which mason no longer acts on (0.10): it puts no tokens in a session. '
     "The skill's pack fetches what it needs itself, and checks it (docs/packs.md §9.3)"
-)
-_ENV_FILE = (
-    "[credentials] env_file is no longer read (0.10): mason holds no service's tokens. Each "
-    'pack fetches its own, as its settings say (docs/packs.md §9.3); remove the key'
 )
 
 
@@ -840,13 +859,13 @@ def _pack_access(name: str, workflows: list[str] | None = None) -> list[doctor.C
     return doctor.check_pack_access(found.values(), directory, name)
 
 
-def _github_access(name: str, environ: dict[str, str]) -> list[doctor.Check]:
-    """Whether the project's GitHub login, as its runs see it, reaches what its enabled
-    workflows need: the same check `mason project add` makes."""
+def _github_access(name: str) -> list[doctor.Check]:
+    """Whether the project's identity reaches what its enabled workflows need: the same check
+    `mason project add` makes."""
     try:
-        repo = project.load(name)['repo']['name']
+        repo = project.repo_of(name)
         enabled = project.enabled_workflows(name)
-        access = projects.check_access(repo, lambda args: projects.gh(args, environ))
+        access = projects.check_access(repo, lambda args: projects.gh(args, project=name))
     except (project.ConfigError, projects.ProjectError, KeyError, ValueError) as exc:
         return [doctor.Check('github access', doctor.FAIL, str(exc))]
     declared = skills.workflows()
@@ -859,6 +878,36 @@ def _github_access(name: str, environ: dict[str, str]) -> list[doctor.Check]:
     )
 
 
+def _pr(args: argparse.Namespace) -> str:
+    """Comment on, or close, a pull request mason opened in the project (github.py)."""
+    _as_project(args.repo)
+    try:
+        repo = project.repo_of(args.repo)
+        pr = github.masons_pr(collect.gh, repo, args.number)
+        if args.action == 'comment':
+            body = args.body_file.read_text(encoding='utf-8')
+            if not body.strip():
+                raise Refused(f'{args.body_file}: is empty')
+            if len(body) > results.GITHUB_BODY_LIMIT:
+                raise Refused(f'{args.body_file}: longer than GitHub allows')
+            collect.gh(
+                'pr',
+                'comment',
+                str(args.number),
+                '--repo',
+                repo,
+                '--body-file',
+                str(args.body_file),
+            )
+            return f'commented on {pr["url"]}\n'
+        if not args.comment.strip():
+            raise Refused('--comment is empty: say why it is closed')
+        collect.gh('pr', 'close', str(args.number), '--repo', repo, '--comment', args.comment)
+        return f'closed {pr["url"]}\n'
+    except (project.ConfigError, github.GitHubError, collect.CollectError, OSError) as exc:
+        raise Refused(str(exc)) from exc
+
+
 def _version(args: argparse.Namespace) -> str:
     try:
         return version.automation_sha() + '\n'
@@ -868,18 +917,13 @@ def _version(args: argparse.Namespace) -> str:
 
 def _run(args: argparse.Namespace) -> str:
     given = args.repo
-    if given and not Path(given).is_dir() and REPO_NAME.fullmatch(given):
+    by_name = bool(given and not Path(given).is_dir() and REPO_NAME.fullmatch(given))
+    if by_name:
         repo = given
         try:
             directory = paths.clone(repo)
-            remote = project.repo_of(repo)
-        except (ValueError, project.ConfigError) as exc:
+        except ValueError as exc:
             raise Refused(f'--project: {exc}') from exc
-        if not args.dry_run:
-            try:
-                print(workspace.ensure_clone(remote, directory), file=sys.stderr)
-            except workspace.WorkspaceError as exc:
-                raise Refused(str(exc)) from exc
     else:
         directory = (Path(given) if given else Path.cwd()).resolve()
         if not (directory / '.git').exists():
@@ -888,6 +932,27 @@ def _run(args: argparse.Namespace) -> str:
                 'checkout, or the project as group/name'
             )
         repo = _project_of(directory)
+    credentials.use(repo)
+    try:
+        remote = project.repo_of(repo)
+        identity = credentials.load(repo)
+        if problems := project.consistency(repo, None if by_name else directory):
+            raise Refused('\n'.join(problems) + f'\n{args.workflow} not started')
+    except (project.ConfigError, credentials.CredentialError) as exc:
+        raise Refused(f'{exc}\n{args.workflow} not started') from exc
+    url = credentials.repo_url(remote, identity.host)
+    if not args.dry_run:
+        # A session can't reach GitHub: what it needs is fetched first, as the identity.
+        try:
+            github = credentials.github_env(repo)
+            if by_name:
+                print(workspace.ensure_clone(remote, directory, url, github), file=sys.stderr)
+            else:
+                print(workspace.fetch_checkout(directory, url, github), file=sys.stderr)
+            if args.pr is not None:
+                print(workspace.fetch_pr(directory, url, args.pr, github), file=sys.stderr)
+        except (workspace.WorkspaceError, credentials.CredentialError) as exc:
+            raise Refused(f'{exc}\n{args.workflow} not started') from exc
     try:
         enabled = project.enabled_workflows(repo)
         archived_on = project.archived(repo)
@@ -978,6 +1043,8 @@ def _run(args: argparse.Namespace) -> str:
             raise Refused(
                 f"{args.workflow} not started: the {pack.name} pack can't reach what it needs"
             )
+    if not args.dry_run and (problem := _label_missing(repo, remote, args.workflow)):
+        raise Refused(f'{problem}\n{args.workflow} not started')
     # The session's own skills directory: this workflow's skill and the skills it names, linked
     # from where the settings or the install put them, so it sees no others of mason's.
     session = state / 'sessions' / runner.log_path(Path(), args.workflow).stem
@@ -992,19 +1059,24 @@ def _run(args: argparse.Namespace) -> str:
             directory, state, args.workflow, tuple(args.allow), args.claude, args.pr, session,
             args.request, spec, skill_file, brief,
         )  # fmt: skip
-        env = runner.environment(args.trigger)
     else:
         command = runner.interactive_command(
             directory, state, args.workflow, session, args.claude, args.pr, args.request, spec,
             skill_file, brief,
         )  # fmt: skip
-        env = dict(os.environ)
+    # The session's environment: an allowed list, the commit identity, and no GitHub token.
     try:
-        env = credentials.environment(repo, base=env)
+        env = runner.environment(
+            args.trigger if args.unattended else None,
+            identity=credentials.commit_identity(identity),
+            extra=runner.configured_variables(),
+        )
         if args.unattended and not args.dry_run:
             env = credentials.with_agent_token(env)
-    except credentials.CredentialError as exc:
+    except (credentials.CredentialError, runner.SessionError) as exc:
         raise Refused(f'{exc}\n{args.workflow} not started') from exc
+    if not args.dry_run:
+        print(_acting_as(repo, [args.workflow]), file=sys.stderr)
     if period:
         env['MASON_PERIOD'] = period
     if args.dry_run:
@@ -1018,7 +1090,7 @@ def _run(args: argparse.Namespace) -> str:
     if args.unattended:
         check = subprocess.run(
             runner.doctor_command(args.workflow),
-            cwd=directory, env=env, capture_output=True, text=True, check=False,
+            cwd=directory, capture_output=True, text=True, check=False,
         )  # fmt: skip
         if check.returncode != 0:
             raise Refused(
@@ -1128,11 +1200,13 @@ def _project(args: argparse.Namespace) -> str:
 
 def _project_add(args: argparse.Namespace) -> str:
     workflows = list(dict.fromkeys(args.workflow))
+    name = args.name or args.repo
     try:
+        _group_identity(name, args.identity, args.yes, args.dry_run)
         if not workflows and not args.yes:
             print(f'Workflows for {args.repo}:\n{projects.menu()}', file=sys.stderr)
             workflows = projects.choose(_ask('Enable which (numbers or names; Enter for all)? '))
-        _as_project(args.name or args.repo)
+        _as_project(name)
         plan = projects.plan(args.repo, workflows or sorted(skills.workflows()), name=args.name)
         print(plan.describe(), file=sys.stderr)
         if args.dry_run:
@@ -1142,6 +1216,40 @@ def _project_add(args: argparse.Namespace) -> str:
         return projects.apply(plan)
     except projects.ProjectError as exc:
         raise Refused(str(exc)) from exc
+
+
+def _group_identity(name: str, given: str | None, yes: bool, dry_run: bool) -> None:
+    """Make sure the project's group names who its projects act as: `given` (`--identity`), or,
+    asked, the developer's answer. A group that names one already keeps it."""
+    group = name.split('/')[0]
+    try:
+        named = credentials.load(name)
+    except credentials.CredentialError:
+        named = None
+    except ValueError as exc:
+        raise Refused(str(exc)) from exc
+    if named is not None:
+        if given in (None, named.github):
+            return
+        raise Refused(
+            f'group {group} already acts as {named.github} ({named.path}): edit that file to '
+            'change it for every project in the group'
+        )
+    if given is None:
+        if yes or dry_run:
+            raise Refused(
+                f'group {group} names no GitHub identity for its projects to act as: give '
+                "--identity 'gh:<account>' (a gh login) or 'cmd:<command that prints a token>'"
+            )
+        given = _ask(
+            f'Group {group} names no GitHub identity. Who do its projects act as? '
+            "('gh:<account>' for a gh login, or 'cmd:<command that prints a token>') "
+        ).strip()
+    if dry_run:
+        print(f'Would set group {group} to act as {given}.', file=sys.stderr)
+        raise Refused('Dry run: nothing written; the clone needs the identity first.')
+    path = projects.set_identity(group, given)
+    print(f'Group {group} acts as {given} ({path}).', file=sys.stderr)
 
 
 def _trust(summary: str) -> bool:
@@ -1188,11 +1296,11 @@ def _approve(args: argparse.Namespace) -> str:
         raise Refused(str(exc)) from exc
     command = item.get('command', '')
     print(f'{item["action"]}\n  why: {item["reason"]}', file=sys.stderr)
-    words = inbox.runnable(command) if command else None
+    words = inbox.runnable(command, args.repo) if command else None
     if words is None:
         shown = f'\n  {command}' if command else ''
         print(
-            f'mason runs only gh and mason commands it was given; do this yourself:{shown}',
+            f'mason runs only mason commands for {args.repo}; do this yourself:{shown}',
             file=sys.stderr,
         )
         if not args.yes and _ask('Mark it done? [y/N] ').strip().lower() not in ('y', 'yes'):
@@ -1421,18 +1529,78 @@ def _result(value: str, repo: str) -> results.Result:
         raise Refused(str(exc)) from exc
 
 
-def _as_project(repo: str) -> None:
-    """Run the rest of this command with the project's own credentials."""
+def _as_project(name: str) -> None:
+    """Act for the project in the rest of this command: mason's GitHub calls use its group's
+    identity, fetched when the first one is made. Refused when the group names none."""
     try:
-        credentials.activate(repo)
+        credentials.load(name)
     except (credentials.CredentialError, ValueError) as exc:
         raise Refused(str(exc)) from exc
+    credentials.use(name)
 
 
 def _publish(args: argparse.Namespace) -> str:
     _as_project(args.repo)
     result = _result(args.result, args.repo)
     return '\n'.join(_publish_to(args.repo, result, args.to)) + '\n'
+
+
+# The targets whose copies carry the `automation` label, which counts a project's open pull
+# requests against its limit and marks what mason opened.
+LABELLED = ('issue', 'pull-request')
+
+
+def _label_missing(name: str, repo: str, workflow: str) -> str | None:
+    """Why a run of `workflow` can't start for want of the `automation` label, or None: only a
+    workflow that publishes a labelled copy needs it, and `mason project add` makes it."""
+    try:
+        wanted = [target for target, _ in _publish_setting(name, workflow)]
+    except Refused:
+        return None  # said when it publishes
+    if not any(target.split(':')[0] in LABELLED for target in wanted):
+        return None
+    code, out, err = projects.gh(
+        ['label', 'list', '--repo', repo, '--search', github.LABEL, '--json', 'name'], project=name
+    )
+    if code != 0:
+        return f"can't read {repo}'s labels: {err.strip()}"
+    if github.LABEL not in {label.get('name') for label in json.loads(out or '[]')}:
+        return (
+            f'{repo} has no `{github.LABEL}` label, which what {workflow} publishes carries: '
+            f'`mason doctor --project {name}` says how to make it'
+        )
+    return None
+
+
+def _acting_as(name: str, workflows: Sequence[str] | None = None) -> str:
+    """Who a project's work acts as, and where its workflows publish: said before every run, and
+    by `mason doctor --project`, so a setting copied from another project shows before it acts."""
+    try:
+        identity = credentials.load(name)
+        repo = project.repo_of(name)
+        wanted = list(workflows) if workflows is not None else project.enabled_workflows(name)
+    except (credentials.CredentialError, project.ConfigError, ValueError) as exc:
+        return f'{name}: {exc}'
+    lines = [f'{name} acts on {repo} as {identity.describe()}']
+    for workflow in wanted:
+        try:
+            setting = _publish_setting(name, workflow)
+        except Refused as exc:
+            lines.append(f'  {workflow}: {exc}')
+            continue
+        places = [_place(name, repo, target) for target, _ in setting]
+        lines.append(f'  {workflow} publishes to {", ".join(places) or "nowhere: it is kept only"}')
+    return '\n'.join(lines)
+
+
+def _place(name: str, repo: str, target: str) -> str:
+    kind, _, argument = target.partition(':')
+    if kind in ('file', 'pdf'):
+        try:
+            return f'{kind}:{results.folder_of(name, argument)}'
+        except results.ResultError as exc:
+            return f'{target} (refused: {exc})'
+    return f'{target} in {repo}'
 
 
 def _publish_setting(name: str, workflow: str) -> list[tuple[str, str]]:
@@ -1458,6 +1626,7 @@ def _publish_to(
     `when`, those published then (`on-save`). Lines saying where each copy went. With `stop`,
     refused, with those already made, at the first that fails; without, every target is tried
     and a failure is a line: the result is kept either way, and `mason inbox` lists it."""
+    _as_project(name)
     setting = _publish_setting(name, result.workflow)
     chosen = list(to) or [t for t, at in setting if when is None or at == when]
     try:
@@ -1960,4 +2129,5 @@ COMMANDS = {
     'schema': _schema,
     'source': _source,
     'extract': _extract,
+    'pr': _pr,
 }

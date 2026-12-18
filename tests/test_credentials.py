@@ -9,6 +9,8 @@ from pathlib import Path
 
 from artifacts import credentials, inbox, paths, project
 
+from .identity import give
+
 REPO = 'acme/app'
 
 
@@ -16,10 +18,12 @@ class Clean(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
+        credentials.forget()
 
     def tearDown(self) -> None:
         self._tmp.cleanup()
         shutil.rmtree(paths.config_home(), ignore_errors=True)
+        credentials.forget()
 
     def write(self, path: Path, text: str) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -32,8 +36,9 @@ class Clean(unittest.TestCase):
         path.chmod(path.stat().st_mode | stat.S_IEXEC)
         return path
 
-    def project_settings(self, repo: str, credentials_table: str) -> Path:
-        return self.write(paths.settings(repo), f'version = 1\n[credentials]\n{credentials_table}')
+    def group(self, text: str, group: str = 'acme') -> Path:
+        credentials.forget()
+        return self.write(paths.group_settings(group), text)
 
 
 class ReadTests(Clean):
@@ -44,104 +49,120 @@ class ReadTests(Clean):
             [
                 'token: is not a known field',
                 'host: must be a string',
-                "github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'",
+                "github: is 'gh:<account>' or 'cmd:<command that prints a token>'",
             ],
         )
         self.assertEqual(credentials.check('x'), ['must be a table'])
-        # Read before 0.10, now ignored rather than refused: `mason doctor` says to remove it.
-        self.assertEqual(credentials.check({'env_file': '~/.config/mason/env.acme'}), [])
-        for good in ('env:ACME_TOKEN', 'cmd:secret-tool lookup service github'):
-            self.assertEqual(credentials.check({'github': good}), [])
-        self.assertEqual(
-            credentials.check({'github': "cmd:unterminated 'quote"}),
-            ["github: is 'gh:<account>', 'cmd:<command>' or 'env:<VARIABLE>'"],
-        )
-        self.assertIn(
-            '$.credentials: token: is not a known field',
-            project.check({'credentials': {'token': 'x'}}),
-        )
+        self.assertIn('github: is required', credentials.check({'git_name': 'mason'})[0])
+        self.assertEqual(credentials.check({'github': 'cmd:secret-tool lookup service gh'}), [])
+        # A variable is in every session's reach: never a source.
+        self.assertEqual(len(credentials.check({'github': 'env:ACME_TOKEN'})), 1)
 
-    def test_the_project_over_its_owner(self) -> None:
-        self.write(
-            credentials.group_settings('acme'),
-            "[credentials]\ngit_name = 'acme bot'\nhost = 'gh.acme.example'\n",
+    def test_only_the_group_names_an_identity(self) -> None:
+        # A project's file holds none, so copying one carries no identity across groups.
+        self.assertIn(
+            "$.credentials: is the group's, not the project's: move it to "
+            '~/.config/mason/groups/<group>.toml',
+            project.check({'credentials': {'github': 'gh:bot'}}),
         )
-        self.project_settings(REPO, "git_name = 'app bot'\n")
+        self.group(
+            "[credentials]\ngithub = 'gh:acme-bot'\ngit_name = 'acme bot'\n"
+            "git_email = 'bot@acme.example'\nhost = 'gh.acme.example'\n"
+        )
         found = credentials.load(REPO)
-        self.assertEqual((found.get('git_name'), found.get('host')), ('app bot', 'gh.acme.example'))
-        self.assertIn('host = gh.acme.example  (', found.describe())
-        self.assertIn('no [credentials] set', credentials.load('other/app').describe())
+        self.assertEqual(
+            (found.github, found.host, found.git_name, found.group),
+            ('gh:acme-bot', 'gh.acme.example', 'acme bot', 'acme'),
+        )
+        self.assertIn('gh:acme-bot on gh.acme.example (', found.describe())
+        self.assertIn('commits as acme bot <bot@acme.example>', found.describe())
+
+    def test_a_group_without_one_is_refused(self) -> None:
+        # Never whichever account gh last used.
+        with self.assertRaisesRegex(credentials.CredentialError, 'no GitHub identity for group'):
+            credentials.load(REPO)
+        self.group("[publish]\nfolder = '~/Reports/acme'\n")
+        with self.assertRaisesRegex(credentials.CredentialError, 'no GitHub identity for group'):
+            credentials.load(REPO)
+
+    def test_a_malformed_group_file_is_refused(self) -> None:
+        for text, said in (
+            ('[credentials\n', 'is not valid TOML'),
+            ("[credentials]\ngithub = 'env:X'\n", 'github:'),
+            ("[workflows]\nenabled = []\n[credentials]\ngithub = 'gh:x'\n", 'not a known section'),
+            ("[credentials]\ngithub = 'gh:x'\n[publish]\nwhere = 'x'\n", 'not a known field'),
+            ("credentials = 'gh:x'\n", 'must be a table'),
+        ):
+            with self.subTest(text=text):
+                self.group(text)
+                with self.assertRaisesRegex(credentials.CredentialError, said):
+                    credentials.load(REPO)
+
+    def test_the_publish_folder(self) -> None:
+        self.assertIsNone(credentials.publish_folder('acme'))
+        self.group("[credentials]\ngithub = 'gh:x'\n[publish]\nfolder = '~/Reports/acme'\n")
+        self.assertEqual(credentials.publish_folder('acme'), Path('~/Reports/acme').expanduser())
 
 
 class EnvironmentTests(Clean):
-    def test_no_credentials_leaves_the_environment(self) -> None:
-        self.assertEqual(credentials.environment(REPO, base={'GH_TOKEN': 'x'}), {'GH_TOKEN': 'x'})
-
-    def test_no_service_tokens_are_added_or_read_from_files(self) -> None:
-        acme = self.write(self.tmp / 'env.acme', 'SENTRY_AUTH_TOKEN=from-a-file\n')
-        self.write(paths.config_home() / 'env', 'SHARED_TOKEN=shared\n')
-        self.project_settings(
-            REPO,
-            f"env_file = '{acme}'\ngithub = 'env:ACME_GH_TOKEN'\ngit_name = 'acme bot'\n"
-            "git_email = 'bot@acme.example'\n",
+    def test_only_the_identity_is_used(self) -> None:
+        self.group(
+            "[credentials]\ngithub = 'cmd:echo acme-token'\ngit_name = 'acme bot'\n"
+            "git_email = 'bot@acme.example'\n"
         )
-        base = {'PATH': '/bin', 'GH_TOKEN': 'mine', 'GITHUB_TOKEN': 'mine', 'ACME_GH_TOKEN': 'acme'}
-        self.assertEqual(
-            credentials.environment(REPO, base=base),
-            {
-                'PATH': '/bin',
-                'ACME_GH_TOKEN': 'acme',
-                'GH_TOKEN': 'acme',
-                'GIT_AUTHOR_NAME': 'acme bot',
-                'GIT_COMMITTER_NAME': 'acme bot',
-                'GIT_AUTHOR_EMAIL': 'bot@acme.example',
-                'GIT_COMMITTER_EMAIL': 'bot@acme.example',
-            },
-        )
+        base = {'PATH': '/bin', 'GH_TOKEN': 'mine', 'GITHUB_TOKEN': 'mine'}
+        found = credentials.github_env(REPO, base=base)
+        self.assertEqual(found['GH_TOKEN'], 'acme-token')
+        self.assertNotIn('GITHUB_TOKEN', found)
+        self.assertEqual(found['GIT_AUTHOR_NAME'], 'acme bot')
+        self.assertEqual(found['GIT_COMMITTER_EMAIL'], 'bot@acme.example')
+        # git fetches and pushes with the identity's token, whatever helper the machine has.
+        self.assertEqual(found['GIT_CONFIG_VALUE_0'], '')
+        self.assertEqual(found['GIT_CONFIG_VALUE_1'], '!gh auth git-credential')
+        self.assertEqual(found['GIT_TERMINAL_PROMPT'], '0')
 
-    def test_a_github_token_from_a_command(self) -> None:
-        good = self.script('good', 'echo cmd-token')
-        self.project_settings(REPO, f"github = 'cmd:{good}'\n")
-        self.assertEqual(credentials.environment(REPO, base={})['GH_TOKEN'], 'cmd-token')
+    def test_a_token_from_a_command_never_said(self) -> None:
         bad = self.script('bad', 'echo secret-on-stdout; exit 3')
-        self.project_settings(REPO, f"github = 'cmd:{bad}'\n")
+        self.group(f"[credentials]\ngithub = 'cmd:{bad}'\n")
         with self.assertRaisesRegex(credentials.CredentialError, 'failed with status 3') as said:
-            credentials.environment(REPO, base={})
+            credentials.github_env(REPO, base={})
         self.assertNotIn('secret-on-stdout', str(said.exception))
 
     def test_a_gh_account_and_a_host(self) -> None:
-        self.project_settings(REPO, "github = 'gh:acme-bot'\nhost = 'gh.acme.example'\n")
+        self.group("[credentials]\ngithub = 'gh:acme-bot'\nhost = 'gh.acme.example'\n")
         asked = []
 
         def token(account: str, host: str | None) -> str:
             asked.append((account, host))
             return 'bot-token'
 
-        found = credentials.environment(REPO, base={}, gh_token=token)
+        found = credentials.github_env(REPO, base={}, gh_token=token)
+        credentials.github_env(REPO, base={}, gh_token=token)
+        # Fetched once in a command, however many calls it makes.
         self.assertEqual(asked, [('acme-bot', 'gh.acme.example')])
         self.assertEqual(
-            found,
-            {
-                'GH_TOKEN': 'bot-token',
-                'GH_HOST': 'gh.acme.example',
-                'GH_ENTERPRISE_TOKEN': 'bot-token',
-            },
+            (found['GH_TOKEN'], found['GH_HOST'], found['GH_ENTERPRISE_TOKEN']),
+            ('bot-token', 'gh.acme.example', 'bot-token'),
+        )
+        self.assertEqual(
+            credentials.repo_url('acme/app', 'gh.acme.example'),
+            'https://gh.acme.example/acme/app.git',
         )
 
-    def test_a_missing_token_is_refused(self) -> None:
-        self.project_settings(REPO, "github = 'env:ACME_GH_TOKEN'\n")
-        with self.assertRaisesRegex(credentials.CredentialError, 'ACME_GH_TOKEN is not set'):
-            credentials.environment(REPO, base={})
+    def test_the_project_the_command_acts_for(self) -> None:
+        with self.assertRaisesRegex(credentials.CredentialError, 'no project to act as'):
+            credentials.github_env(base={})
+        give('acme')
+        credentials.use(REPO)
+        self.assertEqual(credentials.current(), REPO)
+        self.assertEqual(credentials.github_env(base={})['GH_TOKEN'], 'test-token')
 
-    def test_activate(self) -> None:
-        self.project_settings(REPO, "git_name = 'acme bot'\n")
-        saved = dict(os.environ)
-        try:
-            credentials.activate(REPO)
-            self.assertEqual(os.environ['GIT_AUTHOR_NAME'], 'acme bot')
-        finally:
-            os.environ.clear()
-            os.environ.update(saved)
+    def test_commit_identity_holds_no_secret(self) -> None:
+        self.group("[credentials]\ngithub = 'cmd:echo t'\ngit_name = 'acme bot'\n")
+        self.assertEqual(
+            credentials.commit_identity(credentials.load(REPO)),
+            {'GIT_AUTHOR_NAME': 'acme bot', 'GIT_COMMITTER_NAME': 'acme bot'},
+        )
 
 
 class TokenTests(unittest.TestCase):
@@ -199,6 +220,7 @@ class AgentTokenTests(Clean):
         for text, said in (
             ("[agent]\ntoken = 'vault:x'\n", 'a secret is named'),
             ('[agent]\ntoken = 3\n', 'a secret is named'),
+            ("[agent]\ntoken = 'env:CLAUDE_TOKEN'\n", 'env: is no longer read'),
             ("agent = 'x'\n", 'must be a table'),
             ('[agent\n', 'config.toml'),
         ):
@@ -206,9 +228,6 @@ class AgentTokenTests(Clean):
                 self.config(text)
                 with self.assertRaisesRegex(credentials.CredentialError, said):
                     credentials.with_agent_token({})
-        self.config("[agent]\ntoken = 'env:NOT_SET_HERE'\n")
-        with self.assertRaisesRegex(credentials.CredentialError, 'NOT_SET_HERE is not set'):
-            credentials.with_agent_token({})
 
 
 class ScopeTests(unittest.TestCase):
@@ -226,25 +245,34 @@ class ScopeTests(unittest.TestCase):
 
 
 class InboxTests(Clean):
-    def test_each_project_is_read_with_its_own_token(self) -> None:
+    def test_each_project_is_read_as_its_groups_identity(self) -> None:
         bin_dir = self.tmp / 'bin'
         bin_dir.mkdir()
         record = self.tmp / 'tokens'
         fake = bin_dir / 'gh'
         fake.write_text(f'#!/bin/sh\necho "$GH_TOKEN" >> {record}\necho "[]"\n')
         fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
-        self.project_settings(REPO, "github = 'env:ACME'\n")
-        self.write(paths.settings('other/app'), 'version = 1\n')
-        env = dict(
-            os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', GH_TOKEN='mine', ACME='acme-token'
-        )
+        give('acme', 'cmd:echo acme-token')
+        give('other', 'cmd:echo other-token')
+        self.write(paths.settings(REPO), 'version = 2\n')
+        self.write(paths.settings('other/app'), 'version = 2\n')
+        self.write(paths.settings('lost/app'), 'version = 2\n')
+        env = dict(os.environ, PATH=f'{bin_dir}:{os.environ["PATH"]}', GH_TOKEN='mine')
         saved = os.environ['PATH']
         os.environ['PATH'] = env['PATH']
         try:
-            inbox.collect([REPO, 'other/app'], env=env, now=datetime(2026, 11, 25, tzinfo=UTC))
+            found = inbox.collect(
+                [REPO, 'other/app', 'lost/app'], env=env, now=datetime(2026, 11, 25, tzinfo=UTC)
+            )
         finally:
             os.environ['PATH'] = saved
-        self.assertEqual(record.read_text().split(), ['acme-token', 'acme-token', 'mine', 'mine'])
+        self.assertEqual(
+            record.read_text().split(), ['acme-token', 'acme-token', 'other-token', 'other-token']
+        )
+        # A project whose group names no identity isn't read as anyone's.
+        self.assertIn(
+            "can't act as its identity", [i.text for i in found if i.project == 'lost/app']
+        )
 
 
 if __name__ == '__main__':

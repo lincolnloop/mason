@@ -73,8 +73,9 @@ then each pack the developer wants, its code and its skills (§4.5).
   skills from an added directory, so for Codex `--global` is the only choice for now.
 - **Skills call `mason <command>`,** never a path into a checkout, and read a schema with
   `mason schema <name>`.
-- **`mason doctor`** checks the prerequisites: the tools, the `gh` login, a workflow's tokens, a
-  project's credentials, and each installed workflow skill against this mason (§4.2).
+- **`mason doctor`** checks the prerequisites: the tools, the `gh` login, a workflow's tokens,
+  who a project acts as and where it publishes, and each installed workflow skill against this
+  mason (§4.2).
 
 ## 4. Skills
 
@@ -220,8 +221,12 @@ Per developer, outside every repository:
 - Facts the team needs, such as which manifests reach production, belong in the project's own
   documents, written for people (a deployment page, `AGENTS.md`), which skills read anyway. A
   developer can copy them into their settings; the project doesn't depend on a tool's config.
-- Settings name where a secret is (`cmd:<command>`, `env:<VARIABLE>`, a `gh` login), never the
-  secret. GitHub's is mason's; every other service's is its pack's (`packs.md` §9.3).
+- Settings name where a secret is (`cmd:<command>`, or a `gh` login), never the secret, and
+  never a variable, which would be in every session's environment. GitHub's is mason's, named
+  once per group in `~/.config/mason/groups/<group>.toml` with the group's publishing folder;
+  every other service's is its pack's (`packs.md` §9.3). `~/.config/mason/config.toml` names
+  the agent's token (`[agent]`) and any variables a session may have beyond mason's allowed
+  list (`[session] variables`). `security.md` sets out the whole model.
 
 ## 6. State
 

@@ -13,6 +13,7 @@ from artifacts import inbox, keep, paths, results, run, skills
 
 from . import ROOT
 from .fixtures import FINDING, SHA_A
+from .identity import give_all
 
 REPO = FINDING['project']
 SCRIPT = ROOT / 'bin' / 'artifact'
@@ -33,6 +34,7 @@ class Clean(unittest.TestCase):
     workflow = 'sentry-errors'
 
     def setUp(self) -> None:
+        give_all()
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
         self.run_dir, _ = run.start(self.tmp / 'runs', self.workflow, REPO, SHA_A, env={})
@@ -238,7 +240,7 @@ class CliTests(Clean):
         folder = self.tmp / 'published'
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(f"version = 1\n[sentry-errors]\npublish = ['file:{folder}']\n")
+        settings.write_text(f"version = 2\n[sentry-errors]\npublish = ['file:{folder}']\n")
         return folder
 
     def test_done_without_a_result_is_refused(self) -> None:
@@ -278,7 +280,7 @@ class CliTests(Clean):
         blocked.write_text('not a directory')
         settings = paths.settings(REPO)
         settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(f"version = 1\n[sentry-errors]\npublish = ['file:{blocked}/x']\n")
+        settings.write_text(f"version = 2\n[sentry-errors]\npublish = ['file:{blocked}/x']\n")
         self.leave(manifest())
         result = self.mason('run-end', str(self.run_dir), '--outcome', 'done', unattended=True)
         self.assertEqual(result.returncode, 0, result.stderr)

@@ -11,6 +11,8 @@ from pathlib import Path
 from artifacts import doctor, inbox, paths, project, runner, skills, version
 
 from . import HOME, ROOT
+from .identity import give_all
+from .test_projects import github_stand_in
 
 SKILL = """---
 name: {name}
@@ -75,6 +77,26 @@ class FrontmatterTests(unittest.TestCase):
                         self.assertNotIn('--project', line)
                     if re.search(r'\bmason (publish|results|note)\b', line):
                         self.assertNotIn('--repo', line)
+
+
+class SessionCommandTests(unittest.TestCase):
+    def test_masons_skills_run_only_what_a_session_may(self) -> None:
+        # An unattended session runs only mason's commands for a run, and its pack's: mason's own
+        # skills have no pack, so they use only the first (runner.mason_tools).
+        for path in sorted((ROOT / 'skills').glob('*/SKILL.md')):
+            text = path.read_text(encoding='utf-8')
+            for block in re.findall(r'^```sh\n(.*?)^```$', text, re.DOTALL | re.MULTILINE):
+                for line in block.splitlines():
+                    if not line.strip().startswith('mason '):
+                        continue
+                    with self.subTest(skill=path.parent.name, line=line):
+                        self.assertTrue(
+                            any(
+                                line.strip().startswith(f'mason {name} ')
+                                for name in runner.SESSION_COMMANDS
+                            ),
+                            line,
+                        )
 
 
 class DeclarationTests(unittest.TestCase):
@@ -169,6 +191,7 @@ class WithoutTheCheckout(unittest.TestCase):
 
     def setUp(self) -> None:
         self._path = os.environ.pop('MASON_SKILLS_PATH', None)
+        give_all()
 
     def tearDown(self) -> None:
         if self._path is not None:
@@ -349,7 +372,7 @@ class ProjectSkillTests(WithoutTheCheckout):
         self.assertTrue(project.check({'skills': 'code-review'}))
         path = paths.settings('o/app')
         path.parent.mkdir(parents=True)
-        path.write_text("version = 1\n[skills]\ncode-review = '~/team/code-review'\n")
+        path.write_text("version = 2\n[skills]\ncode-review = '~/team/code-review'\n")
         self.assertEqual(project.skill_paths('o/app'), {'code-review': '~/team/code-review'})
 
     def test_a_mapped_workflow_brings_its_settings(self) -> None:
@@ -363,7 +386,7 @@ class ProjectSkillTests(WithoutTheCheckout):
         subprocess.run([*git, 'remote', 'add', 'origin', 'git@github.com:o/app.git'], check=True)
         path = paths.settings('o/app')
         path.parent.mkdir(parents=True)
-        path.write_text(f"version = 1\n[skills]\nbilling-reconcile = '{mine}'\n")
+        path.write_text(f"version = 2\n[skills]\nbilling-reconcile = '{mine}'\n")
         resolved = project.resolve(project_dir)
         self.assertEqual(resolved.config['billing-reconcile'], {'period_days': 7})
         path.write_text(path.read_text() + "[billing-reconcile]\nperiod_days = 'x'\n")
@@ -381,16 +404,23 @@ class ProjectSkillTests(WithoutTheCheckout):
         )
         path = paths.settings('o/app')
         path.parent.mkdir(parents=True)
-        path.write_text(f"version = 1\n[skills]\ncode-review = '{mine}'\n")
+        path.write_text(f"version = 2\n[skills]\ncode-review = '{mine}'\n")
         project_dir = self.tmp / 'app'
         subprocess.run(['git', 'init', '-q', str(project_dir)], check=True)
         git = ['git', '-C', str(project_dir)]
         subprocess.run([*git, 'remote', 'add', 'origin', 'git@github.com:o/app.git'], check=True)
+        # mason fetches the PR's head before the session, from a stand-in for GitHub.
+        env = dict(os.environ, **github_stand_in(self.tmp / 'github'))
+        bare = self.tmp / 'github' / 'remote' / 'o/app.git'
+        subprocess.run(
+            ['git', '-C', str(bare), 'update-ref', 'refs/pull/9/head', 'HEAD'], check=True
+        )
         result = subprocess.run(
             [sys.executable, '-I', str(ROOT / 'bin' / 'artifact'), 'run', 'code-review',
              '--project', str(project_dir), '--pr', '9', '--claude', 'true'],
-            capture_output=True, text=True, check=False,
+            capture_output=True, text=True, check=False, env=env,
         )  # fmt: skip
+        self.assertIn('fetched pull request #9', result.stderr)
         self.assertEqual(result.returncode, 0, result.stderr)
         (session,) = (paths.project_state('o/app') / 'sessions').iterdir()
         self.assertEqual((session / '.claude' / 'skills' / 'code-review').resolve(), mine.resolve())
@@ -398,7 +428,9 @@ class ProjectSkillTests(WithoutTheCheckout):
 
 class SettingsTests(unittest.TestCase):
     def test_a_secret_setting(self) -> None:
-        settings = skills.parse_settings("[token]\ntype = 'secret'\ndefault = 'env:ACME_TOKEN'\n")
+        settings = skills.parse_settings(
+            "[token]\ntype = 'secret'\ndefault = 'cmd:secret-tool lookup service acme'\n"
+        )
         self.assertEqual(settings.keys['token'].kind, 'secret')
         with self.assertRaisesRegex(skills.SkillError, 'token: its default is not a secret$'):
             skills.parse_settings("[token]\ntype = 'secret'\ndefault = 'acme-token'\n")
@@ -494,7 +526,7 @@ class GrantTests(WithoutTheCheckout):
     def settings(self, extra: str = '') -> None:
         path = paths.settings('o/app')
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(f"version = 1\n[skills]\ncode-review = '{self.mine}'\n{extra}")
+        path.write_text(f"version = 2\n[skills]\ncode-review = '{self.mine}'\n{extra}")
 
     def run_unattended(self) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
@@ -534,7 +566,8 @@ class GrantTests(WithoutTheCheckout):
         self.assertEqual(result.returncode, 0, result.stderr)
         allowed, denied = result.stdout.split('--disallowedTools')
         self.assertIn("'Bash(make *)'", allowed)
-        self.assertIn("'Bash(gh pr merge *)'", denied)  # merging is never an agent's
+        # A session never reaches GitHub itself: a grant can't make it.
+        self.assertIn("'Bash(gh *)'", denied)
 
     def test_interactive_runs_need_no_grant(self) -> None:
         self.settings()
