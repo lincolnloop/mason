@@ -50,9 +50,9 @@ work. The release plan is in `roadmap.md`.
 mason, and its own skills, from the same release tag:
 
 ```sh
-uv tool install git+https://github.com/example-org/mason@v0.10.0
-mason skills install example-org/mason@v0.10.0            # for mason's sessions only
-mason skills install example-org/mason@v0.10.0 --global   # or: for every agent session
+uv tool install git+https://github.com/example-org/mason@v0.11.0
+mason skills install example-org/mason@v0.11.0            # for mason's sessions only
+mason skills install example-org/mason@v0.11.0 --global   # or: for every agent session
 ```
 
 then each pack the developer wants, its code and its skills (§4.5).
@@ -96,7 +96,7 @@ Each workflow skill declares the mason versions it works with in its frontmatter
 
 ```yaml
 metadata:
-  mason-requires: '>=0.10,<2'
+  mason-requires: '>=0.11,<2'
 ```
 
 `mason doctor` checks every installed workflow skill. `mason run`, and `mason run-start` (the
@@ -105,11 +105,12 @@ the command to fix it, rather than failing partway through a run. The range cove
 too: they ship with the engine. A skill that starts using a new command or field raises its
 lower bound in the same change.
 
-From 0.10, what skills and packs depend on changes only by addition until the next major
+From 0.11, what skills and packs depend on changes only by addition until the next major
 release, with anything removed deprecated for a release first (`packs.md` §9.2). So a range runs
 from the release that added the newest thing the skill uses to the next major, and a mason
-release that adds nothing a skill uses needs no release of the skill. Before 0.10 each minor
-release could break, and ranges stopped at the next minor.
+release that adds nothing a skill uses needs no release of the skill. Before 0.11 each minor
+release could break, and ranges stopped at the next minor: 0.11 replaced 0.10's contract with
+the security model (`security.md`).
 
 ### 4.3 What `npx skills` does (checked 2026-11-19, version 1.8.1)
 
@@ -138,7 +139,7 @@ release could break, and ranges stopped at the next minor.
 Because the last `add` wins, replacement is a matter of install order, recorded in the lock:
 
 ```sh
-npx skills add example-org/mason@v0.10.0 -g --skill '*'                # the defaults
+npx skills add example-org/mason@v0.11.0 -g --skill '*'                # the defaults
 npx skills add example-org/team-skills -g --skill dependency-report # replaces one, with a warning
 ```
 

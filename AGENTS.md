@@ -39,10 +39,10 @@ install`) and the skills with `npx skills add -g` (`docs/packaging.md`), so:
   (`lib/artifacts/api.py`): a change to what is in it is said in the changelog, and updates
   `docs/packs.md` §9. Dependencies are declared and locked; ask before adding one, and prefer
   the standard library where it does the job.
-- **What packs depend on only grows, from 0.10 to the next major release** (`docs/packs.md`
+- **What packs depend on only grows, from 0.11 to the next major release** (`docs/packs.md`
   §9.2): `artifacts.api`, the declarations, the commands and their options, the skill metadata,
   the schemas and the store's limits. Add; don't remove, rename or tighten. Something that has
-  to go is deprecated first. `tests/test_contract.py` checks against `tests/contract-0.10.json`,
+  to go is deprecated first. `tests/test_contract.py` checks against `tests/contract-0.11.json`,
   which is never edited to make a removal pass.
 - **Contracts are stable.** Changing a schema in `schemas/`, or in a pack's `schemas/`, means
   bumping its version and updating every skill that reads or writes it in the same change.

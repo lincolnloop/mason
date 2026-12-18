@@ -3,7 +3,7 @@
 What changed in each release of mason, for the developers who install it. Install the engine and
 its skills from the same tag: each skill states the mason versions it works with.
 
-## Unreleased (0.11.0)
+## 0.11.0
 
 mason has a security model now, set out in `docs/security.md`: what mason guarantees, and what
 the environment it runs in must provide. A session no longer reaches GitHub itself: mason fetches

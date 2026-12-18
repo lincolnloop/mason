@@ -70,7 +70,7 @@ Then:
    calls `mason`'s commands.
    `mason --version` says which release is installed.
 
-   The tag is a release, such as `v0.10.0`, the release candidate for 1.0 (v0.9.0 was the first
+   The tag is a release, such as `v0.11.0`, the release candidate for 1.0 (v0.9.0 was the first
    with packs; v0.8.0 and earlier have the dependency, Sentry and code review workflows built
    in). mason-packs is tagged with mason, so
    install a pack from the tag you installed mason from.

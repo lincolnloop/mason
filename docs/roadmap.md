@@ -1,6 +1,6 @@
 ---
 status: complete
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Roadmap
@@ -14,9 +14,16 @@ what that use turns up. No new features are planned until then.
 
 Released 2026-12-17, with mason-packs moved to its contract (`packs.md` §9).
 
+## 0.11: the security model
+
+Released 2026-12-18. mason's duties and the environment's are set out in `security.md`: a
+session reaches GitHub only through mason and its pack's commands, a project acts only as its
+group's identity, and settings that disagree stop a run. It replaced 0.10's contract, which
+nothing depended on yet, and is the release candidate for 1.0 in its place.
+
 ## 1.0: bug fixes
 
-From 0.10 to 1.0, mason takes only bug fixes and real gaps: something it says it does and
+From 0.11 to 1.0, mason takes only bug fixes and real gaps: something it says it does and
 doesn't, or something a pack needs and can't do. Nothing else is added. 1.0 is released once
 mason and a suite of packs have been in use on real projects for a few weeks, with what that use
 turns up fixed, and after a security review of mason and its packs together.
